@@ -404,10 +404,10 @@ mod tests {
         ]);
         let area_bool_values = area_bool(vec![vec![true, false], vec![false, true]]);
 
-        let result1 = area_f64_values.area_of_f64(true, &value_format);
-        let result2 = area_i32_values.area_of_i32(true, &value_format);
-        let result3 = area_string_values.area_of_string(true, &value_format);
-        let result4 = area_bool_values.area_of_bool(true, &value_format);
+        let result1 = area_f64_values.area_of_f64( &value_format);
+        let result2 = area_i32_values.area_of_i32( &value_format);
+        let result3 = area_string_values.area_of_string( &value_format);
+        let result4 = area_bool_values.area_of_bool( &value_format);
 
         println!("result1: {:?}", result1);
         println!("result2: {:?}", result2);
@@ -507,13 +507,11 @@ mod tests {
         let result2 = vec_value_to_vec_i32(values.clone(), &value_format);
         let result3 = vec_value_to_vec_string(values.clone(), &value_format);
         let result4 = vec_value_to_vec_value(values.clone());
-        let result5 = vec_value_to_vec_boolean(values.clone(), false, &value_format);
 
         println!("result1: {:?}", result1);
         println!("result2: {:?}", result2);
         println!("result3: {:?}", result3);
         println!("result4: {:?}", result4);
-        println!("result5: {:?}", result5);
 
         assert_eq!(result1.unwrap(), vec![1.0, 2.0, 3.0]);
         assert_eq!(result2.unwrap(), vec![1, 2, 3]);
@@ -522,7 +520,6 @@ mod tests {
             vec!["1".to_string(), "2".to_string(), "3".to_string()]
         );
         assert_eq!(result4.unwrap().len(), 3);
-        assert_eq!(result5.unwrap(), vec![true, true, true]);
     }
 
     #[test]

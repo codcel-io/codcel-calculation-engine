@@ -4,7 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
-use crate::compensated_sum::{CompensatedSum, CompensatedSumExt};
+use crate::compensated_sum::CompensatedSum;
 use crate::condition::Condition;
 use crate::criterion::Criterion;
 use crate::logical::codcel_and::codcel_and;
@@ -12,10 +12,12 @@ use crate::logical::codcel_or::codcel_or;
 use crate::logical::codcel_xor::codcel_xor;
 use crate::match_type_and_compare_macro::compare;
 use crate::value::{
-    flatten_value_to_partial_refs, flatten_value_to_partial_vec, vec_value_to_vec_boolean, Value,
+    flatten_value_to_partial_refs, flatten_value_to_partial_vec, Value,
 };
 use crate::value_format::ValueFormat;
 use std::error::Error;
+use crate::aggregate_args::{for_each_logical, ref_cell, ArgPolicy};
+use crate::excel_error::{err_to_box, ExcelError};
 
 pub fn equals(
     input_lhs: Value,
@@ -109,11 +111,8 @@ pub fn xor(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    if values.is_empty() {
-        return Ok(Value::Bool(false));
-    }
-
-    let all_values = vec_value_to_vec_boolean(values, strict_type_conversion, value_format)?;
+    let mut all_values = Vec::new();
+    for_each_logical(&values, &ArgPolicy::new("XOR", strict_type_conversion), value_format, |b| all_values.push(b))?;
     Ok(Value::Bool(codcel_xor(all_values)?))
 }
 
@@ -122,11 +121,8 @@ pub fn and(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    if values.is_empty() {
-        return Ok(Value::Bool(false));
-    }
-
-    let all_values = vec_value_to_vec_boolean(values, strict_type_conversion, value_format)?;
+    let mut all_values = Vec::new();
+    for_each_logical(&values, &ArgPolicy::new("AND", strict_type_conversion), value_format, |b| all_values.push(b))?;
     Ok(Value::Bool(codcel_and(all_values)?))
 }
 
@@ -135,11 +131,8 @@ pub fn or(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    if values.is_empty() {
-        return Ok(Value::Bool(false));
-    }
-
-    let all_values = vec_value_to_vec_boolean(values, strict_type_conversion, value_format)?;
+    let mut all_values = Vec::new();
+    for_each_logical(&values, &ArgPolicy::new("OR", strict_type_conversion), value_format, |b| all_values.push(b))?;
     Ok(Value::Bool(codcel_or(all_values)?))
 }
 
@@ -178,6 +171,7 @@ pub fn average_if(
     values: Value,
     condition: Value,
     average_range_values: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     // Extract the area of values and the condition string
@@ -204,19 +198,18 @@ pub fn average_if(
         );
     }
 
-    // Sum the values of cells in the average_area matching the condition in values_area
+    // Average the matched cells of the average range, read as a reference's cells are: only
+    // matched cells count, so text in an unmatched row is never an error.
+    let policy = ArgPolicy::new("AVERAGEIF", strict_type_conversion);
+    let argument = if average_range_area.is_some() { 3 } else { 1 };
     let mut sum = CompensatedSum::new();
     let mut count = 0;
-
-    for (values_row, average_row) in values_area.iter().zip(average_area.iter()) {
-        for (value_cell, average_cell) in values_row.iter().zip(average_row.iter()) {
-            // Lowercase string values for case-insensitive matching
-            if criterion.matches(value_cell, value_format) {
-                // Extract the numeric value of the average_cell
-                if let Some(avg_value) = average_cell.try_f64(value_format) {
-                    sum.add(avg_value);
-                    count += 1;
-                }
+    let cells = values_area.iter().flatten().zip(average_area.iter().flatten());
+    for (position, (value_cell, average_cell)) in cells.enumerate() {
+        if criterion.matches(value_cell, value_format) {
+            if let Some(n) = ref_cell(average_cell, &policy, argument, position + 1, value_format)? {
+                sum.add(n);
+                count += 1;
             }
         }
     }
@@ -224,19 +217,20 @@ pub fn average_if(
     if count > 0 {
         Ok(Value::F64(sum.total() / count as f64))
     } else {
-        // Return a default Value, e.g., 0.0, if no matching cells are found
-        Ok(Value::F64(0.0))
+        // Excel: no number to average is #DIV/0!.
+        Err(err_to_box(ExcelError::Div0))
     }
 }
 
 pub fn sum_ifs(
     sum_range_values: Value,
     criteria: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let criteria = criteria.into_vec_value()?;
     let criteria: Vec<&Value> = criteria.iter().collect();
-    sum_ifs_ref(&sum_range_values, &criteria, value_format)
+    sum_ifs_ref(&sum_range_values, &criteria, strict_type_conversion, value_format)
 }
 
 /// [`sum_ifs`] reading its ranges where they are: `criteria` is the list of (range, condition)
@@ -244,6 +238,7 @@ pub fn sum_ifs(
 pub fn sum_ifs_ref(
     sum_range_values: &Value,
     criteria: &[&Value],
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let sum_range_values = flatten_value_to_partial_refs(sum_range_values);
@@ -252,12 +247,31 @@ pub fn sum_ifs_ref(
     let common_indexes = process_criteria("SUMIFS", criteria, value_format)?;
 
     // Sum values at matching indexes, with compensation so long ranges do not drift
+    let policy = ArgPolicy::new("SUMIFS", strict_type_conversion);
     let mut sum = CompensatedSum::new();
     for &idx in &common_indexes {
-        sum.add(sum_range_values[idx].f64(value_format)?);
+        if let Some(n) = matched_cell(&sum_range_values, idx, &policy, value_format)? {
+            sum.add(n);
+        }
     }
 
     Ok(Value::F64(sum.total()))
+}
+
+/// The number the matched cell `index` of an IFS function's sum, average, max or min range (its
+/// first argument) contributes, read as a reference's cell is: text, logical values and blanks
+/// are skipped (text is an error when strict), and an error value is the result. A cell beyond
+/// the range adds nothing.
+fn matched_cell<V: std::borrow::Borrow<Value>>(
+    range: &[V],
+    index: usize,
+    policy: &ArgPolicy,
+    value_format: &ValueFormat,
+) -> Result<Option<f64>, Box<dyn Error + Send + Sync>> {
+    match range.get(index) {
+        Some(cell) => ref_cell(cell.borrow(), policy, 1, index + 1, value_format),
+        None => Ok(None),
+    }
 }
 
 /// The indexes, in ascending order, of the cells that meet every criteria pair.
@@ -303,6 +317,7 @@ fn process_criteria(
 pub fn average_ifs(
     average_range_values: Value,
     criteria: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let average_range_values = flatten_value_to_partial_vec(average_range_values);
@@ -315,18 +330,20 @@ pub fn average_ifs(
         value_format,
     )?;
 
-    // Calculate the average of values at matching indexes
-    if common_indexes.is_empty() {
-        Ok(Value::F64(0.0)) // Return 0.0 if no matching cells are found
-    } else {
-        let mut sum = CompensatedSum::new();
-        let mut count: usize = 0;
-        for &idx in &common_indexes {
-            sum.add(average_range_values[idx].f64(value_format)?);
+    let policy = ArgPolicy::new("AVERAGEIFS", strict_type_conversion);
+    let mut sum = CompensatedSum::new();
+    let mut count: usize = 0;
+    for &idx in &common_indexes {
+        if let Some(n) = matched_cell(&average_range_values, idx, &policy, value_format)? {
+            sum.add(n);
             count += 1;
         }
-        Ok(Value::F64(sum.total() / count as f64))
     }
+    if count == 0 {
+        // Excel: no number to average is #DIV/0!.
+        return Err(err_to_box(ExcelError::Div0));
+    }
+    Ok(Value::F64(sum.total() / count as f64))
 }
 
 pub fn count_ifs(
@@ -349,6 +366,7 @@ pub fn count_ifs(
 pub fn max_ifs(
     max_range_values: Value,
     criteria: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let max_range_values = flatten_value_to_partial_vec(max_range_values);
@@ -358,24 +376,21 @@ pub fn max_ifs(
     let common_indexes =
         process_criteria("MAXIFS", &criteria.iter().collect::<Vec<_>>(), value_format)?;
 
-    // Find the maximum value among the matching indexes
-    if common_indexes.is_empty() {
-        Ok(Value::F64(0.0)) // As in Excel, no matching cell gives 0
-    } else {
-        let max_value = common_indexes.iter().try_fold(
-            f64::NEG_INFINITY,
-            |current_max, &idx| -> Result<f64, Box<dyn Error + Send + Sync>> {
-                let value = max_range_values[idx].f64(value_format)?;
-                Ok(f64::max(current_max, value))
-            },
-        )?;
-        Ok(Value::F64(max_value))
+    // As in Excel, no number among the matched cells gives 0.
+    let policy = ArgPolicy::new("MAXIFS", strict_type_conversion);
+    let mut result: Option<f64> = None;
+    for &idx in &common_indexes {
+        if let Some(n) = matched_cell(&max_range_values, idx, &policy, value_format)? {
+            result = Some(result.map_or(n, |r| r.max(n)));
+        }
     }
+    Ok(Value::F64(result.unwrap_or(0.0)))
 }
 
 pub fn min_ifs(
     min_range_values: Value,
     criteria: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let min_range_values = flatten_value_to_partial_vec(min_range_values);
@@ -385,28 +400,25 @@ pub fn min_ifs(
     let common_indexes =
         process_criteria("MINIFS", &criteria.iter().collect::<Vec<_>>(), value_format)?;
 
-    // Find the minimum value among the matching indexes
-    if common_indexes.is_empty() {
-        Ok(Value::F64(0.0)) // As in Excel, no matching cell gives 0
-    } else {
-        let min_value = common_indexes.iter().try_fold(
-            f64::INFINITY,
-            |current_min, &idx| -> Result<f64, Box<dyn Error + Send + Sync>> {
-                let value = min_range_values[idx].f64(value_format)?;
-                Ok(f64::min(current_min, value))
-            },
-        )?;
-        Ok(Value::F64(min_value))
+    // As in Excel, no number among the matched cells gives 0.
+    let policy = ArgPolicy::new("MINIFS", strict_type_conversion);
+    let mut result: Option<f64> = None;
+    for &idx in &common_indexes {
+        if let Some(n) = matched_cell(&min_range_values, idx, &policy, value_format)? {
+            result = Some(result.map_or(n, |r| r.min(n)));
+        }
     }
+    Ok(Value::F64(result.unwrap_or(0.0)))
 }
 
 pub fn sum_if(
     values: Value,
     condition: Value,
     sum_range_values: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    sum_if_ref(&values, condition, &sum_range_values, value_format)
+    sum_if_ref(&values, condition, &sum_range_values, strict_type_conversion, value_format)
 }
 
 /// [`sum_if`] reading its ranges where they are.
@@ -414,6 +426,7 @@ pub fn sum_if_ref(
     values: &Value,
     condition: Value,
     sum_range_values: &Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     // Extract the area of values and the condition string
@@ -438,22 +451,24 @@ pub fn sum_if_ref(
         return Err("The dimensions of the sum range do not match the values range.".into());
     }
 
-    // Sum the values of cells in the sum_area matching the condition in values_area
-    let sum = values_area
+    // Sum the matched cells of the sum range, read as a reference's cells are: only matched cells
+    // count, so text in an unmatched row is never an error.
+    let policy = ArgPolicy::new("SUMIF", strict_type_conversion);
+    let argument = if sum_range_area.is_some() { 3 } else { 1 };
+    let mut sum = CompensatedSum::new();
+    let cells = values_area
         .rows()
         .zip(sum_area.rows())
-        .flat_map(|(values_row, sum_row)| values_row.iter().zip(sum_row.iter()))
-        .filter_map(|(value_cell, sum_cell)| {
-            if criterion.matches(value_cell, value_format) {
-                // Extract the numeric value of the sum_cell
-                sum_cell.try_f64(value_format)
-            } else {
-                None
+        .flat_map(|(values_row, sum_row)| values_row.iter().zip(sum_row.iter()));
+    for (position, (value_cell, sum_cell)) in cells.enumerate() {
+        if criterion.matches(value_cell, value_format) {
+            if let Some(n) = ref_cell(sum_cell, &policy, argument, position + 1, value_format)? {
+                sum.add(n);
             }
-        })
-        .compensated_sum();
+        }
+    }
 
-    Ok(Value::F64(sum))
+    Ok(Value::F64(sum.total()))
 }
 
 #[cfg(test)]
@@ -489,6 +504,7 @@ mod tests {
             value_area_f64(vec![vec![1.0], vec![2.0], vec![3.0]]),
             value_str(">0"),
             value_area_f64(vec![vec![10.0], vec![20.0], vec![30.0]]),
+            false,
             &value_format,
         )
         .unwrap();
@@ -505,6 +521,7 @@ mod tests {
             value_area_f64(vec![vec![1.0], vec![2.0], vec![3.0]]),
             value_str(">1"),
             value_area_f64(vec![vec![10.0], vec![20.0], vec![30.0]]),
+            false,
             &value_format,
         )
         .unwrap();
@@ -521,6 +538,7 @@ mod tests {
             ones_column(10_000),
             value_str(">0"),
             tenths_column(10_000),
+            false,
             &value_format,
         )
         .unwrap();
@@ -537,6 +555,7 @@ mod tests {
             value_area_f64(vec![vec![1.0], vec![2.0], vec![3.0]]),
             value_str(">0"),
             value_area_f64(vec![vec![10.0], vec![20.0], vec![30.0]]),
+            false,
             &value_format,
         )
         .unwrap();
@@ -553,6 +572,7 @@ mod tests {
             ones_column(10_000),
             value_str(">0"),
             tenths_column(10_000),
+            false,
             &value_format,
         )
         .unwrap();
@@ -571,6 +591,7 @@ mod tests {
                 value_area_f64(vec![vec![1.0], vec![2.0], vec![3.0]]),
                 value_str(">0"),
             ]),
+            false,
             &value_format,
         )
         .unwrap();
@@ -586,6 +607,7 @@ mod tests {
         let result = sum_ifs(
             tenths_column(10_000),
             Value::VecValue(vec![ones_column(10_000), value_str(">0")]),
+            false,
             &value_format,
         )
         .unwrap();
@@ -601,6 +623,7 @@ mod tests {
         let result = average_ifs(
             tenths_column(10_000),
             Value::VecValue(vec![ones_column(10_000), value_str(">0")]),
+            false,
             &value_format,
         )
         .unwrap();
@@ -613,21 +636,21 @@ mod tests {
         let range = value_area_f64(vec![vec![1.0], vec![5.0], vec![3.0]]);
         let no_match = || Value::VecValue(vec![range.clone(), value_str(">100")]);
         assert_eq!(
-            max_ifs(range.clone(), no_match(), &format).unwrap(),
+            max_ifs(range.clone(), no_match(), false, &format).unwrap(),
             Value::F64(0.0)
         );
         assert_eq!(
-            min_ifs(range.clone(), no_match(), &format).unwrap(),
+            min_ifs(range.clone(), no_match(), false, &format).unwrap(),
             Value::F64(0.0)
         );
 
         let some_match = || Value::VecValue(vec![range.clone(), value_str(">1")]);
         assert_eq!(
-            max_ifs(range.clone(), some_match(), &format).unwrap(),
+            max_ifs(range.clone(), some_match(), false, &format).unwrap(),
             Value::F64(5.0)
         );
         assert_eq!(
-            min_ifs(range.clone(), some_match(), &format).unwrap(),
+            min_ifs(range.clone(), some_match(), false, &format).unwrap(),
             Value::F64(3.0)
         );
     }

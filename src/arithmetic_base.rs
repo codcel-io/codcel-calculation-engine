@@ -10,7 +10,7 @@ use crate::area::{
     process_area_int_op_int_to_string, process_area_string_to_float,
 };
 use crate::compensated_sum::{CompensatedSum, CompensatedSumExt};
-use crate::excel_error::coercion_error;
+use crate::excel_error::{coercion_error, err_to_box, ExcelError};
 use crate::information::codcel_is_blank::{codcel_is_blank, codcel_is_blank_or_empty_string};
 use crate::information::codcel_na::codcel_na;
 use crate::logical::codcel_not::codcel_not;
@@ -106,6 +106,7 @@ use crate::value::{
 use crate::value_format::ValueFormat;
 use nalgebra::{DMatrix, LU};
 use std::error::Error;
+use crate::aggregate_args::{collect_numbers, for_each_number, sum_product_operand, ArgPolicy};
 use std::fmt::{Debug, Display};
 
 fn remove_quotes(input: &str) -> String {
@@ -168,7 +169,7 @@ pub fn float<T: ToF64 + Debug + Clone>(
                 return Ok(value);
             }
 
-            Err(format!("Cannot convert {:#?} to a number", string_value).into())
+            Err(format!("Cannot convert {} to a number", string_value).into())
         }
     }
 }
@@ -666,22 +667,19 @@ pub fn divide(
 ///
 /// # Parameters
 /// - `area`: The number for which to calculate the arccotangent.
-/// - `strict_type_conversion`: If `true`, returns error for non-numeric values; if `false`, treats non-numeric as 0.
 /// - `value_format`: Format settings for locale-specific number parsing.
 ///
 /// # Returns
 /// Returns a `Value` containing the arccotangent in radians (between 0 and π).
 ///
 /// # Errors
-/// Returns an error if the value cannot be converted to a number (when strict_type_conversion is true).
+/// Returns an error if the value cannot be converted to a number.
 pub fn acot(
     area: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_to_float(
         area,
-        strict_type_conversion,
         value_format,
         codcel_acot,
         "ACOT",
@@ -693,22 +691,19 @@ pub fn acot(
 ///
 /// # Parameters
 /// - `area`: The angle in radians.
-/// - `strict_type_conversion`: If `true`, returns error for non-numeric values; if `false`, treats non-numeric as 0.
 /// - `value_format`: Format settings for locale-specific number parsing.
 ///
 /// # Returns
 /// Returns a `Value` containing the sine of the angle (between -1 and 1).
 ///
 /// # Errors
-/// Returns an error if the value cannot be converted to a number (when strict_type_conversion is true).
+/// Returns an error if the value cannot be converted to a number.
 pub fn sin(
     area: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_to_float(
         area,
-        strict_type_conversion,
         value_format,
         codcel_sin,
         "SIN",
@@ -720,22 +715,19 @@ pub fn sin(
 ///
 /// # Parameters
 /// - `area`: The number for which to calculate the hyperbolic sine.
-/// - `strict_type_conversion`: If `true`, returns error for non-numeric values; if `false`, treats non-numeric as 0.
 /// - `value_format`: Format settings for locale-specific number parsing.
 ///
 /// # Returns
 /// Returns a `Value` containing the hyperbolic sine of the number.
 ///
 /// # Errors
-/// Returns an error if the value cannot be converted to a number (when strict_type_conversion is true).
+/// Returns an error if the value cannot be converted to a number.
 pub fn sinh(
     area: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_to_float(
         area,
-        strict_type_conversion,
         value_format,
         codcel_sinh,
         "SINH",
@@ -747,22 +739,19 @@ pub fn sinh(
 ///
 /// # Parameters
 /// - `area`: The number for which to calculate the square root (must be non-negative).
-/// - `strict_type_conversion`: If `true`, returns error for non-numeric values; if `false`, treats non-numeric as 0.
 /// - `value_format`: Format settings for locale-specific number parsing.
 ///
 /// # Returns
 /// Returns a `Value` containing the square root of the number.
 ///
 /// # Errors
-/// Returns an error if the value is negative, or cannot be converted to a number (when strict_type_conversion is true).
+/// Returns an error if the value is negative, or cannot be converted to a number.
 pub fn sqrt(
     area: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_to_float(
         area,
-        strict_type_conversion,
         value_format,
         codcel_sqrt,
         "SQRT",
@@ -793,22 +782,19 @@ pub fn anchor_array(
 ///
 /// # Parameters
 /// - `area`: The positive number for which to calculate the logarithm.
-/// - `strict_type_conversion`: If `true`, returns error for non-numeric values; if `false`, treats non-numeric as 0.
 /// - `value_format`: Format settings for locale-specific number parsing.
 ///
 /// # Returns
 /// Returns a `Value` containing the base-10 logarithm.
 ///
 /// # Errors
-/// Returns an error if the value is zero or negative, or cannot be converted to a number (when strict_type_conversion is true).
+/// Returns an error if the value is zero or negative, or cannot be converted to a number.
 pub fn log10(
     area: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_to_float(
         area,
-        strict_type_conversion,
         value_format,
         codcel_log10,
         "LOG10",
@@ -820,22 +806,19 @@ pub fn log10(
 ///
 /// # Parameters
 /// - `area`: The angle in radians.
-/// - `strict_type_conversion`: If `true`, returns error for non-numeric values; if `false`, treats non-numeric as 0.
 /// - `value_format`: Format settings for locale-specific number parsing.
 ///
 /// # Returns
 /// Returns a `Value` containing the tangent of the angle.
 ///
 /// # Errors
-/// Returns an error if the value cannot be converted to a number (when strict_type_conversion is true).
+/// Returns an error if the value cannot be converted to a number.
 pub fn tan(
     area: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_to_float(
         area,
-        strict_type_conversion,
         value_format,
         codcel_tan,
         "TAN",
@@ -847,22 +830,19 @@ pub fn tan(
 ///
 /// # Parameters
 /// - `area`: The number for which to calculate the hyperbolic tangent.
-/// - `strict_type_conversion`: If `true`, returns error for non-numeric values; if `false`, treats non-numeric as 0.
 /// - `value_format`: Format settings for locale-specific number parsing.
 ///
 /// # Returns
 /// Returns a `Value` containing the hyperbolic tangent (between -1 and 1).
 ///
 /// # Errors
-/// Returns an error if the value cannot be converted to a number (when strict_type_conversion is true).
+/// Returns an error if the value cannot be converted to a number.
 pub fn tanh(
     area: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_to_float(
         area,
-        strict_type_conversion,
         value_format,
         codcel_tanh,
         "TANH",
@@ -875,7 +855,6 @@ pub fn tanh(
 /// # Parameters
 /// - `area`: The base number.
 /// - `second_area`: The exponent.
-/// - `strict_type_conversion`: If `true`, returns error for non-numeric values; if `false`, treats non-numeric as 0.
 /// - `value_format`: Format settings for locale-specific number parsing.
 ///
 /// # Returns
@@ -886,12 +865,10 @@ pub fn tanh(
 pub fn power(
     area: Value,
     second_area: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_multi_to_float(
         vec![area, second_area],
-        strict_type_conversion,
         value_format,
         "POWER",
         codcel_power_vec,
@@ -1102,7 +1079,6 @@ pub fn floor(
 /// # Parameters
 /// - `values`: The number to round down.
 /// - `significance`: The multiple to which to round (defaults to 1 if omitted).
-/// - `strict_type_conversion`: If `true`, returns error for non-numeric values; if `false`, treats non-numeric as 0.
 /// - `value_format`: Format settings for locale-specific number parsing.
 ///
 /// # Returns
@@ -1113,13 +1089,11 @@ pub fn floor(
 pub fn floor_precise(
     values: Value,
     significance: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_op_float_to_float(
         values,
         significance,
-        strict_type_conversion,
         value_format,
         1.0,
         "FLOOR.PRECISE",
@@ -1133,7 +1107,6 @@ pub fn floor_precise(
 /// # Parameters
 /// - `values`: The Arabic number to convert (between 1 and 3999).
 /// - `mode`: The form of Roman numeral (0-4, where 0 is classic and 4 is simplified).
-/// - `strict_type_conversion`: If `true`, returns error for non-numeric values; if `false`, treats non-numeric as 0.
 /// - `value_format`: Format settings for locale-specific number parsing.
 ///
 /// # Returns
@@ -1144,13 +1117,11 @@ pub fn floor_precise(
 pub fn roman(
     values: Value,
     mode: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_int_op_int_to_string(
         values,
         mode,
-        strict_type_conversion,
         value_format,
         0,
         "ROMAN",
@@ -1257,7 +1228,6 @@ pub fn floor_math(
 ///
 /// # Parameters
 /// - `area`: The Roman numeral string to convert.
-/// - `strict_type_conversion`: If `true`, returns error for invalid Roman numerals; if `false`, may return default values.
 /// - `value_format`: Format settings for locale-specific number parsing.
 ///
 /// # Returns
@@ -1267,12 +1237,10 @@ pub fn floor_math(
 /// Returns an error if the Roman numeral is invalid.
 pub fn arabic(
     area: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_string_to_float(
         area,
-        strict_type_conversion,
         value_format,
         codcel_arabic,
         "ARABIC",
@@ -1284,22 +1252,19 @@ pub fn arabic(
 ///
 /// # Parameters
 /// - `area`: The angle in radians.
-/// - `strict_type_conversion`: If `true`, returns error for non-numeric values; if `false`, treats non-numeric as 0.
 /// - `value_format`: Format settings for locale-specific number parsing.
 ///
 /// # Returns
 /// Returns a `Value` containing the cotangent of the angle.
 ///
 /// # Errors
-/// Returns an error if the value cannot be converted to a number (when strict_type_conversion is true), or if the angle is a multiple of π.
+/// Returns an error if the value cannot be converted to a number, or if the angle is a multiple of π.
 pub fn cot(
     area: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_to_float(
         area,
-        strict_type_conversion,
         value_format,
         codcel_cot,
         "COT",
@@ -1311,22 +1276,19 @@ pub fn cot(
 ///
 /// # Parameters
 /// - `area`: The angle in radians.
-/// - `strict_type_conversion`: If `true`, returns error for non-numeric values; if `false`, treats non-numeric as 0.
 /// - `value_format`: Format settings for locale-specific number parsing.
 ///
 /// # Returns
 /// Returns a `Value` containing the secant of the angle.
 ///
 /// # Errors
-/// Returns an error if the value cannot be converted to a number (when strict_type_conversion is true).
+/// Returns an error if the value cannot be converted to a number.
 pub fn sec(
     area: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_to_float(
         area,
-        strict_type_conversion,
         value_format,
         codcel_sec,
         "SEC",
@@ -1338,22 +1300,19 @@ pub fn sec(
 ///
 /// # Parameters
 /// - `area`: The number for which to calculate the hyperbolic secant.
-/// - `strict_type_conversion`: If `true`, returns error for non-numeric values; if `false`, treats non-numeric as 0.
 /// - `value_format`: Format settings for locale-specific number parsing.
 ///
 /// # Returns
 /// Returns a `Value` containing the hyperbolic secant (between 0 and 1).
 ///
 /// # Errors
-/// Returns an error if the value cannot be converted to a number (when strict_type_conversion is true).
+/// Returns an error if the value cannot be converted to a number.
 pub fn sech(
     area: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_to_float(
         area,
-        strict_type_conversion,
         value_format,
         codcel_sech,
         "SECH",
@@ -1365,22 +1324,19 @@ pub fn sech(
 ///
 /// # Parameters
 /// - `area`: The number to check.
-/// - `strict_type_conversion`: If `true`, returns error for non-numeric values; if `false`, treats non-numeric as 0.
 /// - `value_format`: Format settings for locale-specific number parsing.
 ///
 /// # Returns
 /// Returns a `Value::I32` containing -1, 0, or 1.
 ///
 /// # Errors
-/// Returns an error if the value cannot be converted to a number (when strict_type_conversion is true).
+/// Returns an error if the value cannot be converted to a number.
 pub fn sign(
     area: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_to_integer(
         area,
-        strict_type_conversion,
         value_format,
         codcel_sign,
         "SIGN",
@@ -1412,22 +1368,19 @@ pub fn fact_double(
 ///
 /// # Parameters
 /// - `area`: The exponent to raise e to.
-/// - `strict_type_conversion`: If `true`, returns error for non-numeric values; if `false`, treats non-numeric as 0.
 /// - `value_format`: Format settings for locale-specific number parsing.
 ///
 /// # Returns
 /// Returns a `Value` containing e^value.
 ///
 /// # Errors
-/// Returns an error if the value cannot be converted to a number (when strict_type_conversion is true).
+/// Returns an error if the value cannot be converted to a number.
 pub fn exp(
     area: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_to_float(
         area,
-        strict_type_conversion,
         value_format,
         codcel_exp,
         "EXP",
@@ -1439,22 +1392,19 @@ pub fn exp(
 ///
 /// # Parameters
 /// - `area`: The angle in radians.
-/// - `strict_type_conversion`: If `true`, returns error for non-numeric values; if `false`, treats non-numeric as 0.
 /// - `value_format`: Format settings for locale-specific number parsing.
 ///
 /// # Returns
 /// Returns a `Value` containing the cosecant of the angle.
 ///
 /// # Errors
-/// Returns an error if the value cannot be converted to a number (when strict_type_conversion is true), or if the angle is a multiple of π.
+/// Returns an error if the value cannot be converted to a number, or if the angle is a multiple of π.
 pub fn csc(
     area: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_to_float(
         area,
-        strict_type_conversion,
         value_format,
         codcel_csc,
         "CSC",
@@ -1466,22 +1416,19 @@ pub fn csc(
 ///
 /// # Parameters
 /// - `area`: The number for which to calculate the hyperbolic cosecant (must not be zero).
-/// - `strict_type_conversion`: If `true`, returns error for non-numeric values; if `false`, treats non-numeric as 0.
 /// - `value_format`: Format settings for locale-specific number parsing.
 ///
 /// # Returns
 /// Returns a `Value` containing the hyperbolic cosecant.
 ///
 /// # Errors
-/// Returns an error if the value is zero, or cannot be converted to a number (when strict_type_conversion is true).
+/// Returns an error if the value is zero, or cannot be converted to a number.
 pub fn csch(
     area: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_to_float(
         area,
-        strict_type_conversion,
         value_format,
         codcel_csch,
         "CSCH",
@@ -1493,22 +1440,19 @@ pub fn csch(
 ///
 /// # Parameters
 /// - `area`: The number for which to calculate the hyperbolic cotangent (must not be zero).
-/// - `strict_type_conversion`: If `true`, returns error for non-numeric values; if `false`, treats non-numeric as 0.
 /// - `value_format`: Format settings for locale-specific number parsing.
 ///
 /// # Returns
 /// Returns a `Value` containing the hyperbolic cotangent.
 ///
 /// # Errors
-/// Returns an error if the value is zero, or cannot be converted to a number (when strict_type_conversion is true).
+/// Returns an error if the value is zero, or cannot be converted to a number.
 pub fn coth(
     area: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_to_float(
         area,
-        strict_type_conversion,
         value_format,
         codcel_coth,
         "COTH",
@@ -1594,22 +1538,19 @@ pub fn combin(
 ///
 /// # Parameters
 /// - `area`: The number for which to calculate the inverse hyperbolic cotangent (must be > 1 or < -1).
-/// - `strict_type_conversion`: If `true`, returns error for non-numeric values; if `false`, treats non-numeric as 0.
 /// - `value_format`: Format settings for locale-specific number parsing.
 ///
 /// # Returns
 /// Returns a `Value` containing the inverse hyperbolic cotangent.
 ///
 /// # Errors
-/// Returns an error if the value is between -1 and 1 (inclusive), or cannot be converted to a number (when strict_type_conversion is true).
+/// Returns an error if the value is between -1 and 1 (inclusive), or cannot be converted to a number.
 pub fn acoth(
     area: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_to_float(
         area,
-        strict_type_conversion,
         value_format,
         codcel_acoth,
         "ACOTH",
@@ -1900,22 +1841,19 @@ pub fn subtract(
 ///
 /// # Parameters
 /// - `value`: The number to round.
-/// - `strict_type_conversion`: If `true`, returns error for non-numeric values; if `false`, treats non-numeric as 0.
 /// - `value_format`: Format settings for locale-specific number parsing.
 ///
 /// # Returns
 /// Returns a `Value` containing the nearest odd integer.
 ///
 /// # Errors
-/// Returns an error if the value cannot be converted to a number (when strict_type_conversion is true).
+/// Returns an error if the value cannot be converted to a number.
 pub fn odd(
     value: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_to_integer(
         value,
-        strict_type_conversion,
         value_format,
         codcel_odd,
         "ODD: This must be a number.",
@@ -1927,53 +1865,25 @@ pub fn odd(
 ///
 /// # Parameters
 /// - `values`: A vector of values to sum.
-/// - `strict_type_conversion`: If `true`, returns error for non-numeric values; if `false`, treats non-numeric as 0.
+/// - `strict_type_conversion`: if `true`, text in a reference is `#VALUE!`; if `false`, it is skipped, as in Excel.
 /// - `value_format`: Format settings for locale-specific number parsing.
 ///
 /// # Returns
 /// Returns a `Value::F64` containing the sum of all values. Returns 0 if the collection is empty.
 ///
 /// # Errors
-/// Returns an error if conversion fails (when strict_type_conversion is true).
-/// The error [`sum`] returns for a value that is not a number, with `strict_type_conversion`.
-pub(crate) const SUM_NOT_NUMBERS: &str = "SUM: Input values are not numbers";
-
+/// Returns an error if a value passed directly is not a number, an argument is an error value, or
+/// (with `strict_type_conversion`) a reference holds text.
 pub fn sum(
     values: Vec<Value>,
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    if values.is_empty() {
-        return Ok(Value::F64(0.0));
-    }
-
     // Accumulate with compensation so long ranges do not drift, and so values of
     // widely differing magnitude are not lost to rounding.
     let mut result = CompensatedSum::new();
-
-    for value in &values {
-        if value.is_array() || value.is_area() {
-            // Excel SUM ignores non-numeric cells in ranges/arrays
-            // A range's cells are read where they are rather than copied.
-            value.for_each_cell(|cell| {
-                if let Some(val) = cell.try_f64(value_format) {
-                    result.add(val);
-                }
-            })?;
-        } else {
-            // Try to add the value to the accumulator, stop if error occurs and strict_type_conversion is true
-            match value.f64(value_format) {
-                Ok(val) => result.add(val),
-                Err(_) => {
-                    if strict_type_conversion {
-                        return Err(SUM_NOT_NUMBERS.into()); // Propagate error if strict
-                    }
-                    // Ignore error and continue with the sum if not strict
-                }
-            }
-        }
-    }
-
+    let policy = ArgPolicy::new("SUM", strict_type_conversion);
+    for_each_number(&values, &policy, value_format, |n| result.add(n))?;
     Ok(Value::F64(result.total()))
 }
 
@@ -1982,50 +1892,24 @@ pub fn sum(
 ///
 /// # Parameters
 /// - `values`: A vector of values for which to calculate the sum of squared deviations.
-/// - `strict_type_conversion`: If `true`, returns error for non-numeric values; if `false`, treats non-numeric as 0.
+/// - `strict_type_conversion`: if `true`, text in a reference is `#VALUE!`; if `false`, it is skipped, as in Excel.
 /// - `value_format`: Format settings for locale-specific number parsing.
 ///
 /// # Returns
 /// Returns a `Value::F64` containing the sum of squared deviations. Returns 0 if the collection is empty.
 ///
 /// # Errors
-/// Returns an error if conversion fails (when strict_type_conversion is true).
+/// Returns an error if a value passed directly is not a number, an argument is an error value, or
+/// (with `strict_type_conversion`) a reference holds text.
 pub fn devsq(
     values: Vec<Value>,
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    if values.is_empty() {
-        return Ok(Value::F64(0.0));
-    }
-
-    let mut flat_values = Vec::new();
-
-    // Flatten the input values into a single vector
-    for value in &values {
-        if value.is_array() || value.is_area() {
-            match value.vec_f64(value_format) {
-                Ok(vec) => flat_values.extend(vec),
-                Err(_) => {
-                    if strict_type_conversion {
-                        return Err("DEVSQ: Input values are not numbers".into());
-                    }
-                }
-            }
-        } else {
-            match value.f64(value_format) {
-                Ok(val) => flat_values.push(val),
-                Err(_) => {
-                    if strict_type_conversion {
-                        return Err("DEVSQ: Input values are not numbers".into());
-                    }
-                }
-            }
-        }
-    }
-
+    let flat_values = collect_numbers(&values, &ArgPolicy::new("DEVSQ", strict_type_conversion), value_format)?;
     if flat_values.is_empty() {
-        return Ok(Value::F64(0.0));
+        // Excel: DEVSQ of no numbers is #NUM!.
+        return Err(err_to_box(ExcelError::Num));
     }
 
     // Calculate the mean
@@ -2045,48 +1929,29 @@ pub fn devsq(
 ///
 /// # Parameters
 /// - `values`: A vector of values to multiply.
-/// - `strict_type_conversion`: If `true`, returns error for non-numeric values; if `false`, treats non-numeric as 1.
+/// - `strict_type_conversion`: if `true`, text in a reference is `#VALUE!`; if `false`, it is skipped, as in Excel.
 /// - `value_format`: Format settings for locale-specific number parsing.
 ///
 /// # Returns
 /// Returns a `Value::F64` containing the product of all values. Returns 0 if the collection is empty.
 ///
 /// # Errors
-/// Returns an error if conversion fails (when strict_type_conversion is true).
+/// Returns an error if a value passed directly is not a number, an argument is an error value, or
+/// (with `strict_type_conversion`) a reference holds text.
 pub fn product(
     values: Vec<Value>,
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    if values.is_empty() {
-        return Ok(Value::F64(1.0));
-    }
-
-    let result = values.iter().try_fold(
-        1.0,
-        |acc, value| -> Result<f64, Box<dyn Error + Send + Sync>> {
-            if value.is_array() {
-                // Try to multiply the values in the array with the accumulator
-                let vec = value.vec_f64(value_format)?;
-                let product_of_array = vec.iter().product::<f64>();
-                Ok(acc * product_of_array)
-            } else if value.is_area() {
-                // Try to multiply the values in the 2D area with the accumulator
-                let area = value.area_f64(value_format)?;
-                let product_of_area = area.iter().flat_map(|row| row.iter()).product::<f64>();
-                Ok(acc * product_of_area)
-            } else {
-                // Try to multiply the value with the accumulator, stop if error occurs and strict_type_conversion is true
-                match value.f64(value_format) {
-                    Ok(val) => Ok(acc * val),
-                    Err(e) if strict_type_conversion => Err(e), // Convert error and propagate if strict
-                    Err(_) => Ok(acc), // Ignore error and continue with the accumulation if not strict
-                }
-            }
-        },
-    )?;
-
-    Ok(Value::F64(result))
+    let mut result = 1.0;
+    let mut any = false;
+    let policy = ArgPolicy::new("PRODUCT", strict_type_conversion).skipping_empty_arguments();
+    for_each_number(&values, &policy, value_format, |n| {
+        result *= n;
+        any = true;
+    })?;
+    // Excel: PRODUCT of no numbers is 0.
+    Ok(Value::F64(if any { result } else { 0.0 }))
 }
 
 /// Excel-compatible `COUNT` function.
@@ -2206,57 +2071,26 @@ pub fn fact(
 ///
 /// # Parameters
 /// - `values`: A vector of values to search.
-/// - `strict_type_conversion`: If `true`, returns error for non-numeric values; if `false`, ignores non-numeric values.
+/// - `strict_type_conversion`: if `true`, text in a reference is `#VALUE!`; if `false`, it is skipped, as in Excel.
 /// - `value_format`: Format settings for locale-specific number parsing.
 ///
 /// # Returns
 /// Returns a `Value::F64` containing the maximum value. Returns negative infinity if the collection is empty.
 ///
 /// # Errors
-/// Returns an error if conversion fails (when strict_type_conversion is true).
+/// Returns an error if a value passed directly is not a number, an argument is an error value, or
+/// (with `strict_type_conversion`) a reference holds text.
 pub fn max(
     values: Vec<Value>,
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    if values.is_empty() {
-        return Ok(Value::F64(0.0));
-    }
-
-    let result = values.iter().try_fold(
-        f64::MIN,
-        |acc, value| -> Result<f64, Box<dyn Error + Send + Sync>> {
-            if value.is_array() {
-                // Try to find the maximum value in the array and compare it with the accumulator
-                let vec = value.vec_f64(value_format)?;
-                let max_in_array = vec.iter().fold(f64::MIN, |acc, &val| acc.max(val));
-                Ok(acc.max(max_in_array))
-            } else if value.is_area() {
-                // Excel MAX ignores non-numeric cells in ranges/arrays
-                let mut local_max = acc;
-                value.for_each_cell(|cell| {
-                    if let Some(val) = cell.try_f64(value_format) {
-                        local_max = local_max.max(val);
-                    }
-                })?;
-                Ok(local_max)
-            } else {
-                // Excel MAX ignores text, boolean values and blank cells from cell references
-                if value.is_string() || matches!(value, Value::Bool(_) | Value::None) {
-                    return Ok(acc);
-                }
-                // Try to compare the value with the accumulator, stop if error occurs and strict_type_conversion is true
-                match value.f64(value_format) {
-                    Ok(val) => Ok(acc.max(val)),
-                    Err(e) if strict_type_conversion => Err(e), // Convert error and propagate if strict
-                    Err(_) => Ok(acc), // Ignore error and continue with the accumulation if not strict
-                }
-            }
-        },
-    )?;
-
+    let mut result: Option<f64> = None;
+    for_each_number(&values, &ArgPolicy::new("MAX", strict_type_conversion), value_format, |n| {
+        result = Some(result.map_or(n, |r| r.max(n)));
+    })?;
     // Excel gives 0 when nothing counted is a number (only blank cells or text, say).
-    Ok(Value::F64(if result == f64::MIN { 0.0 } else { result }))
+    Ok(Value::F64(result.unwrap_or(0.0)))
 }
 
 /// Excel-compatible `INT` function.
@@ -2528,22 +2362,19 @@ pub fn atanh(
 ///
 /// # Parameters
 /// - `value`: The positive number for which to calculate the natural logarithm.
-/// - `strict_type_conversion`: If `true`, returns error for non-numeric values; if `false`, treats non-numeric as 0.
 /// - `value_format`: Format settings for locale-specific number parsing.
 ///
 /// # Returns
 /// Returns a `Value` containing the natural logarithm.
 ///
 /// # Errors
-/// Returns an error if the value is zero or negative, or cannot be converted to a number (when strict_type_conversion is true).
+/// Returns an error if the value is zero or negative, or cannot be converted to a number.
 pub fn ln(
     value: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_to_float(
         value,
-        strict_type_conversion,
         value_format,
         codcel_ln,
         "LN: This must be a number.",
@@ -2587,7 +2418,6 @@ pub fn ceiling(
 /// # Parameters
 /// - `values`: The number to round up.
 /// - `significance`: The multiple to which to round (defaults to 1 if omitted).
-/// - `strict_type_conversion`: If `true`, returns error for non-numeric values; if `false`, treats non-numeric as 0.
 /// - `value_format`: Format settings for locale-specific number parsing.
 ///
 /// # Returns
@@ -2598,13 +2428,11 @@ pub fn ceiling(
 pub fn iso_ceiling(
     values: Value,
     significance: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_op_float_to_float(
         values,
         significance,
-        strict_type_conversion,
         value_format,
         1.0,
         "ISO.CEILING",
@@ -2618,24 +2446,21 @@ pub fn iso_ceiling(
 /// # Parameters
 /// - `values`: The positive number for which to calculate the logarithm.
 /// - `base`: The base of the logarithm (must be positive and not equal to 1). Defaults to 10 if not specified.
-/// - `strict_type_conversion`: If `true`, returns error for non-numeric values; if `false`, treats non-numeric as 0.
 /// - `value_format`: Format settings for locale-specific number parsing.
 ///
 /// # Returns
 /// Returns a `Value` containing the logarithm of the value to the specified base.
 ///
 /// # Errors
-/// Returns an error if the value or base is invalid, or cannot be converted to a number (when strict_type_conversion is true).
+/// Returns an error if the value or base is invalid, or cannot be converted to a number.
 pub fn log(
     values: Value,
     base: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_op_float_to_float(
         values,
         base,
-        strict_type_conversion,
         value_format,
         10.0,
         "LOG",
@@ -2700,14 +2525,15 @@ pub fn ceiling_precise(
 ///
 /// # Parameters
 /// - `values`: A vector of values to search.
-/// - `strict_type_conversion`: If `true`, returns error for non-numeric values; if `false`, ignores non-numeric values.
+/// - `strict_type_conversion`: if `true`, text in a reference is `#VALUE!`; if `false`, it is skipped, as in Excel.
 /// - `value_format`: Format settings for locale-specific number parsing.
 ///
 /// # Returns
 /// Returns a `Value::F64` containing the minimum value. Returns maximum f64 if the collection is empty.
 ///
 /// # Errors
-/// Returns an error if conversion fails (when strict_type_conversion is true).
+/// Returns an error if a value passed directly is not a number, an argument is an error value, or
+/// (with `strict_type_conversion`) a reference holds text.
 ///
 /// # Note
 /// Contains a TODO about working with text and string like Excel's MIN.
@@ -2716,49 +2542,12 @@ pub fn min(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    if values.is_empty() {
-        return Ok(Value::F64(f64::MAX));
-    }
-
-    let result = values.iter().try_fold(
-        f64::MAX,
-        |acc, value| -> Result<f64, Box<dyn Error + Send + Sync>> {
-            if value.is_array() {
-                // Try to find the minimum value in the array and compare it with the accumulator
-                let vec = value.vec_f64(value_format)?;
-                let min_in_array = vec.iter().fold(f64::MAX, |acc, &val| acc.min(val));
-                Ok(acc.min(min_in_array))
-            } else if value.is_area() {
-                // Excel MIN ignores non-numeric cells in ranges/arrays
-                let mut local_min = acc;
-                value.for_each_cell(|cell| {
-                    if let Some(val) = cell.try_f64(value_format) {
-                        local_min = local_min.min(val);
-                    }
-                })?;
-                Ok(local_min)
-            } else {
-                // Excel MIN ignores text, boolean values and blank cells from cell references
-                if value.is_string() || matches!(value, Value::Bool(_) | Value::None) {
-                    return Ok(acc);
-                }
-                // Try to compare the value with the accumulator, stop if error occurs and strict_type_conversion is true
-                match value.f64(value_format) {
-                    Ok(val) => Ok(acc.min(val)),
-                    Err(_) => {
-                        if strict_type_conversion {
-                            Err("MIN: Input values are not numbers".into()) // Convert and propagate error if strict
-                        } else {
-                            Ok(acc) // Ignore error and continue with the accumulation if not strict
-                        }
-                    }
-                }
-            }
-        },
-    )?;
-
+    let mut result: Option<f64> = None;
+    for_each_number(&values, &ArgPolicy::new("MIN", strict_type_conversion), value_format, |n| {
+        result = Some(result.map_or(n, |r| r.min(n)));
+    })?;
     // Excel gives 0 when nothing counted is a number (only blank cells or text, say).
-    Ok(Value::F64(if result == f64::MAX { 0.0 } else { result }))
+    Ok(Value::F64(result.unwrap_or(0.0)))
 }
 
 /// Excel-compatible `COS` function.
@@ -2997,7 +2786,6 @@ pub fn not(
 /// # Parameters
 /// - `n`: The total number of items.
 /// - `k`: The number of items to arrange.
-/// - `strict_type_conversion`: If `true`, returns error for non-numeric values; if `false`, treats non-numeric as 0.
 /// - `value_format`: Format settings for locale-specific number parsing.
 ///
 /// # Returns
@@ -3011,12 +2799,10 @@ pub fn not(
 pub fn permut(
     n: Value,
     k: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_int_multi_to_int(
         vec![n, k],
-        strict_type_conversion,
         value_format,
         "PERMUT",
         codcel_permut_vec,
@@ -3029,7 +2815,6 @@ pub fn permut(
 /// # Parameters
 /// - `n`: The total number of items.
 /// - `k`: The number of positions to fill.
-/// - `strict_type_conversion`: If `true`, returns error for non-numeric values; if `false`, treats non-numeric as 0.
 /// - `value_format`: Format settings for locale-specific number parsing.
 ///
 /// # Returns
@@ -3040,12 +2825,10 @@ pub fn permut(
 pub fn permutation_a(
     n: Value,
     k: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_int_multi_to_int(
         vec![n, k],
-        strict_type_conversion,
         value_format,
         "PERMUTATIONA",
         codcel_permutation_a_vec,
@@ -3058,7 +2841,6 @@ pub fn permutation_a(
 /// # Parameters
 /// - `x`: The value at which to evaluate the distribution.
 /// - `degrees_freedom`: The number of degrees of freedom (must be >= 1).
-/// - `strict_type_conversion`: If `true`, returns error for non-numeric values; if `false`, treats non-numeric as 0.
 /// - `value_format`: Format settings for locale-specific number parsing.
 ///
 /// # Returns
@@ -3069,12 +2851,10 @@ pub fn permutation_a(
 pub fn t_dist_2t(
     x: Value,
     degrees_freedom: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_multi_to_float(
         vec![x, degrees_freedom],
-        strict_type_conversion,
         value_format,
         "T.DIST.2T",
         codcel_t_dist_2t_vec,
@@ -3087,7 +2867,6 @@ pub fn t_dist_2t(
 /// # Parameters
 /// - `probability`: The probability (between 0 and 1).
 /// - `degrees_freedom`: The number of degrees of freedom (must be >= 1).
-/// - `strict_type_conversion`: If `true`, returns error for non-numeric values; if `false`, treats non-numeric as 0.
 /// - `value_format`: Format settings for locale-specific number parsing.
 ///
 /// # Returns
@@ -3098,12 +2877,10 @@ pub fn t_dist_2t(
 pub fn t_inv_2t(
     probability: Value,
     degrees_freedom: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_multi_to_float(
         vec![probability, degrees_freedom],
-        strict_type_conversion,
         value_format,
         "T.INV.2T",
         codcel_t_inv_2t_vec,
@@ -3127,10 +2904,11 @@ pub fn t_inv_2t(
 pub fn sub_total(
     function_code: Value,
     values: Vec<Value>,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let function_code = function_code.i32(value_format)?;
-    let values = vec_value_to_vec_f64(values, value_format)?;
+    let values = collect_numbers(&values, &ArgPolicy::new("SUBTOTAL", strict_type_conversion), value_format)?;
     Ok(Value::F64(codcel_sub_total(function_code, values)?))
 }
 
@@ -3192,11 +2970,14 @@ pub fn aggregate(
     function_code: Value,
     options: Value,
     values: Vec<Value>,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let function_code = function_code.i32(value_format)?;
-    let values = vec_value_to_vec_f64(values, value_format)?;
     let options = options.i32(value_format)?;
+    // Options 2, 3, 6 and 7 ignore error values.
+    let policy = ArgPolicy::new("AGGREGATE", strict_type_conversion).skipping_errors(matches!(options, 2 | 3 | 6 | 7));
+    let values = collect_numbers(&values, &policy, value_format)?;
     Ok(Value::F64(codcel_aggregate(
         function_code,
         options,
@@ -3358,27 +3139,27 @@ pub fn series_sum(
 /// Returns an error if arrays have different dimensions or conversion fails.
 pub fn sum_product(
     values: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let values = values.into_vec_value()?;
+    let policy = ArgPolicy::new("SUMPRODUCT", strict_type_conversion);
 
     let mut input: Vec<Vec<f64>> = Vec::new();
 
-    for value in values {
-        let value = value.to_flatterned_vec_f64(value_format)?;
-        input.push(value);
+    for (index, value) in values.iter().enumerate() {
+        input.push(sum_product_operand(value, &policy, index + 1, value_format)?);
     }
 
     Ok(Value::F64(codcel_sum_product(input)?))
 }
 
-// TODO: strict type conversion on all Vec<Value>
 /// Excel-compatible `SUMSQ` function.
 /// Calculates the sum of the squares of all numeric values.
 ///
 /// # Parameters
 /// - `values`: A vector of values to square and sum.
-/// - `_strict_type_conversion`: Type conversion flag (currently unused).
+/// - `strict_type_conversion`: whether text in a reference is an error rather than skipped.
 /// - `value_format`: Format settings for locale-specific number parsing.
 ///
 /// # Returns
@@ -3388,10 +3169,10 @@ pub fn sum_product(
 /// Returns an error if conversion fails.
 pub fn sum_sq(
     values: Vec<Value>,
-    _strict_type_conversion: bool,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let values = vec_value_to_vec_f64(values, value_format)?;
+    let values = collect_numbers(&values, &ArgPolicy::new("SUMSQ", strict_type_conversion), value_format)?;
     Ok(Value::F64(codcel_sum_sq(values)?))
 }
 
@@ -3692,12 +3473,12 @@ mod tests {
         let value_format = create_value_format();
 
         // Test sin of 0
-        let result = sin(value_f64(0.0), true, &value_format).unwrap();
+        let result = sin(value_f64(0.0), &value_format).unwrap();
         println!("{result:?}");
         assert_eq!(result.f64(&value_format).unwrap(), 0.0);
 
         // Test sin of PI/2
-        let result = sin(value_f64(std::f64::consts::PI / 2.0), true, &value_format).unwrap();
+        let result = sin(value_f64(std::f64::consts::PI / 2.0), &value_format).unwrap();
         println!("{result:?}");
         assert!((result.f64(&value_format).unwrap() - 1.0).abs() < 1e-10);
     }
@@ -3722,12 +3503,12 @@ mod tests {
         let value_format = create_value_format();
 
         // Test tan of 0
-        let result = tan(value_f64(0.0), true, &value_format).unwrap();
+        let result = tan(value_f64(0.0), &value_format).unwrap();
         println!("{result:?}");
         assert_eq!(result.f64(&value_format).unwrap(), 0.0);
 
         // Test tan of PI/4
-        let result = tan(value_f64(std::f64::consts::PI / 4.0), true, &value_format).unwrap();
+        let result = tan(value_f64(std::f64::consts::PI / 4.0), &value_format).unwrap();
         println!("{result:?}");
         assert!((result.f64(&value_format).unwrap() - 1.0).abs() < 1e-10);
     }
@@ -3737,12 +3518,12 @@ mod tests {
         let value_format = create_value_format();
 
         // Test sqrt of 4
-        let result = sqrt(value_f64(4.0), true, &value_format).unwrap();
+        let result = sqrt(value_f64(4.0), &value_format).unwrap();
         println!("{result:?}");
         assert_eq!(result.f64(&value_format).unwrap(), 2.0);
 
         // Test sqrt of 9
-        let result = sqrt(value_f64(9.0), true, &value_format).unwrap();
+        let result = sqrt(value_f64(9.0), &value_format).unwrap();
         println!("{result:?}");
         assert_eq!(result.f64(&value_format).unwrap(), 3.0);
     }
@@ -3752,12 +3533,12 @@ mod tests {
         let value_format = create_value_format();
 
         // Test 2^3
-        let result = power(value_f64(2.0), value_f64(3.0), true, &value_format).unwrap();
+        let result = power(value_f64(2.0), value_f64(3.0), &value_format).unwrap();
         println!("{result:?}");
         assert_eq!(result.f64(&value_format).unwrap(), 8.0);
 
         // Test 3^2
-        let result = power(value_f64(3.0), value_f64(2.0), true, &value_format).unwrap();
+        let result = power(value_f64(3.0), value_f64(2.0), &value_format).unwrap();
         println!("{result:?}");
         assert_eq!(result.f64(&value_format).unwrap(), 9.0);
     }
@@ -3944,14 +3725,17 @@ mod tests {
         println!("{result:?}");
         assert_eq!(result.f64(&value_format).unwrap(), 3.0);
 
-        // Test max ignores string values (Excel behavior for cell references)
+        // Excel: the text "3" given directly converts (MAX(1,"3",2) is 3)...
         let result = max(
             vec![value_f64(1.0), value_string("3".to_string()), value_i32(2)],
             true,
             &value_format,
         )
         .unwrap();
-        println!("{result:?}");
+        assert_eq!(result.f64(&value_format).unwrap(), 3.0);
+        // ...and in a reference it is skipped.
+        let reference = Value::VecValue(vec![value_f64(1.0), value_string("3".to_string()), value_i32(2)]);
+        let result = max(vec![reference], false, &value_format).unwrap();
         assert_eq!(result.f64(&value_format).unwrap(), 2.0);
     }
 
@@ -3969,14 +3753,17 @@ mod tests {
         println!("{result:?}");
         assert_eq!(result.f64(&value_format).unwrap(), 1.0);
 
-        // Test min ignores string values (Excel behavior for cell references)
+        // Excel: the text "1" given directly converts (MIN(2,"1",3) is 1)...
         let result = min(
             vec![value_f64(2.0), value_string("1".to_string()), value_i32(3)],
             true,
             &value_format,
         )
         .unwrap();
-        println!("{result:?}");
+        assert_eq!(result.f64(&value_format).unwrap(), 1.0);
+        // ...and in a reference it is skipped.
+        let reference = Value::VecValue(vec![value_f64(2.0), value_string("1".to_string()), value_i32(3)]);
+        let result = min(vec![reference], false, &value_format).unwrap();
         assert_eq!(result.f64(&value_format).unwrap(), 2.0);
     }
 
@@ -4052,12 +3839,12 @@ mod tests {
         let value_format = create_value_format();
 
         // Test natural log of e
-        let result = ln(value_f64(std::f64::consts::E), true, &value_format).unwrap();
+        let result = ln(value_f64(std::f64::consts::E), &value_format).unwrap();
         println!("{result:?}");
         assert!((result.f64(&value_format).unwrap() - 1.0).abs() < 1e-10);
 
         // Test natural log of 1
-        let result = ln(value_f64(1.0), true, &value_format).unwrap();
+        let result = ln(value_f64(1.0), &value_format).unwrap();
         println!("{result:?}");
         assert_eq!(result.f64(&value_format).unwrap(), 0.0);
     }
@@ -4067,12 +3854,12 @@ mod tests {
         let value_format = create_value_format();
 
         // Test log10 of 100
-        let result = log10(value_f64(100.0), true, &value_format).unwrap();
+        let result = log10(value_f64(100.0), &value_format).unwrap();
         println!("{result:?}");
         assert_eq!(result.f64(&value_format).unwrap(), 2.0);
 
         // Test log10 of 1
-        let result = log10(value_f64(1.0), true, &value_format).unwrap();
+        let result = log10(value_f64(1.0), &value_format).unwrap();
         println!("{result:?}");
         assert_eq!(result.f64(&value_format).unwrap(), 0.0);
     }
@@ -4082,12 +3869,12 @@ mod tests {
         let value_format = create_value_format();
 
         // Test log base 2 of 8
-        let result = log(value_f64(8.0), value_f64(2.0), true, &value_format).unwrap();
+        let result = log(value_f64(8.0), value_f64(2.0), &value_format).unwrap();
         println!("{result:?}");
         assert_eq!(result.f64(&value_format).unwrap(), 3.0);
 
         // Test log base 10 of 100
-        let result = log(value_f64(100.0), value_f64(10.0), true, &value_format).unwrap();
+        let result = log(value_f64(100.0), value_f64(10.0), &value_format).unwrap();
         println!("{result:?}");
         assert_eq!(result.f64(&value_format).unwrap(), 2.0);
     }
@@ -4097,12 +3884,12 @@ mod tests {
         let value_format = create_value_format();
 
         // Test e^1
-        let result = exp(value_f64(1.0), true, &value_format).unwrap();
+        let result = exp(value_f64(1.0), &value_format).unwrap();
         println!("{result:?}");
         assert!((result.f64(&value_format).unwrap() - std::f64::consts::E).abs() < 1e-10);
 
         // Test e^0
-        let result = exp(value_f64(0.0), true, &value_format).unwrap();
+        let result = exp(value_f64(0.0), &value_format).unwrap();
         println!("{result:?}");
         assert_eq!(result.f64(&value_format).unwrap(), 1.0);
     }
@@ -4112,17 +3899,17 @@ mod tests {
         let value_format = create_value_format();
 
         // Test sign of positive number
-        let result = sign(value_f64(5.7), true, &value_format).unwrap();
+        let result = sign(value_f64(5.7), &value_format).unwrap();
         println!("{result:?}");
         assert_eq!(result.i32(&value_format).unwrap(), 1);
 
         // Test sign of negative number
-        let result = sign(value_f64(-5.7), true, &value_format).unwrap();
+        let result = sign(value_f64(-5.7), &value_format).unwrap();
         println!("{result:?}");
         assert_eq!(result.i32(&value_format).unwrap(), -1);
 
         // Test sign of zero
-        let result = sign(value_f64(0.0), true, &value_format).unwrap();
+        let result = sign(value_f64(0.0), &value_format).unwrap();
         println!("{result:?}");
         assert_eq!(result.i32(&value_format).unwrap(), 0);
     }
@@ -4207,17 +3994,17 @@ mod tests {
         let value_format = create_value_format();
 
         // Test odd of 5
-        let result = odd(value_f64(5.0), true, &value_format).unwrap();
+        let result = odd(value_f64(5.0), &value_format).unwrap();
         println!("{result:?}");
         assert_eq!(result.f64(&value_format).unwrap(), 5.0);
 
         // Test odd of 6
-        let result = odd(value_f64(6.0), true, &value_format).unwrap();
+        let result = odd(value_f64(6.0), &value_format).unwrap();
         println!("{result:?}");
         assert_eq!(result.f64(&value_format).unwrap(), 7.0);
 
         // Test odd of -5
-        let result = odd(value_f64(-5.0), true, &value_format).unwrap();
+        let result = odd(value_f64(-5.0), &value_format).unwrap();
         println!("{result:?}");
         assert_eq!(result.f64(&value_format).unwrap(), -5.0);
     }
@@ -4320,12 +4107,12 @@ mod tests {
         let value_format = create_value_format();
 
         // Test sinh of 0
-        let result = sinh(value_f64(0.0), true, &value_format).unwrap();
+        let result = sinh(value_f64(0.0), &value_format).unwrap();
         println!("{result:?}");
         assert_eq!(result.f64(&value_format).unwrap(), 0.0);
 
         // Test sinh of 1
-        let result = sinh(value_f64(1.0), true, &value_format).unwrap();
+        let result = sinh(value_f64(1.0), &value_format).unwrap();
         println!("{result:?}");
         assert!(
             (result.f64(&value_format).unwrap()
@@ -4360,12 +4147,12 @@ mod tests {
         let value_format = create_value_format();
 
         // Test tanh of 0
-        let result = tanh(value_f64(0.0), true, &value_format).unwrap();
+        let result = tanh(value_f64(0.0), &value_format).unwrap();
         println!("{result:?}");
         assert_eq!(result.f64(&value_format).unwrap(), 0.0);
 
         // Test tanh of a large number (should approach 1)
-        let result = tanh(value_f64(10.0), true, &value_format).unwrap();
+        let result = tanh(value_f64(10.0), &value_format).unwrap();
         println!("{result:?}");
         assert!((result.f64(&value_format).unwrap() - 1.0).abs() < 1e-5);
     }
@@ -4541,12 +4328,12 @@ mod tests {
         let value_format = create_value_format();
 
         // Test converting to Roman numerals
-        let result = roman(value_i32(4), value_i32(0), true, &value_format).unwrap();
+        let result = roman(value_i32(4), value_i32(0), &value_format).unwrap();
         println!("{result:?}");
         assert_eq!(result.string(&value_format).unwrap(), "IV");
 
         // Test converting to Roman numerals
-        let result = roman(value_i32(9), value_i32(0), true, &value_format).unwrap();
+        let result = roman(value_i32(9), value_i32(0), &value_format).unwrap();
         println!("{result:?}");
         assert_eq!(result.string(&value_format).unwrap(), "IX");
     }
@@ -4556,12 +4343,12 @@ mod tests {
         let value_format = create_value_format();
 
         // Test converting from Roman numerals
-        let result = arabic(value_string("IV".to_string()), true, &value_format).unwrap();
+        let result = arabic(value_string("IV".to_string()), &value_format).unwrap();
         println!("{result:?}");
         assert_eq!(result.i32(&value_format).unwrap(), 4);
 
         // Test converting from Roman numerals
-        let result = arabic(value_string("IX".to_string()), true, &value_format).unwrap();
+        let result = arabic(value_string("IX".to_string()), &value_format).unwrap();
         println!("{result:?}");
         assert_eq!(result.i32(&value_format).unwrap(), 9);
     }
@@ -4573,6 +4360,7 @@ mod tests {
         // Test median of odd number of values
         let result = median(
             vec![value_f64(1.0), value_f64(3.0), value_f64(2.0)],
+            false,
             &value_format,
         )
         .unwrap();
@@ -4587,6 +4375,7 @@ mod tests {
                 value_f64(2.0),
                 value_f64(4.0),
             ],
+            false,
             &value_format,
         )
         .unwrap();
@@ -4607,6 +4396,7 @@ mod tests {
                 value_f64(4.0),
                 value_f64(5.0),
             ],
+            false,
             &value_format,
         )
         .unwrap();
@@ -4627,6 +4417,7 @@ mod tests {
                 value_f64(4.0),
                 value_f64(5.0),
             ],
+            false,
             &value_format,
         )
         .unwrap();
@@ -4647,6 +4438,7 @@ mod tests {
                 value_f64(4.0),
                 value_f64(5.0),
             ],
+            false,
             &value_format,
         )
         .unwrap();
@@ -4667,6 +4459,7 @@ mod tests {
                 value_f64(4.0),
                 value_f64(5.0),
             ],
+            false,
             &value_format,
         )
         .unwrap();
@@ -4679,7 +4472,7 @@ mod tests {
         let value_format = create_value_format();
 
         // Test geometric mean
-        let result = geo_mean(vec![value_f64(2.0), value_f64(8.0)], &value_format).unwrap();
+        let result = geo_mean(vec![value_f64(2.0), value_f64(8.0)], false, &value_format).unwrap();
         println!("{result:?}");
         assert!((result.f64(&value_format).unwrap() - 4.0).abs() < 1e-10);
     }
@@ -4691,6 +4484,7 @@ mod tests {
         // Test harmonic mean
         let result = har_mean(
             vec![value_f64(1.0), value_f64(2.0), value_f64(4.0)],
+            false,
             &value_format,
         )
         .unwrap();
@@ -4706,6 +4500,7 @@ mod tests {
         let result = trim_mean(
             value_vec_f64(vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0]),
             value_f64(0.2),
+            false,
             &value_format,
         )
         .unwrap();
@@ -4743,6 +4538,7 @@ mod tests {
         let result = large(
             value_vec_f64(vec![1.0, 3.0, 5.0, 7.0, 9.0]),
             value_i32(2),
+            false,
             &value_format,
         )
         .unwrap();
@@ -4758,6 +4554,7 @@ mod tests {
         let result = small(
             value_vec_f64(vec![1.0, 3.0, 5.0, 7.0, 9.0]),
             value_i32(2),
+            false,
             &value_format,
         )
         .unwrap();
@@ -5098,19 +4895,29 @@ mod tests {
 mod blank_cell_tests {
     use super::*;
 
+    fn cells(values: Vec<Value>) -> Value {
+        Value::VecValue(values)
+    }
+
     #[test]
     fn max_and_min_ignore_a_blank_cell_like_excel() {
         let f = ValueFormat::default();
-        assert_eq!(max(vec![Value::F64(5.0), Value::None], true, &f).unwrap(), Value::F64(5.0));
-        assert_eq!(max(vec![Value::F64(-5.0), Value::None], true, &f).unwrap(), Value::F64(-5.0));
-        assert_eq!(min(vec![Value::F64(5.0), Value::None], true, &f).unwrap(), Value::F64(5.0));
-        assert_eq!(min(vec![Value::F64(-5.0), Value::None], true, &f).unwrap(), Value::F64(-5.0));
+        assert_eq!(max(vec![cells(vec![Value::F64(-5.0), Value::None])], true, &f).unwrap(), Value::F64(-5.0));
+        assert_eq!(min(vec![cells(vec![Value::F64(5.0), Value::None])], true, &f).unwrap(), Value::F64(5.0));
+    }
+
+    /// Excel: an empty argument counts as 0 (`MAX(-5,)` is 0), unlike a blank cell.
+    #[test]
+    fn an_empty_argument_counts_as_zero_like_excel() {
+        let f = ValueFormat::default();
+        assert_eq!(max(vec![Value::F64(-5.0), Value::None], true, &f).unwrap(), Value::F64(0.0));
+        assert_eq!(min(vec![Value::F64(5.0), Value::None], true, &f).unwrap(), Value::F64(0.0));
     }
 
     #[test]
     fn max_and_min_of_only_blank_cells_are_zero_like_excel() {
         let f = ValueFormat::default();
-        assert_eq!(max(vec![Value::None, Value::None], true, &f).unwrap(), Value::F64(0.0));
-        assert_eq!(min(vec![Value::None], true, &f).unwrap(), Value::F64(0.0));
+        assert_eq!(max(vec![cells(vec![Value::None, Value::None])], true, &f).unwrap(), Value::F64(0.0));
+        assert_eq!(min(vec![cells(vec![Value::None])], true, &f).unwrap(), Value::F64(0.0));
     }
 }

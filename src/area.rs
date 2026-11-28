@@ -112,10 +112,9 @@ where
 #[allow(clippy::too_many_arguments)]
 fn process_area<T, U, F>(
     inputs: Vec<Value>,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
     function_name: &str,
-    converter: fn(&Value, bool, &ValueFormat) -> Result<Vec<Vec<T>>, Box<dyn Error + Send + Sync>>,
+    converter: fn(&Value, &ValueFormat) -> Result<Vec<Vec<T>>, Box<dyn Error + Send + Sync>>,
     operation: F,
     result_mapper: fn(U) -> Value,
     default: T,
@@ -128,7 +127,7 @@ where
     // Convert all inputs to areas of T
     let areas: Vec<Vec<Vec<T>>> = inputs
         .iter()
-        .map(|input| converter(input, strict_type_conversion, value_format))
+        .map(|input| converter(input, value_format))
         .collect::<Result<_, _>>()?;
 
     // Determine the maximum dimensions
@@ -174,7 +173,6 @@ where
 /// Specialized function for float operations
 pub(crate) fn process_area_float_multi_to_float<F>(
     inputs: Vec<Value>,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
     function_name: &str,
     operation: F,
@@ -184,7 +182,6 @@ where
 {
     process_area(
         inputs,
-        strict_type_conversion,
         value_format,
         function_name,
         Value::area_of_f64,
@@ -197,7 +194,6 @@ where
 /// Specialized function for integer operations
 pub(crate) fn process_area_int_multi_to_int<F>(
     inputs: Vec<Value>,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
     function_name: &str,
     operation: F,
@@ -207,7 +203,6 @@ where
 {
     process_area(
         inputs,
-        strict_type_conversion,
         value_format,
         function_name,
         Value::area_of_i32,
@@ -220,7 +215,6 @@ where
 /// Specialized function for integer operations
 pub(crate) fn process_area_int_multi_to_float<F>(
     inputs: Vec<Value>,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
     function_name: &str,
     operation: F,
@@ -230,7 +224,6 @@ where
 {
     process_area(
         inputs,
-        strict_type_conversion,
         value_format,
         function_name,
         Value::area_of_i32,
@@ -243,7 +236,6 @@ where
 /// Specialized function for string operations
 pub(crate) fn process_area_string_multi_to_bool<F>(
     inputs: Vec<Value>,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
     function_name: &str,
     operation: F,
@@ -253,7 +245,6 @@ where
 {
     process_area(
         inputs,
-        strict_type_conversion,
         value_format,
         function_name,
         Value::area_of_string,
@@ -267,7 +258,6 @@ pub(crate) fn process_area_float_float_int_to_float<F>(
     values_1: Value,
     values_2: Value,
     values_3: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
     function_name: &str,
     operation: F,
@@ -276,9 +266,9 @@ where
     F: Fn(f64, f64, i32) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
     // Convert the inputs into appropriate matrices
-    let area_1 = values_1.area_of_f64(strict_type_conversion, value_format)?;
-    let area_2 = values_2.area_of_f64(strict_type_conversion, value_format)?;
-    let area_3 = values_3.area_of_i32(strict_type_conversion, value_format)?;
+    let area_1 = values_1.area_of_f64( value_format)?;
+    let area_2 = values_2.area_of_f64( value_format)?;
+    let area_3 = values_3.area_of_i32( value_format)?;
 
     // Determine the maximum dimensions across inputs
     let max_rows = area_1.len().max(area_2.len()).max(area_3.len());
@@ -328,7 +318,6 @@ where
 
 pub(crate) fn process_area_string_multi_to_float<F>(
     inputs: Vec<Value>,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
     function_name: &str,
     operation: F,
@@ -339,7 +328,7 @@ where
     // Convert all inputs to areas of strings
     let areas: Vec<Vec<Vec<String>>> = inputs
         .into_iter()
-        .map(|input| input.area_of_string(strict_type_conversion, value_format))
+        .map(|input| input.area_of_string( value_format))
         .collect::<Result<_, _>>()?;
 
     // Determine the maximum dimensions
@@ -391,8 +380,8 @@ where
     F: Fn(String, f64) -> Result<String, Box<dyn Error + Send + Sync>>,
 {
     // Convert the inputs into appropriate matrices
-    let string_area = string_values.area_of_string(strict_type_conversion, value_format)?;
-    let f64_area = f64_values.area_of_f64(strict_type_conversion, value_format)?;
+    let string_area = string_values.area_of_string( value_format)?;
+    let f64_area = f64_values.area_of_f64( value_format)?;
 
     // Determine the maximum dimensions across inputs
     let max_rows = string_area.len().max(f64_area.len());
@@ -438,7 +427,6 @@ where
 pub(crate) fn process_area_float_string_to_string<F>(
     f64_values: Value,
     string_values: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
     function_name: &str,
     operation: F,
@@ -447,8 +435,8 @@ where
     F: Fn(f64, String) -> Result<String, Box<dyn Error + Send + Sync>>,
 {
     // Convert the inputs into appropriate matrices
-    let f64_area = f64_values.area_of_f64(strict_type_conversion, value_format)?;
-    let string_area = string_values.area_of_string(strict_type_conversion, value_format)?;
+    let f64_area = f64_values.area_of_f64( value_format)?;
+    let string_area = string_values.area_of_string( value_format)?;
 
     // Determine the maximum dimensions across inputs
     let max_rows = f64_area.len().max(string_area.len());
@@ -495,7 +483,6 @@ pub(crate) fn process_area_string_int_int_to_string<F>(
     string_values: Value,
     int_values_1: Value,
     int_values_2: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
     function_name: &str,
     operation: F,
@@ -504,9 +491,9 @@ where
     F: Fn(String, i32, i32) -> Result<String, Box<dyn Error + Send + Sync>>,
 {
     // Convert the inputs into appropriate matrices
-    let string_area = string_values.area_of_string(strict_type_conversion, value_format)?;
-    let int_area_1 = int_values_1.area_of_i32(strict_type_conversion, value_format)?;
-    let int_area_2 = int_values_2.area_of_i32(strict_type_conversion, value_format)?;
+    let string_area = string_values.area_of_string( value_format)?;
+    let int_area_1 = int_values_1.area_of_i32( value_format)?;
+    let int_area_2 = int_values_2.area_of_i32( value_format)?;
 
     // Determine the maximum dimensions across inputs
     let max_rows = string_area
@@ -559,7 +546,6 @@ where
 pub(crate) fn process_area_string_int_to_string<F>(
     string_values: Value,
     int_values: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
     function_name: &str,
     operation: F,
@@ -568,8 +554,8 @@ where
     F: Fn(String, i32) -> Result<String, Box<dyn Error + Send + Sync>>,
 {
     // Convert the inputs into appropriate matrices
-    let string_area = string_values.area_of_string(strict_type_conversion, value_format)?;
-    let int_area = int_values.area_of_i32(strict_type_conversion, value_format)?;
+    let string_area = string_values.area_of_string( value_format)?;
+    let int_area = int_values.area_of_i32( value_format)?;
 
     // Determine the maximum dimensions across inputs
     let max_rows = string_area.len().max(int_area.len());
@@ -612,7 +598,6 @@ where
 pub(crate) fn process_area_string_opt_int_to_string<F>(
     string_values: Value,
     optional_int_values: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
     function_name: &str,
     operation: F,
@@ -620,9 +605,9 @@ pub(crate) fn process_area_string_opt_int_to_string<F>(
 where
     F: Fn(String, Option<i32>) -> Result<String, Box<dyn Error + Send + Sync>>,
 {
-    let area_strings = string_values.area_of_string(strict_type_conversion, value_format)?;
+    let area_strings = string_values.area_of_string( value_format)?;
     let area_opt_int =
-        optional_int_values.option_area_of_i32(strict_type_conversion, value_format)?;
+        optional_int_values.option_area_of_i32( value_format)?;
 
     let max_rows = area_strings
         .len()
@@ -668,7 +653,6 @@ pub(crate) fn process_area_string_string_string_opt_int_to_string<F>(
     string_values_2: Value,
     string_values_3: Value,
     optional_int_values: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
     function_name: &str,
     operation: F,
@@ -677,11 +661,11 @@ where
     F: Fn(String, String, String, Option<i32>) -> Result<String, Box<dyn Error + Send + Sync>>,
 {
     // Convert the inputs into appropriate matrices
-    let area_1 = string_values_1.area_of_string(strict_type_conversion, value_format)?;
-    let area_2 = string_values_2.area_of_string(strict_type_conversion, value_format)?;
-    let area_3 = string_values_3.area_of_string(strict_type_conversion, value_format)?;
+    let area_1 = string_values_1.area_of_string( value_format)?;
+    let area_2 = string_values_2.area_of_string( value_format)?;
+    let area_3 = string_values_3.area_of_string( value_format)?;
     let area_opt_int =
-        optional_int_values.option_area_of_i32(strict_type_conversion, value_format)?;
+        optional_int_values.option_area_of_i32( value_format)?;
 
     // Determine the maximum dimensions across inputs
     let max_rows = area_1
@@ -749,7 +733,6 @@ pub(crate) fn process_area_f64_opt_int_opt_bool_to_string<F>(
     number_values: Value,
     optional_int_values: Value,
     optional_bool_values: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
     function_name: &str,
     operation: F,
@@ -763,11 +746,11 @@ where
         &str,
     ) -> Result<String, Box<dyn Error + Send + Sync>>,
 {
-    let area_f64 = number_values.area_of_f64(strict_type_conversion, value_format)?;
+    let area_f64 = number_values.area_of_f64( value_format)?;
     let area_opt_int =
-        optional_int_values.option_area_of_i32(strict_type_conversion, value_format)?;
+        optional_int_values.option_area_of_i32( value_format)?;
     let area_opt_bool =
-        optional_bool_values.option_area_of_bool(strict_type_conversion, value_format)?;
+        optional_bool_values.option_area_of_bool( value_format)?;
 
     let max_rows = area_f64
         .len()
@@ -835,7 +818,6 @@ pub(crate) fn process_area_string_int_int_string_to_string<F>(
     int_values_1: Value,
     int_values_2: Value,
     additional_string_values: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
     function_name: &str,
     operation: F,
@@ -844,11 +826,11 @@ where
     F: Fn(String, i32, i32, String) -> Result<String, Box<dyn Error + Send + Sync>>,
 {
     // Convert the inputs into appropriate matrices
-    let string_area = string_values.area_of_string(strict_type_conversion, value_format)?;
-    let int_area_1 = int_values_1.area_of_i32(strict_type_conversion, value_format)?;
-    let int_area_2 = int_values_2.area_of_i32(strict_type_conversion, value_format)?;
+    let string_area = string_values.area_of_string( value_format)?;
+    let int_area_1 = int_values_1.area_of_i32( value_format)?;
+    let int_area_2 = int_values_2.area_of_i32( value_format)?;
     let additional_string_area =
-        additional_string_values.area_of_string(strict_type_conversion, value_format)?;
+        additional_string_values.area_of_string( value_format)?;
 
     // Determine the maximum dimensions across inputs
     let max_rows = string_area
@@ -927,7 +909,6 @@ where
 pub(crate) fn process_area_float_op_float_to_float<F>(
     values: Value,
     optional_values: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
     default_optional_value: f64,
     function_name: &str,
@@ -937,9 +918,9 @@ where
     F: Fn(f64, Option<f64>) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
     // Extract the primary and optional values
-    let values = values.area_of_f64(strict_type_conversion, value_format)?;
+    let values = values.area_of_f64( value_format)?;
     let optional_values =
-        optional_values.option_area_of_f64(strict_type_conversion, value_format)?;
+        optional_values.option_area_of_f64( value_format)?;
 
     // Create the secondary values array, using either the provided values or a default
     let secondary_values: Vec<Vec<f64>> = match optional_values {
@@ -1004,7 +985,6 @@ where
 pub(crate) fn process_area_int_op_int_to_string<F>(
     values: Value,
     optional_values: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
     default_optional_value: i32,
     function_name: &str,
@@ -1014,9 +994,9 @@ where
     F: Fn(i32, Option<i32>) -> Result<String, Box<dyn Error + Send + Sync>>,
 {
     // Extract the primary and optional values
-    let values = values.area_of_i32(strict_type_conversion, value_format)?;
+    let values = values.area_of_i32( value_format)?;
     let optional_values =
-        optional_values.option_area_of_i32(strict_type_conversion, value_format)?;
+        optional_values.option_area_of_i32( value_format)?;
 
     // Create the secondary values array, using either the provided values or a default
     let secondary_values: Vec<Vec<i32>> = match optional_values {
@@ -1068,7 +1048,6 @@ where
 pub(crate) fn process_area_float_op_int_to_string_value_format<F>(
     values: Value,
     optional_values: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
     default_optional_value: i32,
     function_name: &str,
@@ -1077,9 +1056,9 @@ pub(crate) fn process_area_float_op_int_to_string_value_format<F>(
 where
     F: Fn(f64, Option<i32>, &ValueFormat) -> Result<String, Box<dyn Error + Send + Sync>>,
 {
-    let values = values.area_of_f64(strict_type_conversion, value_format)?;
+    let values = values.area_of_f64( value_format)?;
     let optional_values =
-        optional_values.option_area_of_i32(strict_type_conversion, value_format)?;
+        optional_values.option_area_of_i32( value_format)?;
 
     let secondary_values: Vec<Vec<i32>> = match optional_values {
         Some(op_values) if !op_values.is_empty() => op_values,
@@ -1128,7 +1107,6 @@ pub(crate) fn process_area_float_float_float_float_opt_float_to_float<F>(
     values_3: Value,
     values_4: Value,
     optional_values: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
     function_name: &str,
     operation: F,
@@ -1137,11 +1115,11 @@ where
     F: Fn(f64, f64, f64, f64, Option<f64>) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
     // Convert the inputs into appropriate matrices
-    let area_1 = values_1.area_of_f64(strict_type_conversion, value_format)?;
-    let area_2 = values_2.area_of_f64(strict_type_conversion, value_format)?;
-    let area_3 = values_3.area_of_f64(strict_type_conversion, value_format)?;
-    let area_4 = values_4.area_of_f64(strict_type_conversion, value_format)?;
-    let area_opt = optional_values.option_area_of_f64(strict_type_conversion, value_format)?;
+    let area_1 = values_1.area_of_f64( value_format)?;
+    let area_2 = values_2.area_of_f64( value_format)?;
+    let area_3 = values_3.area_of_f64( value_format)?;
+    let area_4 = values_4.area_of_f64( value_format)?;
+    let area_opt = optional_values.option_area_of_f64( value_format)?;
 
     // Determine the maximum dimensions across inputs
     let max_rows = area_1
@@ -1220,7 +1198,6 @@ pub(crate) fn process_area_float_float_float_opt_float_opt_int_to_float<F>(
     values_3: Value,
     optional_values_1: Value,
     optional_values_2: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
     function_name: &str,
     operation: F,
@@ -1229,11 +1206,11 @@ where
     F: Fn(f64, f64, f64, Option<f64>, Option<i32>) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
     // Convert the inputs into appropriate matrices
-    let area_1 = values_1.area_of_f64(strict_type_conversion, value_format)?;
-    let area_2 = values_2.area_of_f64(strict_type_conversion, value_format)?;
-    let area_3 = values_3.area_of_f64(strict_type_conversion, value_format)?;
-    let area_opt_1 = optional_values_1.option_area_of_f64(strict_type_conversion, value_format)?;
-    let area_opt_2 = optional_values_2.option_area_of_i32(strict_type_conversion, value_format)?;
+    let area_1 = values_1.area_of_f64( value_format)?;
+    let area_2 = values_2.area_of_f64( value_format)?;
+    let area_3 = values_3.area_of_f64( value_format)?;
+    let area_opt_1 = optional_values_1.option_area_of_f64( value_format)?;
+    let area_opt_2 = optional_values_2.option_area_of_i32( value_format)?;
 
     // Determine the maximum dimensions across inputs
     let max_rows = area_1
@@ -1318,7 +1295,6 @@ pub(crate) fn process_area_float_int_float_float_opt_float_opt_int_to_float<F>(
     values_4: Value,
     optional_values_1: Value,
     optional_values_2: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
     function_name: &str,
     operation: F,
@@ -1334,12 +1310,12 @@ where
     ) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
     // Convert inputs into appropriate matrices
-    let area_1 = values_1.area_of_f64(strict_type_conversion, value_format)?;
-    let area_2 = values_2.area_of_i32(strict_type_conversion, value_format)?;
-    let area_3 = values_3.area_of_f64(strict_type_conversion, value_format)?;
-    let area_4 = values_4.area_of_f64(strict_type_conversion, value_format)?;
-    let area_opt_1 = optional_values_1.option_area_of_f64(strict_type_conversion, value_format)?;
-    let area_opt_2 = optional_values_2.option_area_of_i32(strict_type_conversion, value_format)?;
+    let area_1 = values_1.area_of_f64( value_format)?;
+    let area_2 = values_2.area_of_i32( value_format)?;
+    let area_3 = values_3.area_of_f64( value_format)?;
+    let area_4 = values_4.area_of_f64( value_format)?;
+    let area_opt_1 = optional_values_1.option_area_of_f64( value_format)?;
+    let area_opt_2 = optional_values_2.option_area_of_i32( value_format)?;
 
     // Determine maximum dimensions across inputs
     let max_rows = area_1
@@ -1433,7 +1409,6 @@ pub(crate) fn process_area_float_float_float_float_float_opt_float_opt_bool_to_f
     values_5: Value,
     optional_values_1: Value,
     optional_values_2: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
     function_name: &str,
     operation: F,
@@ -1450,13 +1425,13 @@ where
     ) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
     // Convert inputs into appropriate matrices
-    let area_1 = values_1.area_of_f64(strict_type_conversion, value_format)?;
-    let area_2 = values_2.area_of_f64(strict_type_conversion, value_format)?;
-    let area_3 = values_3.area_of_f64(strict_type_conversion, value_format)?;
-    let area_4 = values_4.area_of_f64(strict_type_conversion, value_format)?;
-    let area_5 = values_5.area_of_f64(strict_type_conversion, value_format)?;
-    let area_opt_1 = optional_values_1.option_area_of_f64(strict_type_conversion, value_format)?;
-    let area_opt_2 = optional_values_2.option_area_of_bool(strict_type_conversion, value_format)?;
+    let area_1 = values_1.area_of_f64( value_format)?;
+    let area_2 = values_2.area_of_f64( value_format)?;
+    let area_3 = values_3.area_of_f64( value_format)?;
+    let area_4 = values_4.area_of_f64( value_format)?;
+    let area_5 = values_5.area_of_f64( value_format)?;
+    let area_opt_1 = optional_values_1.option_area_of_f64( value_format)?;
+    let area_opt_2 = optional_values_2.option_area_of_bool( value_format)?;
 
     // Determine maximum dimensions across inputs
     let max_rows = area_1
@@ -1557,7 +1532,6 @@ pub(crate) fn process_area_float_float_float_opt_float_opt_int_opt_float_to_floa
     optional_values_1: Value,
     optional_values_2: Value,
     optional_values_3: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
     function_name: &str,
     operation: F,
@@ -1573,12 +1547,12 @@ where
     ) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
     // Convert inputs into appropriate matrices
-    let area_1 = values_1.area_of_f64(strict_type_conversion, value_format)?;
-    let area_2 = values_2.area_of_f64(strict_type_conversion, value_format)?;
-    let area_3 = values_3.area_of_f64(strict_type_conversion, value_format)?;
-    let area_opt_1 = optional_values_1.option_area_of_f64(strict_type_conversion, value_format)?;
-    let area_opt_2 = optional_values_2.option_area_of_i32(strict_type_conversion, value_format)?;
-    let area_opt_3 = optional_values_3.option_area_of_f64(strict_type_conversion, value_format)?;
+    let area_1 = values_1.area_of_f64( value_format)?;
+    let area_2 = values_2.area_of_f64( value_format)?;
+    let area_3 = values_3.area_of_f64( value_format)?;
+    let area_opt_1 = optional_values_1.option_area_of_f64( value_format)?;
+    let area_opt_2 = optional_values_2.option_area_of_i32( value_format)?;
+    let area_opt_3 = optional_values_3.option_area_of_f64( value_format)?;
 
     // Determine maximum dimensions across inputs
     let max_rows = area_1
@@ -1674,7 +1648,6 @@ pub(crate) fn process_area_int_float_int_opt_int<F>(
     values_2: Value,
     values_3: Value,
     optional_values_1: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
     function_name: &str,
     operation: F,
@@ -1683,10 +1656,10 @@ where
     F: Fn(i32, f64, i32, Option<i32>) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
     // Convert inputs into appropriate matrices
-    let area_1 = values_1.area_of_i32(strict_type_conversion, value_format)?;
-    let area_2 = values_2.area_of_f64(strict_type_conversion, value_format)?;
-    let area_3 = values_3.area_of_i32(strict_type_conversion, value_format)?;
-    let area_opt_1 = optional_values_1.option_area_of_i32(strict_type_conversion, value_format)?;
+    let area_1 = values_1.area_of_i32( value_format)?;
+    let area_2 = values_2.area_of_f64( value_format)?;
+    let area_3 = values_3.area_of_i32( value_format)?;
+    let area_opt_1 = optional_values_1.option_area_of_i32( value_format)?;
 
     // Determine maximum dimensions across inputs
     let max_rows = area_1
@@ -1757,7 +1730,6 @@ pub(crate) fn process_area_float_float_float_opt_float_opt_float_to_float<F>(
     values_3: Value,
     optional_values_1: Value,
     optional_values_2: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
     function_name: &str,
     operation: F,
@@ -1766,11 +1738,11 @@ where
     F: Fn(f64, f64, f64, Option<f64>, Option<f64>) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
     // Convert the inputs into appropriate matrices
-    let area_1 = values_1.area_of_f64(strict_type_conversion, value_format)?;
-    let area_2 = values_2.area_of_f64(strict_type_conversion, value_format)?;
-    let area_3 = values_3.area_of_f64(strict_type_conversion, value_format)?;
-    let area_opt_1 = optional_values_1.option_area_of_f64(strict_type_conversion, value_format)?;
-    let area_opt_2 = optional_values_2.option_area_of_f64(strict_type_conversion, value_format)?;
+    let area_1 = values_1.area_of_f64( value_format)?;
+    let area_2 = values_2.area_of_f64( value_format)?;
+    let area_3 = values_3.area_of_f64( value_format)?;
+    let area_opt_1 = optional_values_1.option_area_of_f64( value_format)?;
+    let area_opt_2 = optional_values_2.option_area_of_f64( value_format)?;
 
     // Determine the maximum dimensions across inputs
     let max_rows = area_1
@@ -1853,7 +1825,6 @@ pub(crate) fn process_area_float_float_float_float_to_float<F>(
     values_2: Value,
     values_3: Value,
     values_4: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
     function_name: &str,
     operation: F,
@@ -1862,10 +1833,10 @@ where
     F: Fn(f64, f64, f64, f64) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
     // Convert the inputs into appropriate matrices
-    let area_1 = values_1.area_of_f64(strict_type_conversion, value_format)?;
-    let area_2 = values_2.area_of_f64(strict_type_conversion, value_format)?;
-    let area_3 = values_3.area_of_f64(strict_type_conversion, value_format)?;
-    let area_4 = values_4.area_of_f64(strict_type_conversion, value_format)?;
+    let area_1 = values_1.area_of_f64( value_format)?;
+    let area_2 = values_2.area_of_f64( value_format)?;
+    let area_3 = values_3.area_of_f64( value_format)?;
+    let area_4 = values_4.area_of_f64( value_format)?;
 
     // Determine the maximum dimensions across inputs
     let max_rows = area_1
@@ -1932,7 +1903,6 @@ pub(crate) fn process_area_float_int_int_float_opt_float_opt_int_to_float<F>(
     values_4: Value,
     optional_values_1: Value,
     optional_values_2: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
     function_name: &str,
     operation: F,
@@ -1948,12 +1918,12 @@ where
     ) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
     // Convert the inputs into appropriate matrices
-    let area_1 = values_1.area_of_f64(strict_type_conversion, value_format)?;
-    let area_2 = values_2.area_of_i32(strict_type_conversion, value_format)?;
-    let area_3 = values_3.area_of_i32(strict_type_conversion, value_format)?;
-    let area_4 = values_4.area_of_f64(strict_type_conversion, value_format)?;
-    let area_opt_1 = optional_values_1.option_area_of_f64(strict_type_conversion, value_format)?;
-    let area_opt_2 = optional_values_2.option_area_of_i32(strict_type_conversion, value_format)?;
+    let area_1 = values_1.area_of_f64( value_format)?;
+    let area_2 = values_2.area_of_i32( value_format)?;
+    let area_3 = values_3.area_of_i32( value_format)?;
+    let area_4 = values_4.area_of_f64( value_format)?;
+    let area_opt_1 = optional_values_1.option_area_of_f64( value_format)?;
+    let area_opt_2 = optional_values_2.option_area_of_i32( value_format)?;
 
     // Determine the maximum dimensions across inputs
     let max_rows = area_1
@@ -2045,7 +2015,6 @@ pub(crate) fn process_area_float_float_float_int_opt_int_to_float<F>(
     values_3: Value,
     values_4: Value,
     optional_values_2: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
     function_name: &str,
     operation: F,
@@ -2054,11 +2023,11 @@ where
     F: Fn(f64, f64, f64, i32, Option<i32>) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
     // Convert the inputs into appropriate matrices
-    let area_1 = values_1.area_of_f64(strict_type_conversion, value_format)?;
-    let area_2 = values_2.area_of_f64(strict_type_conversion, value_format)?;
-    let area_3 = values_3.area_of_f64(strict_type_conversion, value_format)?;
-    let area_4 = values_4.area_of_i32(strict_type_conversion, value_format)?;
-    let area_opt_2 = optional_values_2.option_area_of_i32(strict_type_conversion, value_format)?;
+    let area_1 = values_1.area_of_f64( value_format)?;
+    let area_2 = values_2.area_of_f64( value_format)?;
+    let area_3 = values_3.area_of_f64( value_format)?;
+    let area_4 = values_4.area_of_i32( value_format)?;
+    let area_opt_2 = optional_values_2.option_area_of_i32( value_format)?;
 
     // Determine the maximum dimensions across inputs
     let max_rows = area_1
@@ -2139,7 +2108,6 @@ pub(crate) fn process_area_float_datetime_datetime_float_int_float_opt_int_to_in
     int_value: Value,
     value_3: Value,
     optional_int: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
     function_name: &str,
     operation: F,
@@ -2155,13 +2123,13 @@ where
         Option<i32>,
     ) -> Result<i32, Box<dyn Error + Send + Sync>>,
 {
-    let area_1 = value_1.area_of_f64(strict_type_conversion, value_format)?;
-    let area_dt_1 = datetime_1.area_of_date_time(strict_type_conversion, value_format)?;
-    let area_dt_2 = datetime_2.area_of_date_time(strict_type_conversion, value_format)?;
-    let area_2 = value_2.area_of_f64(strict_type_conversion, value_format)?;
-    let area_int = int_value.area_of_i32(strict_type_conversion, value_format)?;
-    let area_3 = value_3.area_of_f64(strict_type_conversion, value_format)?;
-    let area_opt_int = optional_int.option_area_of_i32(strict_type_conversion, value_format)?;
+    let area_1 = value_1.area_of_f64( value_format)?;
+    let area_dt_1 = datetime_1.area_of_date_time( value_format)?;
+    let area_dt_2 = datetime_2.area_of_date_time( value_format)?;
+    let area_2 = value_2.area_of_f64( value_format)?;
+    let area_int = int_value.area_of_i32( value_format)?;
+    let area_3 = value_3.area_of_f64( value_format)?;
+    let area_opt_int = optional_int.option_area_of_i32( value_format)?;
 
     let max_rows = *[
         area_1.len(),
@@ -2253,7 +2221,6 @@ where
 pub(crate) fn process_area_datetime_datetime_to_int<F>(
     datetime_1: Value,
     datetime_2: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
     function_name: &str,
     operation: F,
@@ -2261,8 +2228,8 @@ pub(crate) fn process_area_datetime_datetime_to_int<F>(
 where
     F: Fn(DateTime<Utc>, DateTime<Utc>) -> Result<i32, Box<dyn Error + Send + Sync>>,
 {
-    let area_dt_1 = datetime_1.area_of_date_time(strict_type_conversion, value_format)?;
-    let area_dt_2 = datetime_2.area_of_date_time(strict_type_conversion, value_format)?;
+    let area_dt_1 = datetime_1.area_of_date_time( value_format)?;
+    let area_dt_2 = datetime_2.area_of_date_time( value_format)?;
 
     let max_rows = *[area_dt_1.len(), area_dt_2.len()]
         .iter()
@@ -2311,7 +2278,6 @@ pub(crate) fn process_area_datetime_datetime_opt_bool_to_int<F>(
     datetime_1: Value,
     datetime_2: Value,
     optional_bool: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
     function_name: &str,
     operation: F,
@@ -2319,9 +2285,9 @@ pub(crate) fn process_area_datetime_datetime_opt_bool_to_int<F>(
 where
     F: Fn(DateTime<Utc>, DateTime<Utc>, Option<bool>) -> Result<i32, Box<dyn Error + Send + Sync>>,
 {
-    let area_dt_1 = datetime_1.area_of_date_time(strict_type_conversion, value_format)?;
-    let area_dt_2 = datetime_2.area_of_date_time(strict_type_conversion, value_format)?;
-    let area_opt_bool = optional_bool.option_area_of_bool(strict_type_conversion, value_format)?;
+    let area_dt_1 = datetime_1.area_of_date_time( value_format)?;
+    let area_dt_2 = datetime_2.area_of_date_time( value_format)?;
+    let area_opt_bool = optional_bool.option_area_of_bool( value_format)?;
 
     let max_rows = *[
         area_dt_1.len(),
@@ -2385,7 +2351,6 @@ pub(crate) fn process_area_datetime_datetime_float_float_opt_int_to_float<F>(
     values_1: Value,
     values_2: Value,
     optional_int: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
     function_name: &str,
     operation: F,
@@ -2399,11 +2364,11 @@ where
         Option<i32>,
     ) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
-    let area_dt_1 = datetime_1.area_of_date_time(strict_type_conversion, value_format)?;
-    let area_dt_2 = datetime_2.area_of_date_time(strict_type_conversion, value_format)?;
-    let area_1 = values_1.area_of_f64(strict_type_conversion, value_format)?;
-    let area_2 = values_2.area_of_f64(strict_type_conversion, value_format)?;
-    let area_opt_int = optional_int.option_area_of_i32(strict_type_conversion, value_format)?;
+    let area_dt_1 = datetime_1.area_of_date_time( value_format)?;
+    let area_dt_2 = datetime_2.area_of_date_time( value_format)?;
+    let area_1 = values_1.area_of_f64( value_format)?;
+    let area_2 = values_2.area_of_f64( value_format)?;
+    let area_opt_int = optional_int.option_area_of_i32( value_format)?;
 
     let max_rows = *[
         area_dt_1.len(),
@@ -2486,7 +2451,6 @@ pub(crate) fn process_area_datetime_datetime_datetime_float_float_float_int_opt_
     values_3: Value,
     int_value: Value,
     optional_int: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
     function_name: &str,
     operation: F,
@@ -2503,14 +2467,14 @@ where
         Option<i32>,
     ) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
-    let area_dt_1 = datetime_1.area_of_date_time(strict_type_conversion, value_format)?;
-    let area_dt_2 = datetime_2.area_of_date_time(strict_type_conversion, value_format)?;
-    let area_dt_3 = datetime_3.area_of_date_time(strict_type_conversion, value_format)?;
-    let area_1 = values_1.area_of_f64(strict_type_conversion, value_format)?;
-    let area_2 = values_2.area_of_f64(strict_type_conversion, value_format)?;
-    let area_3 = values_3.area_of_f64(strict_type_conversion, value_format)?;
-    let area_int = int_value.area_of_i32(strict_type_conversion, value_format)?;
-    let area_opt_int = optional_int.option_area_of_i32(strict_type_conversion, value_format)?;
+    let area_dt_1 = datetime_1.area_of_date_time( value_format)?;
+    let area_dt_2 = datetime_2.area_of_date_time( value_format)?;
+    let area_dt_3 = datetime_3.area_of_date_time( value_format)?;
+    let area_1 = values_1.area_of_f64( value_format)?;
+    let area_2 = values_2.area_of_f64( value_format)?;
+    let area_3 = values_3.area_of_f64( value_format)?;
+    let area_int = int_value.area_of_i32( value_format)?;
+    let area_opt_int = optional_int.option_area_of_i32( value_format)?;
 
     let max_rows = area_dt_1
         .len()
@@ -2610,7 +2574,6 @@ pub(crate) fn process_area_datetime_datetime_datetime_float_float_int_opt_int_op
     int_value: Value,
     optional_int: Value,
     optional_bool: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
     function_name: &str,
     operation: F,
@@ -2628,14 +2591,14 @@ where
     ) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
     // Convert the inputs into appropriate matrices
-    let area_dt_1 = datetime_1.area_of_date_time(strict_type_conversion, value_format)?;
-    let area_dt_2 = datetime_2.area_of_date_time(strict_type_conversion, value_format)?;
-    let area_dt_3 = datetime_3.area_of_date_time(strict_type_conversion, value_format)?;
-    let area_1 = values_1.area_of_f64(strict_type_conversion, value_format)?;
-    let area_2 = values_2.area_of_f64(strict_type_conversion, value_format)?;
-    let area_int = int_value.area_of_i32(strict_type_conversion, value_format)?;
-    let area_opt_int = optional_int.option_area_of_i32(strict_type_conversion, value_format)?;
-    let area_opt_bool = optional_bool.option_area_of_bool(strict_type_conversion, value_format)?;
+    let area_dt_1 = datetime_1.area_of_date_time( value_format)?;
+    let area_dt_2 = datetime_2.area_of_date_time( value_format)?;
+    let area_dt_3 = datetime_3.area_of_date_time( value_format)?;
+    let area_1 = values_1.area_of_f64( value_format)?;
+    let area_2 = values_2.area_of_f64( value_format)?;
+    let area_int = int_value.area_of_i32( value_format)?;
+    let area_opt_int = optional_int.option_area_of_i32( value_format)?;
+    let area_opt_bool = optional_bool.option_area_of_bool( value_format)?;
 
     // Determine the maximum dimensions across inputs
     let max_rows = area_dt_1
@@ -2776,7 +2739,6 @@ where
 pub(crate) fn process_area_value_opt_bool_to_string<F>(
     string_value: Value,
     optional_bool: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
     function_name: &str,
     operation: F,
@@ -2786,7 +2748,7 @@ where
 {
     // Convert the inputs into appropriate matrices
     let area_value = string_value.into_area_of_value()?;
-    let area_opt_bool = optional_bool.option_area_of_bool(strict_type_conversion, value_format)?;
+    let area_opt_bool = optional_bool.option_area_of_bool( value_format)?;
 
     // Determine the maximum dimensions across inputs
     let max_rows = area_value
@@ -2929,7 +2891,6 @@ where
 
 pub(crate) fn process_area_float_to_float<F>(
     area: Value,
-    _strict_type_conversion: bool,
     value_format: &ValueFormat,
     operation: F,
     function_name: &str,
@@ -2949,7 +2910,6 @@ where
 
 pub(crate) fn process_area_float_to_integer<F>(
     area: Value,
-    _strict_type_conversion: bool,
     value_format: &ValueFormat,
     operation: F,
     function_name: &str,
@@ -2969,7 +2929,6 @@ where
 
 pub(crate) fn process_area_string_to_float<F>(
     area: Value,
-    _strict_type_conversion: bool,
     value_format: &ValueFormat,
     operation: F,
     function_name: &str,
@@ -2992,7 +2951,6 @@ where
 
 pub(crate) fn process_area_int_to_string<F>(
     area: Value,
-    _strict_type_conversion: bool,
     value_format: &ValueFormat,
     operation: F,
     function_name: &str,
@@ -3012,7 +2970,6 @@ where
 
 pub(crate) fn process_area_string_to_int<F>(
     area: Value,
-    _strict_type_conversion: bool,
     value_format: &ValueFormat,
     operation: F,
     function_name: &str,
@@ -3032,7 +2989,6 @@ where
 
 pub(crate) fn process_area_value_to_float<F>(
     area: Value,
-    _strict_type_conversion: bool,
     value_format: &ValueFormat,
     operation: F,
 ) -> Result<Value, Box<dyn Error + Send + Sync>>
@@ -3062,7 +3018,6 @@ where
 
 pub(crate) fn process_area_value_to_bool<F>(
     area: Value,
-    _strict_type_conversion: bool,
     value_format: &ValueFormat,
     operation: F,
 ) -> Result<Value, Box<dyn Error + Send + Sync>>
@@ -3092,7 +3047,6 @@ where
 
 pub(crate) fn process_area_string_to_string<F>(
     area: Value,
-    _strict_type_conversion: bool,
     value_format: &ValueFormat,
     operation: F,
     function_name: &str,
@@ -3114,7 +3068,6 @@ pub(crate) fn process_area_int_float_float_to_int<F>(
     values_1: Value,
     values_2: Value,
     values_3: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
     function_name: &str,
     operation: F,
@@ -3123,9 +3076,9 @@ where
     F: Fn(i32, f64, f64) -> Result<i32, Box<dyn Error + Send + Sync>>,
 {
     // Convert the inputs into appropriate matrices
-    let area_1 = values_1.area_of_i32(strict_type_conversion, value_format)?;
-    let area_2 = values_2.area_of_f64(strict_type_conversion, value_format)?;
-    let area_3 = values_3.area_of_f64(strict_type_conversion, value_format)?;
+    let area_1 = values_1.area_of_i32( value_format)?;
+    let area_2 = values_2.area_of_f64( value_format)?;
+    let area_3 = values_3.area_of_f64( value_format)?;
 
     // Determine the maximum dimensions across inputs
     let max_rows = area_1.len().max(area_2.len()).max(area_3.len());
@@ -3179,7 +3132,6 @@ pub(crate) fn process_area_float_float_float_bool_to_float<F>(
     values_2: Value,
     values_3: Value,
     values_4: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
     function_name: &str,
     operation: F,
@@ -3188,10 +3140,10 @@ where
     F: Fn(f64, f64, f64, bool) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
     // Convert the inputs into appropriate matrices
-    let area_1 = values_1.area_of_f64(strict_type_conversion, value_format)?;
-    let area_2 = values_2.area_of_f64(strict_type_conversion, value_format)?;
-    let area_3 = values_3.area_of_f64(strict_type_conversion, value_format)?;
-    let area_4 = values_4.area_of_bool(strict_type_conversion, value_format)?;
+    let area_1 = values_1.area_of_f64( value_format)?;
+    let area_2 = values_2.area_of_f64( value_format)?;
+    let area_3 = values_3.area_of_f64( value_format)?;
+    let area_4 = values_4.area_of_bool( value_format)?;
 
     // Determine the maximum dimensions across inputs
     let max_rows = area_1
@@ -3254,7 +3206,6 @@ pub(crate) fn process_area_float_float_bool_to_float<F>(
     values_1: Value,
     values_2: Value,
     values_3: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
     function_name: &str,
     operation: F,
@@ -3263,9 +3214,9 @@ where
     F: Fn(f64, f64, bool) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
     // Convert the inputs into appropriate matrices
-    let area_1 = values_1.area_of_f64(strict_type_conversion, value_format)?;
-    let area_2 = values_2.area_of_f64(strict_type_conversion, value_format)?;
-    let area_3 = values_3.area_of_bool(strict_type_conversion, value_format)?;
+    let area_1 = values_1.area_of_f64( value_format)?;
+    let area_2 = values_2.area_of_f64( value_format)?;
+    let area_3 = values_3.area_of_bool( value_format)?;
 
     // Determine the maximum dimensions across inputs
     let max_rows = area_1.len().max(area_2.len()).max(area_3.len());
@@ -3320,7 +3271,6 @@ pub(crate) fn process_area_float_float_float_float_bool_to_float<F>(
     values_3: Value,
     values_4: Value,
     values_5: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
     function_name: &str,
     operation: F,
@@ -3329,11 +3279,11 @@ where
     F: Fn(f64, f64, f64, f64, bool) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
     // Convert the inputs into appropriate matrices
-    let area_1 = values_1.area_of_f64(strict_type_conversion, value_format)?;
-    let area_2 = values_2.area_of_f64(strict_type_conversion, value_format)?;
-    let area_3 = values_3.area_of_f64(strict_type_conversion, value_format)?;
-    let area_4 = values_4.area_of_f64(strict_type_conversion, value_format)?;
-    let area_5 = values_5.area_of_bool(strict_type_conversion, value_format)?;
+    let area_1 = values_1.area_of_f64( value_format)?;
+    let area_2 = values_2.area_of_f64( value_format)?;
+    let area_3 = values_3.area_of_f64( value_format)?;
+    let area_4 = values_4.area_of_f64( value_format)?;
+    let area_5 = values_5.area_of_bool( value_format)?;
 
     // Determine the maximum dimensions across inputs
     let max_rows = area_1
@@ -3406,7 +3356,6 @@ pub(crate) fn process_area_int_int_float_bool_to_float<F>(
     values_2: Value,
     values_3: Value,
     values_4: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
     function_name: &str,
     operation: F,
@@ -3415,10 +3364,10 @@ where
     F: Fn(i32, i32, f64, bool) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
     // Convert the inputs into appropriate matrices
-    let area_1 = values_1.area_of_i32(strict_type_conversion, value_format)?;
-    let area_2 = values_2.area_of_i32(strict_type_conversion, value_format)?;
-    let area_3 = values_3.area_of_f64(strict_type_conversion, value_format)?;
-    let area_4 = values_4.area_of_bool(strict_type_conversion, value_format)?;
+    let area_1 = values_1.area_of_i32( value_format)?;
+    let area_2 = values_2.area_of_i32( value_format)?;
+    let area_3 = values_3.area_of_f64( value_format)?;
+    let area_4 = values_4.area_of_bool( value_format)?;
 
     // Determine the maximum dimensions across inputs
     let max_rows = area_1
@@ -3481,7 +3430,6 @@ pub(crate) fn process_area_int_float_bool_to_float<F>(
     values_1: Value,
     values_2: Value,
     values_3: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
     function_name: &str,
     operation: F,
@@ -3490,9 +3438,9 @@ where
     F: Fn(i32, f64, bool) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
     // Convert the inputs into appropriate matrices
-    let area_1 = values_1.area_of_i32(strict_type_conversion, value_format)?;
-    let area_2 = values_2.area_of_f64(strict_type_conversion, value_format)?;
-    let area_3 = values_3.area_of_bool(strict_type_conversion, value_format)?;
+    let area_1 = values_1.area_of_i32( value_format)?;
+    let area_2 = values_2.area_of_f64( value_format)?;
+    let area_3 = values_3.area_of_bool( value_format)?;
 
     // Determine the maximum dimensions across inputs
     let max_rows = area_1.len().max(area_2.len()).max(area_3.len());
@@ -3544,7 +3492,6 @@ pub(crate) fn process_area_int_int_float_to_float<F>(
     values_1: Value,
     values_2: Value,
     values_3: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
     function_name: &str,
     operation: F,
@@ -3553,9 +3500,9 @@ where
     F: Fn(i32, i32, f64) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
     // Convert the inputs into appropriate matrices
-    let area_1 = values_1.area_of_i32(strict_type_conversion, value_format)?;
-    let area_2 = values_2.area_of_i32(strict_type_conversion, value_format)?;
-    let area_3 = values_3.area_of_f64(strict_type_conversion, value_format)?;
+    let area_1 = values_1.area_of_i32( value_format)?;
+    let area_2 = values_2.area_of_i32( value_format)?;
+    let area_3 = values_3.area_of_f64( value_format)?;
 
     // Determine the maximum dimensions across inputs
     let max_rows = area_1.len().max(area_2.len()).max(area_3.len());
@@ -3606,7 +3553,6 @@ where
 pub(crate) fn process_area_float_bool_to_float<F>(
     values_1: Value,
     values_2: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
     function_name: &str,
     operation: F,
@@ -3615,8 +3561,8 @@ where
     F: Fn(f64, bool) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
     // Convert the inputs into appropriate matrices
-    let area_1 = values_1.area_of_f64(strict_type_conversion, value_format)?;
-    let area_2 = values_2.area_of_bool(strict_type_conversion, value_format)?;
+    let area_1 = values_1.area_of_f64( value_format)?;
+    let area_2 = values_2.area_of_bool( value_format)?;
 
     // Determine the maximum dimensions across inputs
     let max_rows = area_1.len().max(area_2.len());

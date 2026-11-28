@@ -201,18 +201,15 @@ pub fn bin_2_oct(
 /// Returns a bitwise AND of two non-negative integers.
 /// - `value1`: the first integer (must be non-negative and <= 2^48-1).
 /// - `value2`: the second integer (must be non-negative and <= 2^48-1).
-/// - `strict_type_conversion`: if `true`, enforces strict type conversion rules.
 ///
 /// Returns the bitwise AND result, or an error if values are out of range.
 pub fn bit_and(
     value1: Value,
     value2: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_int_multi_to_int(
         vec![value1, value2],
-        strict_type_conversion,
         value_format,
         "BITAND",
         codcel_bit_and_vec,
@@ -223,18 +220,15 @@ pub fn bit_and(
 /// Returns a number shifted left by a specified number of bits.
 /// - `value1`: the integer to shift (must be non-negative and <= 2^48-1).
 /// - `value2`: the number of bits to shift left (negative values shift right).
-/// - `strict_type_conversion`: if `true`, enforces strict type conversion rules.
 ///
 /// Returns the shifted result, or an error if values are out of range.
 pub fn bit_l_shift(
     value1: Value,
     value2: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_int_multi_to_int(
         vec![value1, value2],
-        strict_type_conversion,
         value_format,
         "BITLSHIFT",
         codcel_bit_l_shift_vec,
@@ -245,18 +239,15 @@ pub fn bit_l_shift(
 /// Returns a bitwise OR of two non-negative integers.
 /// - `value1`: the first integer (must be non-negative and <= 2^48-1).
 /// - `value2`: the second integer (must be non-negative and <= 2^48-1).
-/// - `strict_type_conversion`: if `true`, enforces strict type conversion rules.
 ///
 /// Returns the bitwise OR result, or an error if values are out of range.
 pub fn bit_or(
     value1: Value,
     value2: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_int_multi_to_int(
         vec![value1, value2],
-        strict_type_conversion,
         value_format,
         "BITOR",
         codcel_bit_or_vec,
@@ -267,18 +258,15 @@ pub fn bit_or(
 /// Returns a number shifted right by a specified number of bits.
 /// - `value1`: the integer to shift (must be non-negative and <= 2^48-1).
 /// - `value2`: the number of bits to shift right (negative values shift left).
-/// - `strict_type_conversion`: if `true`, enforces strict type conversion rules.
 ///
 /// Returns the shifted result, or an error if values are out of range.
 pub fn bit_r_shift(
     value1: Value,
     value2: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_int_multi_to_int(
         vec![value1, value2],
-        strict_type_conversion,
         value_format,
         "BITRSHIFT",
         codcel_bit_r_shift_vec,
@@ -289,18 +277,15 @@ pub fn bit_r_shift(
 /// Returns a bitwise XOR (exclusive OR) of two non-negative integers.
 /// - `value1`: the first integer (must be non-negative and <= 2^48-1).
 /// - `value2`: the second integer (must be non-negative and <= 2^48-1).
-/// - `strict_type_conversion`: if `true`, enforces strict type conversion rules.
 ///
 /// Returns the bitwise XOR result, or an error if values are out of range.
 pub fn bit_xor(
     value1: Value,
     value2: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_int_multi_to_int(
         vec![value1, value2],
-        strict_type_conversion,
         value_format,
         "BITXOR",
         codcel_bit_xor_vec,

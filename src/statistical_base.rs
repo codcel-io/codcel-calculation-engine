@@ -13,7 +13,8 @@ use crate::area::{
     process_area_int_float_bool_to_float, process_area_int_float_float_to_int,
     process_area_int_float_int_opt_int, process_area_int_int_float_bool_to_float,
 };
-use crate::compensated_sum::CompensatedSum;
+use crate::compensated_sum::{CompensatedSum, CompensatedSumExt};
+use crate::excel_error::{err_to_box, ExcelError};
 use crate::statistical::codcel_beta_dist::codcel_beta_dist;
 use crate::statistical::codcel_beta_dot_inv::codcel_beta_dot_inv;
 use crate::statistical::codcel_binom_dot_dist::codcel_binom_dot_dist;
@@ -102,9 +103,10 @@ use crate::statistical::codcel_vara::codcel_vara;
 use crate::statistical::codcel_varpa::codcel_varpa;
 use crate::statistical::codcel_weibull_dist::codcel_weibull_dist;
 use crate::statistical::codcel_z_dot_test::codcel_z_dot_test;
-use crate::value::{area_f64, flatten_value_to_vec_f64, vec_f64, vec_value_to_vec_f64, Value};
+use crate::value::{area_f64, flatten_value_to_vec_f64, vec_f64, Value};
 use crate::value_format::ValueFormat;
 use std::error::Error;
+use crate::aggregate_args::{collect_numbers, collect_numbers_a, for_each_number, ArgPolicy, collect_numbers_in_ref};
 
 // Probability Distributions (29 functions)
 
@@ -155,7 +157,6 @@ pub fn beta_dot_inv(
     beta: Value,
     a: Value,
     b: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_float_float_opt_float_opt_float_to_float(
@@ -164,7 +165,6 @@ pub fn beta_dot_inv(
         beta,
         a,
         b,
-        strict_type_conversion,
         value_format,
         "BETA.INV",
         codcel_beta_dot_inv,
@@ -184,7 +184,6 @@ pub fn binom_dot_dist(
     trials: Value,
     probability_s: Value,
     cumulative: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_int_int_float_bool_to_float(
@@ -192,7 +191,6 @@ pub fn binom_dot_dist(
         trials,
         probability_s,
         cumulative,
-        strict_type_conversion,
         value_format,
         "BINOM.DIST",
         codcel_binom_dot_dist,
@@ -212,7 +210,6 @@ pub fn binom_dot_dist_dot_range(
     probability: Value,
     number_s: Value,
     number_s2: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_int_float_int_opt_int(
@@ -220,7 +217,6 @@ pub fn binom_dot_dist_dot_range(
         probability,
         number_s,
         number_s2,
-        strict_type_conversion,
         value_format,
         "BINOM.DIST.RANGE",
         codcel_binom_dot_dist_dot_range,
@@ -238,14 +234,12 @@ pub fn binom_inv(
     trails: Value,
     probability_s: Value,
     alpha: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_int_float_float_to_int(
         trails,
         probability_s,
         alpha,
-        strict_type_conversion,
         value_format,
         "BINOMINV",
         codcel_binom_inv,
@@ -263,14 +257,12 @@ pub fn chisq_dist(
     x: Value,
     degrees_freedom: Value,
     cumulative: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_float_bool_to_float(
         x,
         degrees_freedom,
         cumulative,
-        strict_type_conversion,
         value_format,
         "CHISQ.DIST",
         codcel_chisq_dist,
@@ -286,12 +278,10 @@ pub fn chisq_dist(
 pub fn chisq_dist_rt(
     x: Value,
     degrees_freedom: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_multi_to_float(
         vec![x, degrees_freedom],
-        strict_type_conversion,
         value_format,
         "CHISQ.DIST.RT",
         codcel_chisq_dist_rt_vec,
@@ -307,12 +297,10 @@ pub fn chisq_dist_rt(
 pub fn chisq_inv(
     probability: Value,
     degrees_freedom: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_multi_to_float(
         vec![probability, degrees_freedom],
-        strict_type_conversion,
         value_format,
         "CHISQ.INV",
         codcel_chisq_inv_vec,
@@ -328,12 +316,10 @@ pub fn chisq_inv(
 pub fn chisq_inv_rt(
     probability: Value,
     degrees_freedom: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_multi_to_float(
         vec![probability, degrees_freedom],
-        strict_type_conversion,
         value_format,
         "CHISQ.INV.RT",
         codcel_chisq_inv_rt_vec,
@@ -351,14 +337,12 @@ pub fn expon_dot_dist(
     x: Value,
     lambda: Value,
     cumulative: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_float_bool_to_float(
         x,
         lambda,
         cumulative,
-        strict_type_conversion,
         value_format,
         "EXPON.DIST",
         codcel_expon_dot_dist,
@@ -378,7 +362,6 @@ pub fn f_dot_dist(
     df1: Value,
     df2: Value,
     cumulative: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_float_float_bool_to_float(
@@ -386,7 +369,6 @@ pub fn f_dot_dist(
         df1,
         df2,
         cumulative,
-        strict_type_conversion,
         value_format,
         "F.DIST",
         codcel_f_dot_dist,
@@ -404,12 +386,10 @@ pub fn f_dist_rt(
     x: Value,
     df1: Value,
     df2: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_multi_to_float(
         vec![x, df1, df2],
-        strict_type_conversion,
         value_format,
         "F.DIST.RT",
         codcel_f_dist_rt_vec,
@@ -427,12 +407,10 @@ pub fn f_dot_inv(
     p: Value,
     df1: Value,
     df2: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_multi_to_float(
         vec![p, df1, df2],
-        strict_type_conversion,
         value_format,
         "F.INV",
         codcel_f_dot_inv_vec,
@@ -450,12 +428,10 @@ pub fn f_inv_rt(
     p: Value,
     df1: Value,
     df2: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_multi_to_float(
         vec![p, df1, df2],
-        strict_type_conversion,
         value_format,
         "F.INV.RT",
         codcel_f_inv_rt_vec,
@@ -469,12 +445,10 @@ pub fn f_inv_rt(
 /// Returns `Γ(x)`. Returns an error if `x` is zero or a negative integer.
 pub fn gamma(
     x: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_multi_to_float(
         vec![x],
-        strict_type_conversion,
         value_format,
         "GAMMA",
         codcel_gamma_vec,
@@ -494,7 +468,6 @@ pub fn gamma_dot_dist(
     alpha: Value,
     beta: Value,
     cumulative: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_float_float_bool_to_float(
@@ -502,7 +475,6 @@ pub fn gamma_dot_dist(
         alpha,
         beta,
         cumulative,
-        strict_type_conversion,
         value_format,
         "GAMMA.DIST",
         codcel_gamma_dot_dist,
@@ -520,12 +492,10 @@ pub fn gamma_dot_inv(
     probability: Value,
     alpha: Value,
     beta: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_multi_to_float(
         vec![probability, alpha, beta],
-        strict_type_conversion,
         value_format,
         "GAMMA.INV",
         codcel_gamma_dot_inv_vec,
@@ -539,12 +509,10 @@ pub fn gamma_dot_inv(
 /// Returns `ln(Γ(x))`.
 pub fn gamma_ln(
     x: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_multi_to_float(
         vec![x],
-        strict_type_conversion,
         value_format,
         "GAMMALN",
         codcel_gamma_ln_vec,
@@ -558,12 +526,10 @@ pub fn gamma_ln(
 /// Returns `ln(Γ(x))` with improved numerical precision compared to `GAMMALN`.
 pub fn gamma_ln_precise(
     x: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_multi_to_float(
         vec![x],
-        strict_type_conversion,
         value_format,
         "GAMMALN.PRECISE",
         codcel_gamma_ln_precise_vec,
@@ -585,7 +551,6 @@ pub fn hypgeom_dot_dist(
     m: Value,
     k: Value,
     cumulative: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_float_float_float_bool_to_float(
@@ -594,7 +559,6 @@ pub fn hypgeom_dot_dist(
         m,
         k,
         cumulative,
-        strict_type_conversion,
         value_format,
         "HYPGEOM.DIST",
         codcel_hypgeom_dot_dist,
@@ -614,7 +578,6 @@ pub fn log_norm_dot_dist(
     mean: Value,
     std_dev: Value,
     cumulative: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_float_float_bool_to_float(
@@ -622,7 +585,6 @@ pub fn log_norm_dot_dist(
         mean,
         std_dev,
         cumulative,
-        strict_type_conversion,
         value_format,
         "LOGNORM.DIST",
         codcel_log_norm_dot_dist,
@@ -640,12 +602,10 @@ pub fn log_norm_inv(
     p: Value,
     mean: Value,
     std_dev: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_multi_to_float(
         vec![p, mean, std_dev],
-        strict_type_conversion,
         value_format,
         "LOGNORMINV",
         codcel_log_norm_inv_vec,
@@ -665,7 +625,6 @@ pub fn neg_binom_dot_dist(
     successes: Value,
     probability: Value,
     cumulative: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_int_int_float_bool_to_float(
@@ -673,7 +632,6 @@ pub fn neg_binom_dot_dist(
         successes,
         probability,
         cumulative,
-        strict_type_conversion,
         value_format,
         "NEGBINOM.DIST",
         codcel_neg_binom_dot_dist,
@@ -693,7 +651,6 @@ pub fn norm_dot_dist(
     mean: Value,
     std_dev: Value,
     cumulative: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_float_float_bool_to_float(
@@ -701,7 +658,6 @@ pub fn norm_dot_dist(
         mean,
         std_dev,
         cumulative,
-        strict_type_conversion,
         value_format,
         "NORM.DIST",
         codcel_norm_dot_dist,
@@ -719,12 +675,10 @@ pub fn norm_dot_inv(
     probability: Value,
     mean: Value,
     std_dev: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_multi_to_float(
         vec![probability, mean, std_dev],
-        strict_type_conversion,
         value_format,
         "NORM.INV",
         codcel_norm_dot_inv_vec,
@@ -740,13 +694,11 @@ pub fn norm_dot_inv(
 pub fn norm_dot_s_dot_dist(
     z: Value,
     cumulative: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_bool_to_float(
         z,
         cumulative,
-        strict_type_conversion,
         value_format,
         "NORM.S.DIST",
         codcel_norm_dot_s_dot_dist,
@@ -760,12 +712,10 @@ pub fn norm_dot_s_dot_dist(
 /// Returns the value `z` such that `NORM.S.DIST(z, TRUE) = probability`.
 pub fn norm_dot_s_dot_inv(
     probability: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_multi_to_float(
         vec![probability],
-        strict_type_conversion,
         value_format,
         "NORM.S.INV",
         codcel_norm_dot_s_dot_inv_vec,
@@ -783,14 +733,12 @@ pub fn poisson_dist(
     x: Value,
     mean: Value,
     cumulative: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_int_float_bool_to_float(
         x,
         mean,
         cumulative,
-        strict_type_conversion,
         value_format,
         "POISSON.DIST",
         codcel_poisson_dist,
@@ -810,7 +758,6 @@ pub fn weibull_dist(
     alpha: Value,
     beta: Value,
     cumulative: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_float_float_bool_to_float(
@@ -818,7 +765,6 @@ pub fn weibull_dist(
         alpha,
         beta,
         cumulative,
-        strict_type_conversion,
         value_format,
         "WEIBULL.DIST",
         codcel_weibull_dist,
@@ -1075,12 +1021,11 @@ pub fn growth(
     known_x: Value,
     new_x: Value,
     const_b: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let const_b = const_b.option_bool(value_format)?;
-    let known_x = known_x.option_area_of_f64(strict_type_conversion, value_format)?;
-    let new_x = new_x.option_area_of_f64(strict_type_conversion, value_format)?;
+    let known_x = known_x.option_area_of_f64( value_format)?;
+    let new_x = new_x.option_area_of_f64( value_format)?;
 
     let known_y_flattened = flatten_value_to_vec_f64(known_y, value_format)?;
     let known_x_flattened = known_x.map(|value| {
@@ -1297,12 +1242,11 @@ pub fn trend(
     known_x: Value,
     new_x: Value,
     const_flag: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let known_y = known_y.to_flatterned_vec_f64(value_format)?;
 
-    let known_x = known_x.option_area_of_f64(strict_type_conversion, value_format)?;
+    let known_x = known_x.option_area_of_f64( value_format)?;
     let known_x_flattened = known_x.map(|value| {
         value
             .iter()
@@ -1310,7 +1254,7 @@ pub fn trend(
             .collect::<Vec<f64>>()
     });
 
-    let new_x = new_x.option_area_of_f64(strict_type_conversion, value_format)?;
+    let new_x = new_x.option_area_of_f64( value_format)?;
     let new_x_flattened = new_x.map(|value| {
         value
             .iter()
@@ -1331,57 +1275,27 @@ pub fn trend(
 /// Returns the arithmetic mean of the provided values.
 /// - `values`: one or more numeric values, arrays, or ranges.
 ///
-/// Non-numeric values in arrays/ranges are ignored unless `strict_type_conversion` is enabled.
-///
-/// Returns an error if no numeric values are provided or if strict mode encounters non-numeric data.
+/// Text, logical values and blanks in references are skipped, as Excel skips them; with
+/// `strict_type_conversion`, text in a reference is `#VALUE!` instead. Error values are the
+/// result, and no numbers at all is `#DIV/0!`.
 pub fn average(
     values: Vec<Value>,
-    _strict_type_conversion: bool,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    if values.is_empty() {
-        return Ok(Value::F64(0.0));
-    }
-
     // Accumulate with compensation so the mean is not skewed by rounding drift
     // over long ranges.
     let mut sum = CompensatedSum::new();
     let mut count: usize = 0;
-
-    for value in &values {
-        if value.is_array() || value.is_area() {
-            // Excel AVERAGE ignores non-numeric cells in ranges/arrays
-            // A range's cells are read where they are; a value that cannot be read adds nothing.
-            let _ = value.for_each_cell(|cell| {
-                if let Some(val) = cell.try_f64(value_format) {
-                    sum.add(val);
-                    count += 1;
-                }
-            });
-        } else if is_non_numeric_cell(value) {
-            // The transpiler expands ranges into individual values.
-            // Excel AVERAGE ignores text, booleans, and empty cells in ranges.
-            continue;
-        } else if let Ok(val) = value.f64(value_format) {
-            sum.add(val);
-            count += 1;
-        }
-    }
-
+    for_each_number(&values, &ArgPolicy::new("AVERAGE", strict_type_conversion), value_format, |n| {
+        sum.add(n);
+        count += 1;
+    })?;
     if count == 0 {
-        return Ok(Value::F64(0.0));
+        // Excel: AVERAGE of no numbers is #DIV/0!.
+        return Err(err_to_box(ExcelError::Div0));
     }
     Ok(Value::F64(sum.total() / count as f64))
-}
-
-/// Returns true for values that Excel range-aware functions (AVERAGE, AVEDEV, etc.)
-/// should skip when they appear as scalar arguments from expanded ranges.
-/// This includes text strings, empty strings, and boolean values.
-fn is_non_numeric_cell(value: &Value) -> bool {
-    matches!(
-        value,
-        Value::String(_) | Value::OptionString(_) | Value::Bool(_) | Value::OptionBool(_)
-    )
 }
 
 /// Excel-compatible `AVERAGEA` function.
@@ -1393,97 +1307,14 @@ fn is_non_numeric_cell(value: &Value) -> bool {
 /// Returns 0 if no values are provided.
 pub fn average_a(
     values: Vec<Value>,
-    _strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    if values.is_empty() {
-        return Ok(Value::F64(0.0));
+    let numbers = collect_numbers_a(&values, "AVERAGEA", value_format)?;
+    if numbers.is_empty() {
+        // Excel: AVERAGEA of no values is #DIV/0!.
+        return Err(err_to_box(ExcelError::Div0));
     }
-
-    // A single compensated accumulator is threaded through every branch, so that
-    // per-array subtotals do not each round independently before being combined.
-    let mut sum = CompensatedSum::new();
-    let mut count: usize = 0;
-
-    for value in &values {
-        if value.is_array() {
-            match value {
-                Value::VecValue(vec) => {
-                    average_a_fold_values(vec.iter(), value_format, &mut sum, &mut count)
-                }
-                Value::OptionVecValue(Some(vec)) => {
-                    average_a_fold_values(vec.iter(), value_format, &mut sum, &mut count)
-                }
-                _ => {}
-            }
-        } else if value.is_area() {
-            match value {
-                Value::AreaValue(area) => average_a_fold_values(
-                    area.iter().flat_map(|row| row.iter()),
-                    value_format,
-                    &mut sum,
-                    &mut count,
-                ),
-                Value::OptionAreaValue(Some(area)) => average_a_fold_values(
-                    area.iter().flat_map(|row| row.iter()),
-                    value_format,
-                    &mut sum,
-                    &mut count,
-                ),
-                _ => {}
-            }
-        } else {
-            let (s, c) = average_a_value(value, value_format);
-            sum.add(s);
-            count += c;
-        }
-    }
-
-    if count == 0 {
-        return Ok(Value::F64(0.0));
-    }
-    Ok(Value::F64(sum.total() / count as f64))
-}
-
-/// Converts a single value using AVERAGEA semantics:
-/// - Numbers: use as-is
-/// - TRUE: 1, FALSE: 0
-/// - Non-empty text: 0 (but still counted)
-/// - Empty strings / empty cells: ignored
-///   Returns (value, count) where count is 0 for empty/none values.
-fn average_a_value(value: &Value, value_format: &ValueFormat) -> (f64, usize) {
-    // Check for empty strings first — they represent empty cells and should be ignored
-    match value {
-        Value::String(s) if s.is_empty() => return (0.0, 0),
-        Value::OptionString(Some(s)) if s.is_empty() => return (0.0, 0),
-        Value::OptionString(None) => return (0.0, 0),
-        _ => {}
-    }
-    match value.f64(value_format) {
-        Ok(val) => (val, 1),
-        Err(_) => {
-            if value.is_string() {
-                (0.0, 1) // Non-empty text counts as 0
-            } else {
-                (0.0, 0) // Skip none/unknown
-            }
-        }
-    }
-}
-
-/// Folds an iterator of values using AVERAGEA semantics into a shared
-/// compensated accumulator and counter.
-fn average_a_fold_values<'a>(
-    values: impl Iterator<Item = &'a Value>,
-    value_format: &ValueFormat,
-    sum: &mut CompensatedSum,
-    count: &mut usize,
-) {
-    for val in values {
-        let (s, c) = average_a_value(val, value_format);
-        sum.add(s);
-        *count += c;
-    }
+    Ok(Value::F64(numbers.iter().compensated_sum() / numbers.len() as f64))
 }
 
 /// Excel-compatible `MAXA` function.
@@ -1495,41 +1326,11 @@ fn average_a_fold_values<'a>(
 /// Returns 0 if no values are provided.
 pub fn maxa(
     values: Vec<Value>,
-    _strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    if values.is_empty() {
-        return Ok(Value::F64(0.0));
-    }
-
-    let mut max_value = f64::MIN;
-
-    for value in &values {
-        if value.is_array() {
-            if let Ok(vec) = value.vec_f64(value_format) {
-                for &val in &vec {
-                    max_value = max_value.max(val);
-                }
-            }
-        } else if value.is_area() {
-            if let Ok(area) = value.area_f64(value_format) {
-                for row in &area {
-                    for &val in row {
-                        max_value = max_value.max(val);
-                    }
-                }
-            }
-        } else {
-            // MAXA treats text as 0, booleans as 0/1
-            if value.is_string() {
-                max_value = max_value.max(0.0);
-            } else if let Ok(val) = value.f64(value_format) {
-                max_value = max_value.max(val)
-            }
-        }
-    }
-
-    Ok(Value::F64(max_value))
+    let numbers = collect_numbers_a(&values, "MAXA", value_format)?;
+    // Excel gives 0 when there are no values.
+    Ok(Value::F64(numbers.into_iter().reduce(f64::max).unwrap_or(0.0)))
 }
 
 /// Excel-compatible `MINA` function.
@@ -1541,41 +1342,11 @@ pub fn maxa(
 /// Returns 0 if no values are provided.
 pub fn mina(
     values: Vec<Value>,
-    _strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    if values.is_empty() {
-        return Ok(Value::F64(0.0));
-    }
-
-    let mut min_value = f64::MAX;
-
-    for value in &values {
-        if value.is_array() {
-            if let Ok(vec) = value.vec_f64(value_format) {
-                for &val in &vec {
-                    min_value = min_value.min(val);
-                }
-            }
-        } else if value.is_area() {
-            if let Ok(area) = value.area_f64(value_format) {
-                for row in &area {
-                    for &val in row {
-                        min_value = min_value.min(val);
-                    }
-                }
-            }
-        } else {
-            // MINA treats text as 0, booleans as 0/1
-            if value.is_string() {
-                min_value = min_value.min(0.0);
-            } else if let Ok(val) = value.f64(value_format) {
-                min_value = min_value.min(val)
-            }
-        }
-    }
-
-    Ok(Value::F64(min_value))
+    let numbers = collect_numbers_a(&values, "MINA", value_format)?;
+    // Excel gives 0 when there are no values.
+    Ok(Value::F64(numbers.into_iter().reduce(f64::min).unwrap_or(0.0)))
 }
 
 /// Excel-compatible `AVEDEV` function.
@@ -1587,73 +1358,18 @@ pub fn mina(
 /// Returns an error if no numeric values are provided or if strict mode encounters non-numeric data.
 pub fn ave_dev(
     values: Vec<Value>,
-    _strict_type_conversion: bool,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    if values.is_empty() {
-        return Ok(Value::F64(0.0));
+    let numbers = collect_numbers(&values, &ArgPolicy::new("AVEDEV", strict_type_conversion), value_format)?;
+    if numbers.is_empty() {
+        // Excel: AVEDEV of no numbers is #NUM!.
+        return Err(err_to_box(ExcelError::Num));
     }
-
-    // First pass: compute sum and count, skipping non-numeric values. Both passes
-    // use a single compensated accumulator rather than combining per-value
-    // subtotals, so no correction is discarded between values.
-    let mut sum = CompensatedSum::new();
-    let mut count: usize = 0;
-
-    for value in &values {
-        if value.is_array() {
-            if let Ok(array_values) = value.vec_f64(value_format) {
-                for val in &array_values {
-                    sum.add(*val);
-                }
-                count += array_values.len();
-            }
-        } else if value.is_area() {
-            if let Ok(area_values) = value.area_f64(value_format) {
-                for val in area_values.iter().flat_map(|row| row.iter()) {
-                    sum.add(*val);
-                }
-                count += area_values.iter().map(|row| row.len()).sum::<usize>();
-            }
-        } else if is_non_numeric_cell(value) {
-            // Skip text, booleans, empty strings from expanded ranges
-            continue;
-        } else if let Ok(val) = value.f64(value_format) {
-            sum.add(val);
-            count += 1;
-        }
-    }
-
-    if count == 0 {
-        return Ok(Value::F64(0.0));
-    }
-
-    let mean = sum.total() / count as f64;
-
-    // Second pass: compute deviation sum, skipping non-numeric values
-    let mut deviation_sum = CompensatedSum::new();
-
-    for value in &values {
-        if value.is_array() {
-            if let Ok(array_values) = value.vec_f64(value_format) {
-                for val in &array_values {
-                    deviation_sum.add((val - mean).abs());
-                }
-            }
-        } else if value.is_area() {
-            if let Ok(area_values) = value.area_f64(value_format) {
-                for val in area_values.iter().flat_map(|row| row.iter()) {
-                    deviation_sum.add((val - mean).abs());
-                }
-            }
-        } else if is_non_numeric_cell(value) {
-            continue;
-        } else if let Ok(val) = value.f64(value_format) {
-            deviation_sum.add((val - mean).abs());
-        }
-    }
-
-    Ok(Value::F64(deviation_sum.total() / count as f64))
+    // One compensated accumulator per pass, so no correction is lost between values.
+    let mean = numbers.iter().compensated_sum() / numbers.len() as f64;
+    let deviation_sum = numbers.iter().map(|n| (n - mean).abs()).compensated_sum();
+    Ok(Value::F64(deviation_sum / numbers.len() as f64))
 }
 
 /// Excel-compatible `CONFIDENCE.NORM` function.
@@ -1667,14 +1383,12 @@ pub fn confidence_norm(
     alpha: Value,
     standard_dev: Value,
     size: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_float_int_to_float(
         alpha,
         standard_dev,
         size,
-        strict_type_conversion,
         value_format,
         "CONFIDENCE.NORM",
         codcel_confidence_norm,
@@ -1692,14 +1406,12 @@ pub fn confidence_t(
     alpha: Value,
     standard_dev: Value,
     size: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_float_int_to_float(
         alpha,
         standard_dev,
         size,
-        strict_type_conversion,
         value_format,
         "CONFIDENCE.T",
         codcel_confidence_t,
@@ -1795,12 +1507,10 @@ pub fn f_dot_test(
 /// Returns an error if `x` <= -1 or `x` >= 1.
 pub fn fisher(
     x: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_multi_to_float(
         vec![x],
-        strict_type_conversion,
         value_format,
         "FISHER",
         codcel_fischer_vec,
@@ -1814,12 +1524,10 @@ pub fn fisher(
 /// Returns `(e^(2*y) - 1) / (e^(2*y) + 1)`, the inverse of `FISHER`.
 pub fn fisher_inv(
     y: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_multi_to_float(
         vec![y],
-        strict_type_conversion,
         value_format,
         "FISHERINV",
         codcel_fischer_inv_vec,
@@ -1854,12 +1562,10 @@ pub fn frequency(
 /// Returns `NORM.S.DIST(z, TRUE) - 0.5`, the area under the standard normal curve from 0 to z.
 pub fn gauss(
     z: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_multi_to_float(
         vec![z],
-        strict_type_conversion,
         value_format,
         "GAUSS",
         codcel_gauss_vec,
@@ -1875,9 +1581,10 @@ pub fn gauss(
 /// Returns an error if any value is <= 0.
 pub fn geo_mean(
     values: Vec<Value>,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let values = vec_value_to_vec_f64(values, value_format)?;
+    let values = collect_numbers(&values, &ArgPolicy::new("GEOMEAN", strict_type_conversion), value_format)?;
     Ok(Value::F64(codcel_geo_mean(values)?))
 }
 
@@ -1890,9 +1597,10 @@ pub fn geo_mean(
 /// Returns an error if any value is <= 0.
 pub fn har_mean(
     values: Vec<Value>,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let values = vec_value_to_vec_f64(values, value_format)?;
+    let values = collect_numbers(&values, &ArgPolicy::new("HARMEAN", strict_type_conversion), value_format)?;
     Ok(Value::F64(codcel_har_mean(values)?))
 }
 
@@ -1905,9 +1613,10 @@ pub fn har_mean(
 /// Returns an error if fewer than 4 data points are provided or if standard deviation is zero.
 pub fn kurt(
     values: Vec<Value>,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let values = vec_value_to_vec_f64(values, value_format)?;
+    let values = collect_numbers(&values, &ArgPolicy::new("KURT", strict_type_conversion), value_format)?;
     Ok(Value::F64(codcel_kurt(values)?))
 }
 
@@ -1920,9 +1629,10 @@ pub fn kurt(
 pub fn large(
     array: Value,
     k: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let array = array.to_flatterned_vec_f64(value_format)?;
+    let array = collect_numbers_in_ref(&array, &ArgPolicy::new("LARGE", strict_type_conversion), value_format)?;
     let k = k.i32(value_format)?;
 
     Ok(Value::F64(codcel_large(array, k)?))
@@ -1937,9 +1647,10 @@ pub fn large(
 /// Returns an error if no numeric values are provided.
 pub fn median(
     values: Vec<Value>,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let values = vec_value_to_vec_f64(values, value_format)?;
+    let values = collect_numbers(&values, &ArgPolicy::new("MEDIAN", strict_type_conversion), value_format)?;
     Ok(Value::F64(codcel_median(values)?))
 }
 
@@ -1952,9 +1663,10 @@ pub fn median(
 /// Returns an error if no value appears more than once.
 pub fn mode_sngl(
     values: Vec<Value>,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let values = vec_value_to_vec_f64(values, value_format)?;
+    let values = collect_numbers(&values, &ArgPolicy::new("MODE.SNGL", strict_type_conversion), value_format)?;
     Ok(Value::F64(codcel_mode_sngl(values)?))
 }
 
@@ -1967,9 +1679,10 @@ pub fn mode_sngl(
 /// Returns an error if no value appears more than once.
 pub fn mode_mult(
     values: Vec<Value>,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let values = vec_value_to_vec_f64(values, value_format)?;
+    let values = collect_numbers(&values, &ArgPolicy::new("MODE.MULT", strict_type_conversion), value_format)?;
     let result = vec_f64(codcel_mode_mult(values)?);
     Ok(result)
 }
@@ -1985,9 +1698,10 @@ pub fn percent_rank_exc(
     array: Value,
     x: Value,
     significance: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let array = array.to_flatterned_vec_f64(value_format)?;
+    let array = collect_numbers_in_ref(&array, &ArgPolicy::new("PERCENTRANK.EXC", strict_type_conversion), value_format)?;
     let x = x.f64(value_format)?;
     let significance = significance.option_i32(value_format)?;
     Ok(Value::F64(codcel_percent_rank_exc(array, x, significance)?))
@@ -2004,9 +1718,10 @@ pub fn percent_rank_inc(
     array: Value,
     x: Value,
     significance: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let array = array.to_flatterned_vec_f64(value_format)?;
+    let array = collect_numbers_in_ref(&array, &ArgPolicy::new("PERCENTRANK.INC", strict_type_conversion), value_format)?;
     let x = x.f64(value_format)?;
     let significance = significance.option_i32(value_format)?;
     Ok(Value::F64(codcel_percent_rank_inc(array, x, significance)?))
@@ -2021,9 +1736,10 @@ pub fn percent_rank_inc(
 pub fn percentile_exc(
     array: Value,
     k: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let array = array.to_flatterned_vec_f64(value_format)?;
+    let array = collect_numbers_in_ref(&array, &ArgPolicy::new("PERCENTILE.EXC", strict_type_conversion), value_format)?;
     let k = k.f64(value_format)?;
     Ok(Value::F64(codcel_percentile_exc(array, k)?))
 }
@@ -2037,9 +1753,10 @@ pub fn percentile_exc(
 pub fn percentile_inc(
     array: Value,
     k: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let array = array.to_flatterned_vec_f64(value_format)?;
+    let array = collect_numbers_in_ref(&array, &ArgPolicy::new("PERCENTILE.INC", strict_type_conversion), value_format)?;
     let k = k.f64(value_format)?;
     Ok(Value::F64(codcel_percentile_inc(array, k)?))
 }
@@ -2051,12 +1768,10 @@ pub fn percentile_inc(
 /// Returns `(1/√(2π)) * e^(-x²/2)`, the probability density at `x`.
 pub fn phi(
     x: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_multi_to_float(
         vec![x],
-        strict_type_conversion,
         value_format,
         "PHI",
         codcel_phi_vec,
@@ -2099,9 +1814,10 @@ pub fn prob(
 pub fn quartile_exc(
     values: Value,
     quart: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let values = values.to_flatterned_vec_f64(value_format)?;
+    let values = collect_numbers_in_ref(&values, &ArgPolicy::new("QUARTILE.EXC", strict_type_conversion), value_format)?;
     let quart = quart.i32(value_format)?;
     Ok(Value::F64(codcel_quartile_exc(values, quart)?))
 }
@@ -2115,9 +1831,10 @@ pub fn quartile_exc(
 pub fn quartile_inc(
     values: Value,
     quart: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let values = values.to_flatterned_vec_f64(value_format)?;
+    let values = collect_numbers_in_ref(&values, &ArgPolicy::new("QUARTILE.INC", strict_type_conversion), value_format)?;
     let quart = quart.i32(value_format)?;
     Ok(Value::F64(codcel_quartile_inc(values, quart)?))
 }
@@ -2133,10 +1850,11 @@ pub fn rank_avg(
     value: Value,
     values: Value,
     order: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let value = value.f64(value_format)?;
-    let values = values.to_flatterned_vec_f64(value_format)?;
+    let values = collect_numbers_in_ref(&values, &ArgPolicy::new("RANK.AVG", strict_type_conversion), value_format)?;
     let order = order.option_bool(value_format)?;
 
     Ok(Value::F64(codcel_rank_avg(value, values, order)?))
@@ -2153,10 +1871,11 @@ pub fn rank_eq(
     value: Value,
     values: Value,
     order: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let value = value.f64(value_format)?;
-    let values = values.to_flatterned_vec_f64(value_format)?;
+    let values = collect_numbers_in_ref(&values, &ArgPolicy::new("RANK.EQ", strict_type_conversion), value_format)?;
     let order = order.option_bool(value_format)?;
 
     Ok(Value::I32(codcel_rank_eq(value, values, order)?))
@@ -2171,9 +1890,10 @@ pub fn rank_eq(
 /// Positive skew indicates a longer right tail; negative skew indicates a longer left tail.
 pub fn skew(
     values: Vec<Value>,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let values = vec_value_to_vec_f64(values, value_format)?;
+    let values = collect_numbers(&values, &ArgPolicy::new("SKEW", strict_type_conversion), value_format)?;
     Ok(Value::F64(codcel_skew(values)?))
 }
 
@@ -2186,9 +1906,10 @@ pub fn skew(
 /// Uses n instead of n-1 in the denominator compared to `SKEW`.
 pub fn skew_p(
     values: Vec<Value>,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let values = vec_value_to_vec_f64(values, value_format)?;
+    let values = collect_numbers(&values, &ArgPolicy::new("SKEW.P", strict_type_conversion), value_format)?;
     Ok(Value::F64(codcel_skew_p(values)?))
 }
 
@@ -2201,9 +1922,10 @@ pub fn skew_p(
 pub fn small(
     array: Value,
     k: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let array = array.to_flatterned_vec_f64(value_format)?;
+    let array = collect_numbers_in_ref(&array, &ArgPolicy::new("SMALL", strict_type_conversion), value_format)?;
     let k = k.i32(value_format)?;
 
     Ok(Value::F64(codcel_small(array, k)?))
@@ -2220,12 +1942,10 @@ pub fn standardize(
     x: Value,
     mean: Value,
     standard_dev: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_multi_to_float(
         vec![x, mean, standard_dev],
-        strict_type_conversion,
         value_format,
         "STANDARDIZE",
         codcel_standardize_vec,
@@ -2241,9 +1961,10 @@ pub fn standardize(
 /// Returns an error if no numeric values are provided.
 pub fn st_dev_dot_p(
     values: Vec<Value>,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let values = vec_value_to_vec_f64(values, value_format)?;
+    let values = collect_numbers(&values, &ArgPolicy::new("STDEV.P", strict_type_conversion), value_format)?;
     Ok(Value::F64(codcel_st_dev_dot_p(values)?))
 }
 
@@ -2256,9 +1977,10 @@ pub fn st_dev_dot_p(
 /// Returns an error if fewer than 2 numeric values are provided.
 pub fn st_dev_s(
     values: Vec<Value>,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let values = vec_value_to_vec_f64(values, value_format)?;
+    let values = collect_numbers(&values, &ArgPolicy::new("STDEV.S", strict_type_conversion), value_format)?;
     Ok(Value::F64(codcel_st_dev_s(values)?))
 }
 
@@ -2273,7 +1995,6 @@ pub fn st_dev_s(
 /// Returns an error if fewer than 2 values are provided.
 pub fn stdeva(
     values: Vec<Value>,
-    _strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     if values.is_empty() {
@@ -2282,26 +2003,7 @@ pub fn stdeva(
         );
     }
 
-    let mut collected_values: Vec<f64> = Vec::new();
-
-    for value in &values {
-        if value.is_array() {
-            if let Ok(vec) = value.vec_f64(value_format) {
-                collected_values.extend(vec);
-            }
-        } else if value.is_area() {
-            if let Ok(area) = value.area_f64(value_format) {
-                for row in &area {
-                    collected_values.extend(row);
-                }
-            }
-        } else {
-            match value.f64(value_format) {
-                Ok(val) => collected_values.push(val),
-                Err(_) => collected_values.push(0.0),
-            }
-        }
-    }
+    let collected_values = collect_numbers_a(&values, "STDEVA", value_format)?;
 
     Ok(Value::F64(codcel_stdeva(collected_values)?))
 }
@@ -2317,7 +2019,6 @@ pub fn stdeva(
 /// Returns an error if no values are provided.
 pub fn stdevpa(
     values: Vec<Value>,
-    _strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     if values.is_empty() {
@@ -2326,26 +2027,7 @@ pub fn stdevpa(
         );
     }
 
-    let mut collected_values: Vec<f64> = Vec::new();
-
-    for value in &values {
-        if value.is_array() {
-            if let Ok(vec) = value.vec_f64(value_format) {
-                collected_values.extend(vec);
-            }
-        } else if value.is_area() {
-            if let Ok(area) = value.area_f64(value_format) {
-                for row in &area {
-                    collected_values.extend(row);
-                }
-            }
-        } else {
-            match value.f64(value_format) {
-                Ok(val) => collected_values.push(val),
-                Err(_) => collected_values.push(0.0),
-            }
-        }
-    }
+    let collected_values = collect_numbers_a(&values, "STDEVPA", value_format)?;
 
     Ok(Value::F64(codcel_stdevpa(collected_values)?))
 }
@@ -2361,14 +2043,12 @@ pub fn t_dot_dist(
     x: Value,
     degrees_freedom: Value,
     cumulative: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_float_bool_to_float(
         x,
         degrees_freedom,
         cumulative,
-        strict_type_conversion,
         value_format,
         "T.DIST",
         codcel_t_dot_dist,
@@ -2384,12 +2064,10 @@ pub fn t_dot_dist(
 pub fn t_dist_rt(
     x: Value,
     degrees_freedom: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_multi_to_float(
         vec![x, degrees_freedom],
-        strict_type_conversion,
         value_format,
         "T.DIST.RT",
         codcel_t_dist_rt_vec,
@@ -2405,12 +2083,10 @@ pub fn t_dist_rt(
 pub fn t_dot_inv(
     probability: Value,
     degrees_freedom: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_multi_to_float(
         vec![probability, degrees_freedom],
-        strict_type_conversion,
         value_format,
         "T.INV",
         codcel_t_dot_inv_vec,
@@ -2453,9 +2129,10 @@ pub fn t_dot_test(
 pub fn trim_mean(
     data: Value,
     percent: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let data = data.to_flatterned_vec_f64(value_format)?;
+    let data = collect_numbers_in_ref(&data, &ArgPolicy::new("TRIMMEAN", strict_type_conversion), value_format)?;
     let percent = percent.f64(value_format)?;
 
     Ok(Value::F64(codcel_trim_mean(data, percent)?))
@@ -2470,9 +2147,10 @@ pub fn trim_mean(
 /// Returns an error if no numeric values are provided.
 pub fn var_dot_p(
     values: Vec<Value>,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let values = vec_value_to_vec_f64(values, value_format)?;
+    let values = collect_numbers(&values, &ArgPolicy::new("VAR.P", strict_type_conversion), value_format)?;
     Ok(Value::F64(codcel_var_dot_p(values)?))
 }
 
@@ -2485,9 +2163,10 @@ pub fn var_dot_p(
 /// This is functionally equivalent to `VAR.P`.
 pub fn var_p(
     values: Vec<Value>,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let values = vec_value_to_vec_f64(values, value_format)?;
+    let values = collect_numbers(&values, &ArgPolicy::new("VARP", strict_type_conversion), value_format)?;
     Ok(Value::F64(codcel_var_p(values)?))
 }
 
@@ -2500,9 +2179,10 @@ pub fn var_p(
 /// Returns an error if fewer than 2 numeric values are provided.
 pub fn var_s(
     values: Vec<Value>,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let values = vec_value_to_vec_f64(values, value_format)?;
+    let values = collect_numbers(&values, &ArgPolicy::new("VAR.S", strict_type_conversion), value_format)?;
     Ok(Value::F64(codcel_var_s(values)?))
 }
 
@@ -2517,33 +2197,13 @@ pub fn var_s(
 /// Returns an error if fewer than 2 values are provided.
 pub fn vara(
     values: Vec<Value>,
-    _strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     if values.is_empty() {
         return Err("VARA: At least two values are required to calculate variance.".into());
     }
 
-    let mut collected_values: Vec<f64> = Vec::new();
-
-    for value in &values {
-        if value.is_array() {
-            if let Ok(vec) = value.vec_f64(value_format) {
-                collected_values.extend(vec);
-            }
-        } else if value.is_area() {
-            if let Ok(area) = value.area_f64(value_format) {
-                for row in &area {
-                    collected_values.extend(row);
-                }
-            }
-        } else {
-            match value.f64(value_format) {
-                Ok(val) => collected_values.push(val),
-                Err(_) => collected_values.push(0.0),
-            }
-        }
-    }
+    let collected_values = collect_numbers_a(&values, "VARA", value_format)?;
 
     Ok(Value::F64(codcel_vara(collected_values)?))
 }
@@ -2555,33 +2215,13 @@ pub fn vara(
 /// Returns an error if no values are provided.
 pub fn varpa(
     values: Vec<Value>,
-    _strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     if values.is_empty() {
         return Err("VARPA: At least one value is required to calculate variance.".into());
     }
 
-    let mut collected_values: Vec<f64> = Vec::new();
-
-    for value in &values {
-        if value.is_array() {
-            if let Ok(vec) = value.vec_f64(value_format) {
-                collected_values.extend(vec);
-            }
-        } else if value.is_area() {
-            if let Ok(area) = value.area_f64(value_format) {
-                for row in &area {
-                    collected_values.extend(row);
-                }
-            }
-        } else {
-            match value.f64(value_format) {
-                Ok(val) => collected_values.push(val),
-                Err(_) => collected_values.push(0.0),
-            }
-        }
-    }
+    let collected_values = collect_numbers_a(&values, "VARPA", value_format)?;
 
     Ok(Value::F64(codcel_varpa(collected_values)?))
 }
@@ -2675,7 +2315,7 @@ mod tests {
 
         // =AVERAGEA(A1:A10000) where every cell holds 0.1, in US format
         // =AVERAGEA(A1:A10000) where every cell holds 0,1, in German format
-        let result = average_a(vec![tenths_column(10_000)], true, &value_format).unwrap();
+        let result = average_a(vec![tenths_column(10_000)], &value_format).unwrap();
         assert_eq!(result.f64(&value_format).unwrap(), 0.1);
     }
 

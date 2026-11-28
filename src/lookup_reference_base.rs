@@ -21,7 +21,6 @@ use std::error::Error;
 /// Excel-compatible `FORMULATEXT` function.
 /// Returns the formula as a text string, adjusting for locale-specific separators.
 /// - `formulas`: the formula value(s) to convert to text.
-/// - `strict_type_conversion`: if `true`, enforces strict type conversion rules.
 /// - `value_format`: locale settings including the decimal separator.
 ///
 /// Returns the formula text with commas replaced by semicolons when the locale uses comma as decimal separator.
@@ -29,11 +28,10 @@ use std::error::Error;
 /// For single values, returns a `Value::String`; for arrays, returns `Value::VecValue` or `Value::AreaValue`.
 pub fn formula_text(
     formulas: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     if value_format.decimal_separator == "," {
-        let formulas = formulas.area_of_string(strict_type_conversion, value_format)?;
+        let formulas = formulas.area_of_string( value_format)?;
 
         let formulas: Vec<Vec<Value>> = formulas
             .iter()

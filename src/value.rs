@@ -1459,7 +1459,6 @@ impl Value {
 
     pub fn area_of_f64(
         &self,
-        _strict_type_conversion: bool,
         value_format: &ValueFormat,
     ) -> Result<Vec<Vec<f64>>, Box<dyn Error + Send + Sync>> {
         match self {
@@ -1510,7 +1509,6 @@ impl Value {
 
     pub fn area_of_date_time(
         &self,
-        _strict_type_conversion: bool,
         value_format: &ValueFormat,
     ) -> Result<Vec<Vec<DateTime<Utc>>>, Box<dyn Error + Send + Sync>> {
         match self {
@@ -1580,7 +1578,6 @@ impl Value {
 
     pub fn area_of_bool(
         &self,
-        _strict_type_conversion: bool,
         value_format: &ValueFormat,
     ) -> Result<Vec<Vec<bool>>, Box<dyn Error + Send + Sync>> {
         match self {
@@ -1631,7 +1628,6 @@ impl Value {
 
     pub fn area_of_string(
         &self,
-        _strict_type_conversion: bool,
         value_format: &ValueFormat,
     ) -> Result<Vec<Vec<String>>, Box<dyn Error + Send + Sync>> {
         match self {
@@ -1682,7 +1678,6 @@ impl Value {
 
     pub fn option_area_of_f64(
         &self,
-        _strict_type_conversion: bool,
         value_format: &ValueFormat,
     ) -> Result<Option<Vec<Vec<f64>>>, Box<dyn Error + Send + Sync>> {
         match self {
@@ -1735,7 +1730,6 @@ impl Value {
 
     pub fn area_of_i32(
         &self,
-        _strict_type_conversion: bool,
         value_format: &ValueFormat,
     ) -> Result<Vec<Vec<i32>>, Box<dyn Error + Send + Sync>> {
         match self {
@@ -1786,7 +1780,6 @@ impl Value {
 
     pub fn option_area_of_i32(
         &self,
-        _strict_type_conversion: bool,
         value_format: &ValueFormat,
     ) -> Result<Option<Vec<Vec<i32>>>, Box<dyn Error + Send + Sync>> {
         match self {
@@ -1839,7 +1832,6 @@ impl Value {
 
     pub fn option_area_of_bool(
         &self,
-        _strict_type_conversion: bool,
         value_format: &ValueFormat,
     ) -> Result<Option<Vec<Vec<bool>>>, Box<dyn Error + Send + Sync>> {
         match self {
@@ -3192,10 +3184,9 @@ impl Value {
 
     pub fn to_flatterned_vec_date_time(
         &self,
-        strict_type_conversion: bool,
         value_format: &ValueFormat,
     ) -> Result<Vec<DateTime<Utc>>, Box<dyn Error + Send + Sync>> {
-        let array = self.area_of_date_time(strict_type_conversion, value_format)?;
+        let array = self.area_of_date_time( value_format)?;
         Ok(array
             .iter()
             .flat_map(|row| row.iter().cloned())
@@ -3545,55 +3536,43 @@ fn is_pure_string(value: &str) -> bool {
     value.parse::<f64>().is_err() && value.parse::<bool>().is_err()
 }
 
-// TODO: THIS NEEDS TO CONSIDER strict_type_conversion
+/// Every argument's numbers, converted (for functions such as GCD and SERIESSUM, which Excel
+/// gives text converted rather than skipped). A value that does not convert is the function's
+/// error, never dropped. Aggregates that skip text read through `aggregate_args` instead.
 pub(crate) fn vec_value_to_vec_f64(
     values: Vec<Value>,
     value_format: &ValueFormat,
 ) -> Result<Vec<f64>, Box<dyn Error + Send + Sync>> {
-    // Collect all values into a single Vec<f64> by flattening ranges from each Value
-    Ok(values
-        .into_iter()
-        .flat_map(|value| {
-            // A value that does not convert is dropped whole (consider better error handling).
-            value.flat_f64(value_format).unwrap_or_default()
-        })
-        .collect())
+    let mut numbers = Vec::new();
+    for value in values {
+        numbers.extend(value.flat_f64(value_format)?);
+    }
+    Ok(numbers)
 }
 
-// TODO: THIS NEEDS TO CONSIDER strict_type_conversion
+/// Every argument's whole numbers, converted; a value that does not convert is the function's
+/// error, never dropped.
 pub(crate) fn vec_value_to_vec_i32(
     values: Vec<Value>,
     value_format: &ValueFormat,
 ) -> Result<Vec<i32>, Box<dyn Error + Send + Sync>> {
-    // Collect all values into a single Vec<i32> by flattening ranges from each Value
-    Ok(values
-        .into_iter()
-        .flat_map(|value| {
-            value
-                .area_i32(value_format) // Get the range of i32 values for the current Value
-                .unwrap_or_else(|_| vec![]) // Handle potential errors by returning an empty Vec (consider better error handling if needed)
-                .into_iter()
-                .flatten() // Flatten the 2D array into a 1D iterator
-        })
-        .collect())
+    let mut numbers = Vec::new();
+    for value in values {
+        numbers.extend(value.area_i32(value_format)?.into_iter().flatten());
+    }
+    Ok(numbers)
 }
 
-// TODO: THIS NEEDS TO CONSIDER strict_type_conversion
+/// Every argument's text; a value that does not convert is the function's error, never dropped.
 pub(crate) fn vec_value_to_vec_string(
     values: Vec<Value>,
     value_format: &ValueFormat,
 ) -> Result<Vec<String>, Box<dyn Error + Send + Sync>> {
-    // Collect all values into a single Vec<String> by flattening ranges from each Value
-    Ok(values
-        .into_iter()
-        .flat_map(|value| {
-            value
-                .area_string(value_format) // Get the range of f64 values for the current Value
-                .unwrap_or_else(|_| vec![]) // Handle potential errors by returning an empty Vec (consider better error handling if needed)
-                .into_iter()
-                .flatten() // Flatten the 2D array into a 1D iterator
-        })
-        .collect())
+    let mut texts = Vec::new();
+    for value in values {
+        texts.extend(value.area_string(value_format)?.into_iter().flatten());
+    }
+    Ok(texts)
 }
 
 pub(crate) fn vec_value_to_vec_value(
@@ -3610,36 +3589,6 @@ pub(crate) fn vec_value_to_vec_value(
                 .flatten() // Flatten the 2D array into a 1D iterator
         })
         .collect())
-}
-
-pub(crate) fn vec_value_to_vec_boolean(
-    values: Vec<Value>,
-    strict_type_conversion: bool,
-    value_format: &ValueFormat,
-) -> Result<Vec<bool>, Box<dyn Error + Send + Sync>> {
-    let mut all_values = Vec::new();
-
-    for value in values {
-        if value.is_array() || value.is_area() {
-            match value.vec_bool(value_format) {
-                Ok(vec) => all_values.extend(vec),
-                Err(_) if strict_type_conversion => {
-                    return Err("Input contains non-boolean values in nested lists".into());
-                }
-                Err(_) => {} // Non-strict mode: silently skip invalid values
-            }
-        } else {
-            match value.bool(value_format) {
-                Ok(val) => all_values.push(val),
-                Err(_) if strict_type_conversion => {
-                    return Err("Input contains non-boolean scalar values".into());
-                }
-                Err(_) => {} // Non-strict mode: silently skip invalid values
-            }
-        }
-    }
-
-    Ok(all_values)
 }
 
 #[cfg(test)]
@@ -3948,10 +3897,10 @@ mod tests {
         ]);
         let area_bool_values = area_bool(vec![vec![true, false], vec![false, true]]);
 
-        let result1 = area_f64_values.area_of_f64(true, &value_format);
-        let result2 = area_i32_values.area_of_i32(true, &value_format);
-        let result3 = area_string_values.area_of_string(true, &value_format);
-        let result4 = area_bool_values.area_of_bool(true, &value_format);
+        let result1 = area_f64_values.area_of_f64( &value_format);
+        let result2 = area_i32_values.area_of_i32( &value_format);
+        let result3 = area_string_values.area_of_string( &value_format);
+        let result4 = area_bool_values.area_of_bool( &value_format);
 
         println!("result1: {:?}", result1);
         println!("result2: {:?}", result2);
@@ -4051,13 +4000,11 @@ mod tests {
         let result2 = vec_value_to_vec_i32(values.clone(), &value_format);
         let result3 = vec_value_to_vec_string(values.clone(), &value_format);
         let result4 = vec_value_to_vec_value(values.clone());
-        let result5 = vec_value_to_vec_boolean(values.clone(), false, &value_format);
 
         println!("result1: {:?}", result1);
         println!("result2: {:?}", result2);
         println!("result3: {:?}", result3);
         println!("result4: {:?}", result4);
-        println!("result5: {:?}", result5);
 
         assert_eq!(result1.unwrap(), vec![1.0, 2.0, 3.0]);
         assert_eq!(result2.unwrap(), vec![1, 2, 3]);
@@ -4066,7 +4013,6 @@ mod tests {
             vec!["1".to_string(), "2".to_string(), "3".to_string()]
         );
         assert_eq!(result4.unwrap().len(), 3);
-        assert_eq!(result5.unwrap(), vec![true, true, true]);
     }
 
     #[test]

@@ -76,6 +76,8 @@ use crate::financial::codcel_yield_mat::codcel_yield_mat;
 use crate::value::Value;
 use crate::value_format::ValueFormat;
 use std::error::Error;
+use crate::excel_error::{err_to_box, ExcelError};
+use crate::aggregate_args::{collect_numbers_in_ref, ArgPolicy};
 
 /// Excel-compatible `ACCRINT` function.
 /// Calculates the accrued interest for a security that pays periodic interest.
@@ -99,7 +101,6 @@ pub fn accr_int(
     frequency: Value,
     basis: Value,
     calc_method: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_datetime_datetime_datetime_float_float_int_opt_int_opt_bool_to_float(
@@ -111,7 +112,6 @@ pub fn accr_int(
         frequency,
         basis,
         calc_method,
-        strict_type_conversion,
         value_format,
         "ACCRINT",
         codcel_accr_int,
@@ -133,7 +133,6 @@ pub fn accr_intm(
     rate: Value,
     par_value: Value,
     basis: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     // Excel defaults par_value to 1000 when omitted
@@ -148,7 +147,6 @@ pub fn accr_intm(
         rate,
         par_value,
         basis,
-        strict_type_conversion,
         value_format,
         "ACCRINTM",
         codcel_accr_intm,
@@ -176,7 +174,6 @@ pub fn amor_degrc(
     period: Value,
     rate: Value,
     basis: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn std::error::Error + Send + Sync>> {
     process_area_float_datetime_datetime_float_int_float_opt_int_to_int(
@@ -187,7 +184,6 @@ pub fn amor_degrc(
         period,
         rate,
         basis,
-        strict_type_conversion,
         value_format,
         "AMORDEGRC",
         codcel_amor_degrc,
@@ -473,7 +469,6 @@ pub fn db(
     life: Value,
     period: Value,
     month: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_float_float_int_opt_int_to_float(
@@ -482,7 +477,6 @@ pub fn db(
         life,
         period,
         month,
-        strict_type_conversion,
         value_format,
         "DB",
         codcel_db,
@@ -504,7 +498,6 @@ pub fn ddb(
     life: Value,
     period: Value,
     factor: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_float_float_float_opt_float_to_float(
@@ -513,7 +506,6 @@ pub fn ddb(
         life,
         period,
         factor,
-        strict_type_conversion,
         value_format,
         "DDB",
         codcel_ddb,
@@ -644,7 +636,6 @@ pub fn fv(
     pmt: Value,
     pv: Value,
     type_: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_float_float_opt_float_opt_int_to_float(
@@ -653,7 +644,6 @@ pub fn fv(
         pmt,
         pv,
         type_,
-        strict_type_conversion,
         value_format,
         "FV",
         codcel_fv,
@@ -723,7 +713,6 @@ pub fn i_pmt(
     pv: Value,
     fv: Value,
     type_: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_int_int_float_opt_float_opt_int_to_float(
@@ -733,7 +722,6 @@ pub fn i_pmt(
         pv,
         fv,
         type_,
-        strict_type_conversion,
         value_format,
         "IPMT",
         codcel_i_pmt,
@@ -749,10 +737,13 @@ pub fn i_pmt(
 pub fn irr(
     cash_flows: Value,
     guess: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let guess = guess.option_f64(value_format)?;
-    let cash_flows = cash_flows.to_flatterned_vec_f64(value_format)?;
+    // Excel skips text, logical values and blanks, and gives #VALUE! for an error value.
+    let cash_flows = collect_numbers_in_ref(&cash_flows, &ArgPolicy::new("IRR", strict_type_conversion), value_format)
+        .map_err(|e| if ExcelError::from_err(e.as_ref()) == ExcelError::Value { e } else { err_to_box(ExcelError::Value) })?;
 
     Ok(Value::F64(codcel_irr(cash_flows, guess)?))
 }
@@ -770,7 +761,6 @@ pub fn is_pmt(
     per: Value,
     nper: Value,
     pv: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_float_float_float_to_float(
@@ -778,7 +768,6 @@ pub fn is_pmt(
         per,
         nper,
         pv,
-        strict_type_conversion,
         value_format,
         "ISPMT",
         codcel_is_pmt,
@@ -827,9 +816,11 @@ pub fn m_irr(
     cash_flows: Value,
     finance_rate: Value,
     reinvest_rate: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let cash_flows = cash_flows.to_flatterned_vec_f64(value_format)?;
+    // Excel skips text, logical values and blanks.
+    let cash_flows = collect_numbers_in_ref(&cash_flows, &ArgPolicy::new("MIRR", strict_type_conversion), value_format)?;
     let finance_rate = finance_rate.f64(value_format)?;
     let reinvest_rate = reinvest_rate.f64(value_format)?;
 
@@ -871,7 +862,6 @@ pub fn n_per(
     pv: Value,
     fv: Value,
     type_: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_float_float_opt_float_opt_int_to_float(
@@ -880,7 +870,6 @@ pub fn n_per(
         pv,
         fv,
         type_,
-        strict_type_conversion,
         value_format,
         "NPER",
         codcel_n_per,
@@ -898,9 +887,11 @@ pub fn n_per(
 pub fn npv(
     rate: Value,
     cash_flows: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let cash_flows = cash_flows.to_flatterned_vec_f64(value_format)?;
+    // Excel skips text, logical values and blanks in the values; an error value is the result.
+    let cash_flows = collect_numbers_in_ref(&cash_flows, &ArgPolicy::new("NPV", strict_type_conversion), value_format)?;
     let rate = rate.f64(value_format)?;
 
     Ok(Value::F64(codcel_npv(rate, cash_flows)?))
@@ -1026,7 +1017,6 @@ pub fn odd_l_price(
     redemption: Value,
     frequency: Value,
     basis: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_datetime_datetime_datetime_float_float_float_int_opt_int_to_float(
@@ -1038,7 +1028,6 @@ pub fn odd_l_price(
         redemption,
         frequency,
         basis,
-        strict_type_conversion,
         value_format,
         "ODDLPRICE",
         codcel_odd_l_price,
@@ -1067,7 +1056,6 @@ pub fn odd_l_yield(
     redemption: Value,
     frequency: Value,
     basis: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_datetime_datetime_datetime_float_float_float_int_opt_int_to_float(
@@ -1079,7 +1067,6 @@ pub fn odd_l_yield(
         redemption,
         frequency,
         basis,
-        strict_type_conversion,
         value_format,
         "ODDLYIELD",
         codcel_odd_l_yield,
@@ -1097,12 +1084,10 @@ pub fn p_duration(
     rate: Value,
     present_value: Value,
     future_value: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_multi_to_float(
         vec![rate, present_value, future_value],
-        strict_type_conversion,
         value_format,
         "PDURATION",
         codcel_p_duration_vec,
@@ -1124,7 +1109,6 @@ pub fn pmt(
     pv: Value,
     fv: Value,
     type_: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_float_float_opt_float_opt_int_to_float(
@@ -1133,7 +1117,6 @@ pub fn pmt(
         pv,
         fv,
         type_,
-        strict_type_conversion,
         value_format,
         "PMT",
         codcel_pmt,
@@ -1158,7 +1141,6 @@ pub fn p_pmt(
     pv: Value,
     fv: Value,
     type_: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_int_float_float_opt_float_opt_int_to_float(
@@ -1168,7 +1150,6 @@ pub fn p_pmt(
         pv,
         fv,
         type_,
-        strict_type_conversion,
         value_format,
         "PPMT",
         codcel_p_pmt,
@@ -1282,7 +1263,6 @@ pub fn pv(
     pmt: Value,
     fv: Value,
     type_: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_float_float_opt_float_opt_int_to_float(
@@ -1291,7 +1271,6 @@ pub fn pv(
         pmt,
         fv,
         type_,
-        strict_type_conversion,
         value_format,
         "PV",
         codcel_pv,
@@ -1316,7 +1295,6 @@ pub fn rate(
     fv: Value,
     type_: Value,
     guess: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_float_float_opt_float_opt_int_opt_float_to_float(
@@ -1326,7 +1304,6 @@ pub fn rate(
         fv,
         type_,
         guess,
-        strict_type_conversion,
         value_format,
         "RATE",
         codcel_rate,
@@ -1372,12 +1349,10 @@ pub fn rri(
     nper: Value,
     pv: Value,
     fv: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_multi_to_float(
         vec![nper, pv, fv],
-        strict_type_conversion,
         value_format,
         "RRI",
         codcel_rri_vec,
@@ -1395,12 +1370,10 @@ pub fn sln(
     cost: Value,
     salvage: Value,
     life: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_multi_to_float(
         vec![cost, salvage, life],
-        strict_type_conversion,
         value_format,
         "SLN",
         codcel_sln_vec,
@@ -1420,12 +1393,10 @@ pub fn syd(
     salvage: Value,
     life: Value,
     period: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_multi_to_float(
         vec![cost, salvage, life, period],
-        strict_type_conversion,
         value_format,
         "SYD",
         codcel_syd_vec,
@@ -1518,7 +1489,6 @@ pub fn vdb(
     end_period: Value,
     factor: Value,
     no_switch: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_float_float_float_float_opt_float_opt_bool_to_float(
@@ -1529,7 +1499,6 @@ pub fn vdb(
         end_period,
         factor,
         no_switch,
-        strict_type_conversion,
         value_format,
         "VDB",
         codcel_vdb,
@@ -1547,11 +1516,10 @@ pub fn x_irr(
     cash_flows: Value,
     dates: Value,
     guess: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let cash_flows = cash_flows.to_flatterned_vec_f64(value_format)?;
-    let dates = dates.to_flatterned_vec_date_time(strict_type_conversion, value_format)?;
+    let dates = dates.to_flatterned_vec_date_time( value_format)?;
     let guess = guess.option_f64(value_format)?;
 
     Ok(Value::F64(codcel_x_irr(cash_flows, dates, guess)?))
@@ -1568,12 +1536,11 @@ pub fn x_npv(
     rate: Value,
     cash_flows: Value,
     dates: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let rate = rate.f64(value_format)?;
     let cash_flows = cash_flows.to_flatterned_vec_f64(value_format)?;
-    let dates = dates.to_flatterned_vec_date_time(strict_type_conversion, value_format)?;
+    let dates = dates.to_flatterned_vec_date_time( value_format)?;
 
     Ok(Value::F64(codcel_x_npv(rate, cash_flows, dates)?))
 }

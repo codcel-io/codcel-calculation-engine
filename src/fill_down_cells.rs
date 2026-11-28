@@ -16,7 +16,8 @@
 //! by one: a call computes the missing cells from the lowest row up and stops at the first error.
 //! No lock is held while a cell is computed, so a cell may itself read the same range.
 
-use crate::arithmetic_base::{sum, SUM_NOT_NUMBERS};
+use crate::aggregate_args::{for_each_number_in_ref, ref_cell, ArgPolicy};
+use crate::arithmetic_base::sum;
 use crate::compensated_sum::CompensatedSum;
 use crate::input::{FastMap, Input};
 use crate::value::Value;
@@ -48,8 +49,9 @@ pub struct FillDownCache {
 /// The state of `sum` after each of a range's first cells: entry `k` after cells `0..=k`.
 #[derive(Debug, Default)]
 struct RunningSums {
-    /// `None` from the first cell `sum` rejects (with `strict`) on.
-    states: Vec<Option<CompensatedSum>>,
+    /// `Err(k)` from the first cell `sum` rejects on: cell `k` (an error value, or text when
+    /// strict). Its error is worked out again when asked for, as it is rarely needed.
+    states: Vec<Result<CompensatedSum, usize>>,
     /// Set when a cell is a range other than a vector or area of values (one that may fail to
     /// read): `sum` is then run over the cells themselves.
     not_running: bool,
@@ -103,9 +105,11 @@ pub async fn fill_down_sum(
     if last < first {
         return Ok(sum(Vec::new(), strict_type_conversion, value_format));
     }
+    // The cells are one range: read as `sum` reads a reference.
+    let range_sum = |cells: &[Value]| sum(vec![Value::VecValue(cells.to_vec())], strict_type_conversion, value_format);
     let needed = (last - first + 1) as usize;
     match compute(input, column, first, last, cell).await? {
-        Computed::Uncached(cells) => Ok(sum(cells, strict_type_conversion, value_format)),
+        Computed::Uncached(cells) => Ok(range_sum(&cells)),
         Computed::Kept => {
             let mut cache = input.fill_down_cache();
             let FillDownCache { cells, sums, .. } = &mut *cache;
@@ -113,48 +117,46 @@ pub async fn fill_down_sum(
             let running = sums
                 .entry((column, first, strict_type_conversion))
                 .or_default();
+            let policy = ArgPolicy::new("SUM", strict_type_conversion);
             while !running.not_running && running.states.len() < needed {
-                let value = &cells[running.states.len()];
-                let state = running
-                    .states
-                    .last()
-                    .copied()
-                    .unwrap_or(Some(CompensatedSum::new()));
+                let index = running.states.len();
+                let value = &cells[index];
+                let state = running.states.last().copied().unwrap_or(Ok(CompensatedSum::new()));
                 let next = match value {
-                    // As `sum` reads a range's cells, which cannot fail for these.
-                    Value::VecValue(_)
-                    | Value::OptionVecValue(Some(_))
-                    | Value::AreaValue(_)
-                    | Value::OptionAreaValue(Some(_)) => state.map(|mut total| {
-                        let _ = value.for_each_cell(|cell| {
-                            if let Some(number) = cell.try_f64(value_format) {
-                                total.add(number);
+                    _ if value.is_array() || value.is_area() => match value {
+                        Value::VecValue(_)
+                        | Value::OptionVecValue(Some(_))
+                        | Value::AreaValue(_)
+                        | Value::OptionAreaValue(Some(_)) => state.and_then(|mut total| {
+                            match for_each_number_in_ref(value, &policy, 1, value_format, &mut |n| total.add(n)) {
+                                Ok(()) => Ok(total),
+                                Err(_) => Err(index),
                             }
-                        });
-                        total
-                    }),
-                    _ if value.is_array() || value.is_area() => {
+                        }),
                         // Other ranges may fail to read: left to `sum` itself.
-                        running.not_running = true;
-                        break;
-                    }
-                    _ => state.and_then(|mut total| match value.f64(value_format) {
-                        Ok(number) => {
-                            total.add(number);
-                            Some(total)
+                        _ => {
+                            running.not_running = true;
+                            break;
                         }
-                        Err(_) if strict_type_conversion => None,
-                        Err(_) => Some(total),
+                    },
+                    _ => state.and_then(|mut total| match ref_cell(value, &policy, 1, index + 1, value_format) {
+                        Ok(Some(number)) => {
+                            total.add(number);
+                            Ok(total)
+                        }
+                        Ok(None) => Ok(total),
+                        Err(_) => Err(index),
                     }),
                 };
                 running.states.push(next);
             }
             if running.not_running {
-                return Ok(sum(cells.to_vec(), strict_type_conversion, value_format));
+                return Ok(range_sum(cells));
             }
             Ok(match running.states[needed - 1] {
-                Some(total) => Ok(Value::F64(total.total())),
-                None => Err(SUM_NOT_NUMBERS.into()),
+                Ok(total) => Ok(Value::F64(total.total())),
+                // The same error, cell position included, as summing the cells afresh.
+                Err(failed) => range_sum(&cells[..=failed]),
             })
         }
     }
@@ -394,7 +396,8 @@ mod tests {
                         match (fast, plain) {
                             (Ok(fast), Ok(cells)) => assert_eq!(
                                 render(fast),
-                                render(sum(cells, strict, &format)),
+                                // The cells are one range, read as `sum` reads a reference.
+                                render(sum(vec![Value::VecValue(cells)], strict, &format)),
                                 "rows {first}..={last} strict {strict}"
                             ),
                             (Err(fast), Err(plain)) => {

@@ -49,9 +49,10 @@ use crate::compatibility::codcel_t_test::codcel_t_test;
 use crate::compatibility::codcel_var::codcel_var;
 use crate::compatibility::codcel_weibull::codcel_weibull;
 use crate::compatibility::codcel_z_test::codcel_z_test;
-use crate::value::{vec_value_to_vec_f64, Value};
+use crate::value::Value;
 use crate::value_format::ValueFormat;
 use std::error::Error;
+use crate::aggregate_args::{collect_numbers, ArgPolicy, collect_numbers_in_ref};
 
 /// Excel-compatible `BETADIST` function.
 /// Returns the cumulative beta probability density function.
@@ -88,7 +89,6 @@ pub fn betadist(
 /// - `beta`: shape parameter of the distribution (must be > 0).
 /// - `a`: optional lower bound of the interval (defaults to 0).
 /// - `b`: optional upper bound of the interval (defaults to 1).
-/// - `strict_type_conversion`: if `true`, enforces strict type conversion.
 /// - `value_format`: format settings for value conversion.
 ///
 /// Returns the value `x` such that `BETADIST(x, alpha, beta, a, b) = probability`.
@@ -98,7 +98,6 @@ pub fn beta_inv(
     beta: Value,
     a: Value,
     b: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_float_float_opt_float_opt_float_to_float(
@@ -107,7 +106,6 @@ pub fn beta_inv(
         beta,
         a,
         b,
-        strict_type_conversion,
         value_format,
         "BETAINV",
         codcel_beta_inv,
@@ -120,7 +118,6 @@ pub fn beta_inv(
 /// - `trials`: number of independent trials (must be >= 0).
 /// - `probability_s`: probability of success on each trial (0 to 1).
 /// - `cumulative`: `true` for cumulative probability `P(X <= number_s)`, `false` for exact probability `P(X = number_s)`.
-/// - `strict_type_conversion`: if `true`, enforces strict type conversion.
 /// - `value_format`: format settings for value conversion.
 ///
 /// Returns an error if parameters are out of valid ranges.
@@ -129,7 +126,6 @@ pub fn binom_dist(
     trials: Value,
     probability_s: Value,
     cumulative: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_int_int_float_bool_to_float(
@@ -137,7 +133,6 @@ pub fn binom_dist(
         trials,
         probability_s,
         cumulative,
-        strict_type_conversion,
         value_format,
         "BINOMDIST",
         codcel_binom_dist,
@@ -148,19 +143,16 @@ pub fn binom_dist(
 /// Returns the right-tailed probability of the chi-squared distribution.
 /// - `x`: the value at which to evaluate the distribution (must be >= 0).
 /// - `degrees`: degrees of freedom (must be a positive integer, 1 to 10^10).
-/// - `strict_type_conversion`: if `true`, enforces strict type conversion.
 /// - `value_format`: format settings for value conversion.
 ///
 /// Returns `P(X > x)` where X follows a chi-squared distribution.
 pub fn chi_dist(
     x: Value,
     degrees: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_multi_to_float(
         vec![x, degrees],
-        strict_type_conversion,
         value_format,
         "CHIDIST",
         codcel_chi_dist_vec,
@@ -171,19 +163,16 @@ pub fn chi_dist(
 /// Returns the inverse of the right-tailed probability of the chi-squared distribution.
 /// - `probability`: the right-tailed probability (0 to 1).
 /// - `degrees_freedom`: degrees of freedom (must be a positive integer, 1 to 10^10).
-/// - `strict_type_conversion`: if `true`, enforces strict type conversion.
 /// - `value_format`: format settings for value conversion.
 ///
 /// Returns the value `x` such that `CHIDIST(x, degrees_freedom) = probability`.
 pub fn chi_inv(
     probability: Value,
     degrees_freedom: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_multi_to_float(
         vec![probability, degrees_freedom],
-        strict_type_conversion,
         value_format,
         "CHIINV",
         codcel_chi_inv_vec,
@@ -254,7 +243,6 @@ pub fn co_var(
 /// - `alpha`: the significance level (0 to 1); e.g., 0.05 for 95% confidence.
 /// - `standard_dev`: the population standard deviation (must be > 0).
 /// - `size`: the sample size (must be >= 1).
-/// - `strict_type_conversion`: if `true`, enforces strict type conversion.
 /// - `value_format`: format settings for value conversion.
 ///
 /// Returns the margin of error: `NORM.S.INV(1 - alpha/2) * standard_dev / SQRT(size)`.
@@ -262,14 +250,12 @@ pub fn confidence(
     alpha: Value,
     standard_dev: Value,
     size: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_float_int_to_float(
         alpha,
         standard_dev,
         size,
-        strict_type_conversion,
         value_format,
         "CONFIDENCE",
         codcel_confidence,
@@ -281,7 +267,6 @@ pub fn confidence(
 /// - `trials`: the number of Bernoulli trials (must be >= 0).
 /// - `probability`: the probability of success on each trial (0 to 1).
 /// - `alpha`: the criterion value (0 to 1).
-/// - `strict_type_conversion`: if `true`, enforces strict type conversion.
 /// - `value_format`: format settings for value conversion.
 ///
 /// Returns the smallest integer `k` such that `BINOMDIST(k, trials, probability, TRUE) >= alpha`.
@@ -289,14 +274,12 @@ pub fn crit_binom(
     trials: Value,
     probability: Value,
     alpha: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_int_float_float_to_int(
         trials,
         probability,
         alpha,
-        strict_type_conversion,
         value_format,
         "CRITBINOM",
         codcel_crit_binom,
@@ -308,7 +291,6 @@ pub fn crit_binom(
 /// - `x`: the value at which to evaluate the distribution (must be >= 0).
 /// - `lambda`: the rate parameter (must be > 0).
 /// - `cumulative`: `true` for cumulative distribution function `1 - exp(-lambda * x)`, `false` for probability density function `lambda * exp(-lambda * x)`.
-/// - `strict_type_conversion`: if `true`, enforces strict type conversion.
 /// - `value_format`: format settings for value conversion.
 ///
 /// Returns an error if `x` < 0 or `lambda` <= 0.
@@ -316,14 +298,12 @@ pub fn expon_dist(
     x: Value,
     lambda: Value,
     cumulative: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_float_bool_to_float(
         x,
         lambda,
         cumulative,
-        strict_type_conversion,
         value_format,
         "EXPONDIST",
         codcel_expon_dist,
@@ -335,7 +315,6 @@ pub fn expon_dist(
 /// - `x`: the value at which to evaluate the distribution (must be >= 0).
 /// - `d1`: the numerator degrees of freedom (must be >= 1).
 /// - `d2`: the denominator degrees of freedom (must be >= 1).
-/// - `strict_type_conversion`: if `true`, enforces strict type conversion.
 /// - `value_format`: format settings for value conversion.
 ///
 /// Returns `P(X > x)` where X follows an F-distribution.
@@ -343,12 +322,10 @@ pub fn f_dist(
     x: Value,
     d1: Value,
     d2: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_multi_to_float(
         vec![x, d1, d2],
-        strict_type_conversion,
         value_format,
         "FDIST",
         codcel_f_dist_vec,
@@ -360,7 +337,6 @@ pub fn f_dist(
 /// - `p`: the right-tailed probability (0 to 1, exclusive).
 /// - `d1`: the numerator degrees of freedom (must be >= 1).
 /// - `d2`: the denominator degrees of freedom (must be >= 1).
-/// - `strict_type_conversion`: if `true`, enforces strict type conversion.
 /// - `value_format`: format settings for value conversion.
 ///
 /// Returns the value `x` such that `FDIST(x, d1, d2) = p`.
@@ -368,12 +344,10 @@ pub fn f_inv(
     p: Value,
     d1: Value,
     d2: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_multi_to_float(
         vec![p, d1, d2],
-        strict_type_conversion,
         value_format,
         "FINV",
         codcel_f_inv_vec,
@@ -404,7 +378,6 @@ pub fn f_test(
 /// - `alpha`: the shape parameter of the distribution (must be > 0).
 /// - `beta`: the scale parameter of the distribution (must be > 0).
 /// - `cumulative`: `true` for cumulative distribution function, `false` for probability density function.
-/// - `strict_type_conversion`: if `true`, enforces strict type conversion.
 /// - `value_format`: format settings for value conversion.
 ///
 /// Returns an error if `x` < 0, `alpha` <= 0, or `beta` <= 0.
@@ -413,7 +386,6 @@ pub fn gamma_dist(
     alpha: Value,
     beta: Value,
     cumulative: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_float_float_bool_to_float(
@@ -421,7 +393,6 @@ pub fn gamma_dist(
         alpha,
         beta,
         cumulative,
-        strict_type_conversion,
         value_format,
         "GAMMADIST",
         codcel_gamma_dist,
@@ -433,7 +404,6 @@ pub fn gamma_dist(
 /// - `probability`: the probability associated with the gamma distribution (0 to 1).
 /// - `alpha`: the shape parameter of the distribution (must be > 0).
 /// - `beta`: the scale parameter of the distribution (must be > 0).
-/// - `strict_type_conversion`: if `true`, enforces strict type conversion.
 /// - `value_format`: format settings for value conversion.
 ///
 /// Returns the value `x` such that `GAMMADIST(x, alpha, beta, TRUE) = probability`.
@@ -441,12 +411,10 @@ pub fn gamma_inv(
     probability: Value,
     alpha: Value,
     beta: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_multi_to_float(
         vec![probability, alpha, beta],
-        strict_type_conversion,
         value_format,
         "GAMMAINV",
         codcel_gamma_inv_vec,
@@ -459,7 +427,6 @@ pub fn gamma_inv(
 /// - `sample_size`: the sample size (0 to population_size).
 /// - `total_successes`: number of successes in the population (0 to population_size).
 /// - `population_size`: the population size (must be > 0).
-/// - `strict_type_conversion`: if `true`, enforces strict type conversion.
 /// - `value_format`: format settings for value conversion.
 ///
 /// Returns the probability of getting exactly `sample_successes` successes in a sample drawn without replacement.
@@ -468,7 +435,6 @@ pub fn hypgeom_dist(
     sample_size: Value,
     total_successes: Value,
     population_size: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn std::error::Error + Send + Sync>> {
     process_area_int_multi_to_float(
@@ -478,7 +444,6 @@ pub fn hypgeom_dist(
             total_successes,
             population_size,
         ],
-        strict_type_conversion,
         value_format,
         "HYPGEOMDIST",
         codcel_hypgeom_dist_vec,
@@ -490,7 +455,6 @@ pub fn hypgeom_dist(
 /// - `probability`: the probability associated with the lognormal distribution (0 to 1).
 /// - `mean`: the mean of ln(x).
 /// - `std_dev`: the standard deviation of ln(x) (must be > 0).
-/// - `strict_type_conversion`: if `true`, enforces strict type conversion.
 /// - `value_format`: format settings for value conversion.
 ///
 /// Returns the value `x` such that `LOGNORMDIST(x, mean, std_dev) = probability`.
@@ -498,12 +462,10 @@ pub fn log_inv(
     probability: Value,
     mean: Value,
     std_dev: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_multi_to_float(
         vec![probability, mean, std_dev],
-        strict_type_conversion,
         value_format,
         "LOGINV",
         codcel_log_inv_vec,
@@ -515,7 +477,6 @@ pub fn log_inv(
 /// - `x`: the value at which to evaluate the function (must be > 0).
 /// - `mean`: the mean of ln(x).
 /// - `std_dev`: the standard deviation of ln(x) (must be > 0).
-/// - `strict_type_conversion`: if `true`, enforces strict type conversion.
 /// - `value_format`: format settings for value conversion.
 ///
 /// Returns the probability that ln(x) is less than or equal to the given parameters.
@@ -523,12 +484,10 @@ pub fn log_norm_dist(
     x: Value,
     mean: Value,
     std_dev: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_multi_to_float(
         vec![x, mean, std_dev],
-        strict_type_conversion,
         value_format,
         "LOGNORMDIST",
         codcel_log_norm_dist_vec,
@@ -543,9 +502,10 @@ pub fn log_norm_dist(
 /// Returns an error if no value occurs more than once or if the data set is empty.
 pub fn mode(
     values: Vec<Value>,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let values = vec_value_to_vec_f64(values, value_format)?;
+    let values = collect_numbers(&values, &ArgPolicy::new("MODE", strict_type_conversion), value_format)?;
     Ok(Value::F64(codcel_mode(values)?))
 }
 
@@ -554,7 +514,6 @@ pub fn mode(
 /// - `failures`: the number of failures (must be >= 0).
 /// - `successes`: the threshold number of successes (must be >= 1).
 /// - `probability`: the probability of success on each trial (0 to 1).
-/// - `strict_type_conversion`: if `true`, enforces strict type conversion.
 /// - `value_format`: format settings for value conversion.
 ///
 /// Returns the probability that there will be exactly `failures` failures before the `successes`-th success.
@@ -562,14 +521,12 @@ pub fn neg_binom_dist(
     failures: Value,
     successes: Value,
     probability: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_int_int_float_to_float(
         failures,
         successes,
         probability,
-        strict_type_conversion,
         value_format,
         "NEGBINOMDIST",
         codcel_neg_binom_dist,
@@ -582,7 +539,6 @@ pub fn neg_binom_dist(
 /// - `mean`: the arithmetic mean of the distribution.
 /// - `std_dev`: the standard deviation of the distribution (must be > 0).
 /// - `cumulative`: `true` for cumulative distribution function, `false` for probability density function.
-/// - `strict_type_conversion`: if `true`, enforces strict type conversion.
 /// - `value_format`: format settings for value conversion.
 ///
 /// Returns an error if `std_dev` <= 0.
@@ -591,7 +547,6 @@ pub fn norm_dist(
     mean: Value,
     std_dev: Value,
     cumulative: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_float_float_bool_to_float(
@@ -599,7 +554,6 @@ pub fn norm_dist(
         mean,
         std_dev,
         cumulative,
-        strict_type_conversion,
         value_format,
         "NORMDIST",
         codcel_norm_dist,
@@ -611,7 +565,6 @@ pub fn norm_dist(
 /// - `probability`: the probability corresponding to the normal distribution (0 to 1).
 /// - `mean`: the arithmetic mean of the distribution.
 /// - `std_dev`: the standard deviation of the distribution (must be > 0).
-/// - `strict_type_conversion`: if `true`, enforces strict type conversion.
 /// - `value_format`: format settings for value conversion.
 ///
 /// Returns the value `x` such that `NORMDIST(x, mean, std_dev, TRUE) = probability`.
@@ -619,12 +572,10 @@ pub fn norm_inv(
     probability: Value,
     mean: Value,
     std_dev: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_multi_to_float(
         vec![probability, mean, std_dev],
-        strict_type_conversion,
         value_format,
         "NORMINV",
         codcel_norm_inv_vec,
@@ -634,18 +585,15 @@ pub fn norm_inv(
 /// Excel-compatible `NORMSDIST` function.
 /// Returns the standard normal cumulative distribution function.
 /// - `z`: the value at which to evaluate the distribution (z-score).
-/// - `strict_type_conversion`: if `true`, enforces strict type conversion.
 /// - `value_format`: format settings for value conversion.
 ///
 /// Returns `P(Z <= z)` where Z follows a standard normal distribution (mean = 0, std_dev = 1).
 pub fn norm_s_dist(
     z: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_multi_to_float(
         vec![z],
-        strict_type_conversion,
         value_format,
         "NORMSDIST",
         codcel_norm_s_dist_vec,
@@ -655,18 +603,15 @@ pub fn norm_s_dist(
 /// Excel-compatible `NORMSINV` function.
 /// Returns the inverse of the standard normal cumulative distribution.
 /// - `probability`: the probability corresponding to the standard normal distribution (0 to 1).
-/// - `strict_type_conversion`: if `true`, enforces strict type conversion.
 /// - `value_format`: format settings for value conversion.
 ///
 /// Returns the z-score such that `NORMSDIST(z) = probability`.
 pub fn norm_s_inv(
     probability: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_multi_to_float(
         vec![probability],
-        strict_type_conversion,
         value_format,
         "NORMSINV",
         codcel_norm_s_inv_vec,
@@ -685,9 +630,10 @@ pub fn percent_rank(
     array: Value,
     x: Value,
     significance: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let array = array.to_flatterned_vec_f64(value_format)?;
+    let array = collect_numbers_in_ref(&array, &ArgPolicy::new("PERCENTRANK", strict_type_conversion), value_format)?;
     let x = x.f64(value_format)?;
     let significance = significance.option_i32(value_format)?;
     Ok(Value::F64(codcel_percent_rank(array, x, significance)?))
@@ -703,9 +649,10 @@ pub fn percent_rank(
 pub fn percentile(
     array: Value,
     k: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let array = array.to_flatterned_vec_f64(value_format)?;
+    let array = collect_numbers_in_ref(&array, &ArgPolicy::new("PERCENTILE", strict_type_conversion), value_format)?;
     let k = k.f64(value_format)?;
     Ok(Value::F64(codcel_percentile(array, k)?))
 }
@@ -715,7 +662,6 @@ pub fn percentile(
 /// - `x`: number of events (must be non-negative integer).
 /// - `mean`: expected number of events (must be non-negative).
 /// - `cumulative`: `true` for cumulative probability `P(X <= x)`, `false` for probability mass `P(X = x)`.
-/// - `strict_type_conversion`: if `true`, enforces strict type conversion.
 /// - `value_format`: format settings for value conversion.
 ///
 /// Returns an error on negative counts or negative mean.
@@ -723,14 +669,12 @@ pub fn poisson(
     x: Value,
     mean: Value,
     cumulative: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_int_float_bool_to_float(
         x,
         mean,
         cumulative,
-        strict_type_conversion,
         value_format,
         "POISSON",
         codcel_poisson,
@@ -747,9 +691,10 @@ pub fn poisson(
 pub fn quartile(
     array: Value,
     quart: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn std::error::Error + Send + Sync>> {
-    let array = array.to_flatterned_vec_f64(value_format)?;
+    let array = collect_numbers_in_ref(&array, &ArgPolicy::new("QUARTILE", strict_type_conversion), value_format)?;
     let quart = quart.i32(value_format)?;
     Ok(Value::F64(codcel_quartile(array, quart)?))
 }
@@ -766,10 +711,11 @@ pub fn rank(
     value: Value,
     array: Value,
     order: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let value = value.f64(value_format)?;
-    let array = array.to_flatterned_vec_f64(value_format)?;
+    let array = collect_numbers_in_ref(&array, &ArgPolicy::new("RANK", strict_type_conversion), value_format)?;
     let order = order.option_bool(value_format)?;
     Ok(Value::I32(codcel_rank(value, array, order)?))
 }
@@ -782,9 +728,10 @@ pub fn rank(
 /// Returns the sample standard deviation (using n-1 denominator). Ignores text and logical values.
 pub fn st_dev(
     values: Vec<Value>,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let values = vec_value_to_vec_f64(values, value_format)?;
+    let values = collect_numbers(&values, &ArgPolicy::new("STDEV", strict_type_conversion), value_format)?;
     Ok(Value::F64(codcel_st_dev(values)?))
 }
 
@@ -796,9 +743,10 @@ pub fn st_dev(
 /// Returns the population standard deviation (using n denominator). Ignores text and logical values.
 pub fn st_dev_p(
     values: Vec<Value>,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let values = vec_value_to_vec_f64(values, value_format)?;
+    let values = collect_numbers(&values, &ArgPolicy::new("STDEVP", strict_type_conversion), value_format)?;
     Ok(Value::F64(codcel_st_dev_p(values)?))
 }
 
@@ -807,7 +755,6 @@ pub fn st_dev_p(
 /// - `x`: the numeric value at which to evaluate the distribution (must be >= 0).
 /// - `degrees_freedom`: degrees of freedom (must be >= 1).
 /// - `tails`: number of distribution tails (1 for one-tailed, 2 for two-tailed).
-/// - `strict_type_conversion`: if `true`, enforces strict type conversion.
 /// - `value_format`: format settings for value conversion.
 ///
 /// Returns the probability from the t-distribution.
@@ -815,14 +762,12 @@ pub fn t_dist(
     x: Value,
     degrees_freedom: Value,
     tails: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_float_int_to_float(
         x,
         degrees_freedom,
         tails,
-        strict_type_conversion,
         value_format,
         "TDIST",
         codcel_t_dist,
@@ -833,19 +778,16 @@ pub fn t_dist(
 /// Returns the inverse of the two-tailed Student's t-distribution.
 /// - `probability`: the two-tailed probability (0 to 1).
 /// - `degrees_freedom`: degrees of freedom (must be >= 1).
-/// - `strict_type_conversion`: if `true`, enforces strict type conversion.
 /// - `value_format`: format settings for value conversion.
 ///
 /// Returns the value `t` such that `TDIST(t, degrees_freedom, 2) = probability`.
 pub fn t_inv(
     probability: Value,
     degrees_freedom: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_multi_to_float(
         vec![probability, degrees_freedom],
-        strict_type_conversion,
         value_format,
         "TINV",
         codcel_t_inv_vec,
@@ -886,9 +828,10 @@ pub fn t_test(
 /// Returns the sample variance (using n-1 denominator). Ignores text and logical values.
 pub fn var(
     values: Vec<Value>,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let values = vec_value_to_vec_f64(values, value_format)?;
+    let values = collect_numbers(&values, &ArgPolicy::new("VAR", strict_type_conversion), value_format)?;
     Ok(Value::F64(codcel_var(values)?))
 }
 
@@ -898,7 +841,6 @@ pub fn var(
 /// - `alpha`: the shape parameter of the distribution (must be > 0).
 /// - `beta`: the scale parameter of the distribution (must be > 0).
 /// - `cumulative`: `true` for cumulative distribution function, `false` for probability density function.
-/// - `strict_type_conversion`: if `true`, enforces strict type conversion.
 /// - `value_format`: format settings for value conversion.
 ///
 /// Returns an error if `x` < 0, `alpha` <= 0, or `beta` <= 0.
@@ -907,7 +849,6 @@ pub fn weibull(
     alpha: Value,
     beta: Value,
     cumulative: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_float_float_bool_to_float(
@@ -915,7 +856,6 @@ pub fn weibull(
         alpha,
         beta,
         cumulative,
-        strict_type_conversion,
         value_format,
         "WEIBULL",
         codcel_weibull,

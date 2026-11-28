@@ -19,6 +19,7 @@
 //! inside a WASM sandbox — see the README's WebAssembly section for the details.
 
 pub(crate) mod area;
+mod aggregate_args;
 pub mod arithmetic_base;
 pub mod array_base;
 pub mod clock;

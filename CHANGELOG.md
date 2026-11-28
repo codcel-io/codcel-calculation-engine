@@ -5,6 +5,37 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 
 # Changelog
 
+## 0.2.0 (unreleased)
+
+### Changed (breaking)
+
+- `strict_type_conversion` has one meaning: text in a reference that Excel
+  silently skips is `#VALUE!` instead, naming the function, the argument, the
+  cell's position and the text. Values passed directly follow Excel in both
+  modes (`SUM(2,"12")` is 14, `SUM(2,"Hello")` is `#VALUE!`); blanks, `""` and
+  TRUE/FALSE in references are skipped, and errors in references are the result.
+- Only the functions it applies to take the parameter: SUM, PRODUCT, AVERAGE,
+  MAX, MIN, SUMSQ, DEVSQ, AVEDEV, MEDIAN, MODE*, GEOMEAN, HARMEAN, KURT, SKEW*,
+  STDEV*, VAR*, LARGE, SMALL, PERCENTILE*, QUARTILE*, RANK*, PERCENTRANK*,
+  TRIMMEAN, SUBTOTAL, AGGREGATE, NPV, IRR, MIRR, SUMPRODUCT, SUMIF(S),
+  AVERAGEIF(S), MAXIFS, MINIFS, AND, OR, XOR and `fill_down_sum`. It is removed
+  from 238 functions that ignored it, including `power`, the A-functions, the
+  scalar maths, text, date and financial functions and `Value::area_of_*`.
+- A reference argument is passed as one `Value::VecValue`; a value passed
+  directly is an argument of its own. New `aggregate_args` module holds the
+  shared rules.
+
+### Fixed
+
+- SUM and AVERAGE in references skip `"12"` and TRUE, and give the error of an
+  error cell; SUM no longer swallows an error passed directly.
+- AVERAGE, AVERAGEIF and AVERAGEIFS with no numbers give `#DIV/0!`; MEDIAN,
+  GEOMEAN, AVEDEV and DEVSQ give `#NUM!`.
+- SUMSQ, AVEDEV, MAXA, MINA and AND/OR/XOR read a range cell by cell instead of
+  dropping it when one cell fails; LARGE, SMALL, PERCENTILE and similar skip
+  blanks instead of counting them as 0.
+- AGGREGATE options 2, 3, 6 and 7 skip error values.
+
 ## 0.1.11 (unreleased)
 
 ### Fixed

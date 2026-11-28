@@ -321,20 +321,17 @@ pub fn regextest(
 /// Excel-compatible `CHAR` function.
 /// Returns the character specified by a code number from the current character set.
 /// - `area`: a number between 1 and 255.
-/// - `strict_type_conversion`: whether to enforce strict type conversion.
 /// - `value_format`: locale-specific formatting settings.
 ///
 /// Returns the corresponding character, or an error if the number is out of range.
 pub fn char(
     area: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     // Excel numbers characters in its platform's character set (see `ValueFormat::character_set`).
     let character_set = CharacterSet::parse(&value_format.character_set);
     process_area_int_to_string(
         area,
-        strict_type_conversion,
         value_format,
         |code| character_set.char(code),
         "CHAR",
@@ -345,25 +342,22 @@ pub fn char(
 /// Converts full-width (double-byte) characters to half-width (single-byte) characters.
 /// Primarily used for East Asian language support.
 /// - `area`: text containing full-width characters to convert.
-/// - `strict_type_conversion`: whether to enforce strict type conversion.
 /// - `value_format`: locale-specific formatting settings.
 ///
 /// Returns the text with full-width characters converted to half-width equivalents.
 pub fn asc(
     area: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     if is_dbcs_locale(&value_format.language) {
         process_area_string_to_string(
             area,
-            strict_type_conversion,
             value_format,
             codcel_asc,
             "ASC",
         )
     } else {
-        process_area_string_to_string(area, strict_type_conversion, value_format, Ok, "ASC")
+        process_area_string_to_string(area, value_format, Ok, "ASC")
     }
 }
 
@@ -373,19 +367,17 @@ pub fn asc(
 /// In non-DBCS locales, returns the input unchanged.
 pub fn dbcs(
     area: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     if is_dbcs_locale(&value_format.language) {
         process_area_string_to_string(
             area,
-            strict_type_conversion,
             value_format,
             codcel_dbcs,
             "DBCS",
         )
     } else {
-        process_area_string_to_string(area, strict_type_conversion, value_format, Ok, "DBCS")
+        process_area_string_to_string(area, value_format, Ok, "DBCS")
     }
 }
 
@@ -396,32 +388,28 @@ pub fn dbcs(
 /// In non-DBCS locales, returns the input unchanged.
 pub fn jis(
     area: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     if is_dbcs_locale(&value_format.language) {
         process_area_string_to_string(
             area,
-            strict_type_conversion,
             value_format,
             codcel_jis,
             "JIS",
         )
     } else {
-        process_area_string_to_string(area, strict_type_conversion, value_format, Ok, "JIS")
+        process_area_string_to_string(area, value_format, Ok, "JIS")
     }
 }
 
 /// Excel-compatible `BAHTTEXT` function.
 /// Converts a number to Thai text representing Thai Baht currency.
 /// - `area`: the number to convert.
-/// - `strict_type_conversion`: whether to enforce strict type conversion.
 /// - `value_format`: locale-specific formatting settings.
 ///
 /// Returns the Thai Baht text representation of the number.
 pub fn bahttext(
     area: Value,
-    _strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_generic(
@@ -437,20 +425,17 @@ pub fn bahttext(
 /// Excel-compatible `CODE` function.
 /// Returns the numeric code for the first character in a text string.
 /// - `area`: text whose first character's code is returned.
-/// - `strict_type_conversion`: whether to enforce strict type conversion.
 /// - `value_format`: locale-specific formatting settings.
 ///
 /// Returns the character code (1-255 for standard characters), or an error for empty text.
 pub fn code(
     area: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     // Excel numbers characters in its platform's character set (see `ValueFormat::character_set`).
     let character_set = CharacterSet::parse(&value_format.character_set);
     process_area_string_to_int(
         area,
-        strict_type_conversion,
         value_format,
         |text| character_set.code(&text),
         "CODE",
@@ -461,17 +446,15 @@ pub fn code(
 /// Converts an array of values to a text representation.
 /// - `array`: the array or range of values to convert.
 /// - `format`: optional format mode (`false` or omitted for concise, `true` for strict format with quotes and braces).
-/// - `strict_type_conversion`: whether to enforce strict type conversion.
 /// - `value_format`: locale-specific formatting settings.
 ///
 /// Returns a text string representing the array contents.
 pub fn array_to_text(
     array: Value,
     format: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let array = array.area_of_string(strict_type_conversion, value_format)?;
+    let array = array.area_of_string( value_format)?;
     let format = format.option_bool(value_format)?;
     Ok(Value::String(codcel_array_to_text(array, format)?))
 }
@@ -479,18 +462,15 @@ pub fn array_to_text(
 /// Excel-compatible `CLEAN` function.
 /// Removes all non-printable characters (ASCII codes 0-31) from text.
 /// - `area`: text to clean.
-/// - `strict_type_conversion`: whether to enforce strict type conversion.
 /// - `value_format`: locale-specific formatting settings.
 ///
 /// Returns the text with non-printable characters removed.
 pub fn clean(
     area: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_string_to_string(
         area,
-        strict_type_conversion,
         value_format,
         codcel_clean,
         "CLEAN",
@@ -501,18 +481,15 @@ pub fn clean(
 /// Removes extra spaces from text, leaving only single spaces between words.
 /// Also removes leading and trailing spaces.
 /// - `area`: text to trim.
-/// - `strict_type_conversion`: whether to enforce strict type conversion.
 /// - `value_format`: locale-specific formatting settings.
 ///
 /// Returns the text with extra spaces removed.
 pub fn trim(
     area: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_string_to_string(
         area,
-        strict_type_conversion,
         value_format,
         codcel_trim,
         "TRIM",
@@ -523,20 +500,17 @@ pub fn trim(
 /// Converts a number to text using currency format with rounded decimals.
 /// - `area`: the number to format.
 /// - `decimals`: optional number of decimal places (defaults to 2).
-/// - `strict_type_conversion`: whether to enforce strict type conversion.
 /// - `value_format`: locale-specific formatting settings (determines currency symbol and separators).
 ///
 /// Returns the number formatted as currency text (e.g., "$1,234.57").
 pub fn dollar(
     area: Value,
     decimals: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_float_op_int_to_string_value_format(
         area,
         decimals,
-        strict_type_conversion,
         value_format,
         2,
         "DOLLAR",
@@ -547,18 +521,15 @@ pub fn dollar(
 /// Excel-compatible `UNICHAR` function.
 /// Returns the Unicode character referenced by the given code point.
 /// - `area`: a Unicode code point (positive integer).
-/// - `strict_type_conversion`: whether to enforce strict type conversion.
 /// - `value_format`: locale-specific formatting settings.
 ///
 /// Returns the corresponding Unicode character, or an error for invalid code points.
 pub fn uni_char(
     area: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_int_to_string(
         area,
-        strict_type_conversion,
         value_format,
         codcel_uni_char,
         "UNICHAR",
@@ -568,18 +539,15 @@ pub fn uni_char(
 /// Excel-compatible `UNICODE` function.
 /// Returns the Unicode code point for the first character of a text string.
 /// - `area`: text whose first character's Unicode value is returned.
-/// - `strict_type_conversion`: whether to enforce strict type conversion.
 /// - `value_format`: locale-specific formatting settings.
 ///
 /// Returns the Unicode code point as an integer, or an error for empty text.
 pub fn unicode(
     area: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_string_to_int(
         area,
-        strict_type_conversion,
         value_format,
         codcel_unicode,
         "UNICODE",
@@ -590,19 +558,16 @@ pub fn unicode(
 /// Compares two text strings and returns `true` if they are identical (case-sensitive).
 /// - `area`: the first text string to compare.
 /// - `text2`: the second text string to compare.
-/// - `strict_type_conversion`: whether to enforce strict type conversion.
 /// - `value_format`: locale-specific formatting settings.
 ///
 /// Returns `true` if the strings are exactly equal, `false` otherwise.
 pub fn exact(
     area: Value,
     text2: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_string_multi_to_bool(
         vec![area, text2],
-        strict_type_conversion,
         value_format,
         "EXACT",
         codcel_exact_vec,
@@ -612,18 +577,15 @@ pub fn exact(
 /// Excel-compatible `LOWER` function.
 /// Converts all uppercase letters in a text string to lowercase.
 /// - `area`: text to convert.
-/// - `strict_type_conversion`: whether to enforce strict type conversion.
 /// - `value_format`: locale-specific formatting settings.
 ///
 /// Returns the text with all letters converted to lowercase.
 pub fn lower(
     area: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_string_to_string(
         area,
-        strict_type_conversion,
         value_format,
         codcel_lower,
         "LOWER",
@@ -633,18 +595,15 @@ pub fn lower(
 /// Excel-compatible `UPPER` function.
 /// Converts all lowercase letters in a text string to uppercase.
 /// - `area`: text to convert.
-/// - `strict_type_conversion`: whether to enforce strict type conversion.
 /// - `value_format`: locale-specific formatting settings.
 ///
 /// Returns the text with all letters converted to uppercase.
 pub fn upper(
     area: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_string_to_string(
         area,
-        strict_type_conversion,
         value_format,
         codcel_upper,
         "UPPER",
@@ -655,16 +614,14 @@ pub fn upper(
 /// Converts a text string that represents a number to a numeric value.
 /// Handles currency symbols, percentage signs, and locale-specific formatting.
 /// - `area`: text representing a number.
-/// - `strict_type_conversion`: whether to enforce strict type conversion.
 /// - `value_format`: locale-specific formatting settings.
 ///
 /// Returns the numeric value, or an error if the text cannot be parsed as a number.
 pub fn value(
     area: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_value_to_float(area, strict_type_conversion, value_format, xlsx_value)
+    process_area_value_to_float(area, value_format, xlsx_value)
 }
 
 pub(crate) fn xlsx_value(
@@ -796,7 +753,6 @@ pub fn text_join(
 /// - `text`: the text string to extract from.
 /// - `start_num`: the 1-based position of the first character to extract.
 /// - `num_chars`: the number of characters to extract.
-/// - `strict_type_conversion`: whether to enforce strict type conversion.
 /// - `value_format`: locale-specific formatting settings.
 ///
 /// Returns the extracted substring, or an error if start_num is less than 1.
@@ -804,14 +760,12 @@ pub fn mid(
     text: Value,
     start_num: Value,
     num_chars: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_string_int_int_to_string(
         text,
         start_num,
         num_chars,
-        strict_type_conversion,
         value_format,
         "MID",
         codcel_mid,
@@ -824,7 +778,6 @@ pub fn mid(
 /// - `text`: the text string containing the characters to extract.
 /// - `start_num`: the 1-based byte position of the first byte to extract.
 /// - `num_bytes`: the number of bytes to extract.
-/// - `strict_type_conversion`: whether to enforce strict type conversion.
 /// - `value_format`: locale-specific formatting settings.
 ///
 /// Returns the extracted substring, or an error if start_num is less than 1.
@@ -832,14 +785,12 @@ pub fn midb(
     text: Value,
     start_num: Value,
     num_bytes: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_string_int_int_to_string(
         text,
         start_num,
         num_bytes,
-        strict_type_conversion,
         value_format,
         "MIDB",
         codcel_midb,
@@ -852,7 +803,6 @@ pub fn midb(
 /// - `start_num`: the 1-based position where replacement begins.
 /// - `num_chars`: the number of characters to replace.
 /// - `replace`: the new text to insert.
-/// - `strict_type_conversion`: whether to enforce strict type conversion.
 /// - `value_format`: locale-specific formatting settings.
 ///
 /// Returns the text with the specified portion replaced.
@@ -861,7 +811,6 @@ pub fn replace(
     start_num: Value,
     num_chars: Value,
     replace: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_string_int_int_string_to_string(
@@ -869,7 +818,6 @@ pub fn replace(
         start_num,
         num_chars,
         replace,
-        strict_type_conversion,
         value_format,
         "REPLACE",
         codcel_replace,
@@ -883,7 +831,6 @@ pub fn replaceb(
     start_num: Value,
     num_bytes: Value,
     replace: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_string_int_int_string_to_string(
@@ -891,7 +838,6 @@ pub fn replaceb(
         start_num,
         num_bytes,
         replace,
-        strict_type_conversion,
         value_format,
         "REPLACEB",
         codcel_replaceb,
@@ -903,7 +849,6 @@ pub fn replaceb(
 /// - `old_text`: the text to find and replace.
 /// - `new_text`: the replacement text.
 /// - `instant_num`: optional occurrence number to replace (if omitted, replaces all occurrences).
-/// - `strict_type_conversion`: whether to enforce strict type conversion.
 /// - `value_format`: locale-specific formatting settings.
 ///
 /// Returns the text with substitutions made.
@@ -912,7 +857,6 @@ pub fn substitute(
     old_text: Value,
     new_text: Value,
     instant_num: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_string_string_string_opt_int_to_string(
@@ -920,7 +864,6 @@ pub fn substitute(
         old_text,
         new_text,
         instant_num,
-        strict_type_conversion,
         value_format,
         "SUBSTITUTE",
         codcel_substitute,
@@ -931,14 +874,12 @@ pub fn substitute(
 /// Formats a number as text using a specified format string.
 /// - `value`: the number to format.
 /// - `format_string`: the format pattern (e.g., "0.00", "#,##0", "mm/dd/yyyy").
-/// - `strict_type_conversion`: whether to enforce strict type conversion.
 /// - `value_format`: locale-specific formatting settings.
 ///
 /// Returns the formatted number as text.
 pub fn text(
     value: Value,
     format_string: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     // Excel: TEXT(TRUE, "@") returns "TRUE", TEXT(FALSE, "@") returns "FALSE".
@@ -955,7 +896,6 @@ pub fn text(
     process_area_float_string_to_string(
         value,
         format_string,
-        strict_type_conversion,
         value_format,
         "TEXT",
         |v, s| codcel_text(v, s, value_format),
@@ -967,7 +907,6 @@ pub fn text(
 /// - `text`: the text representing a number.
 /// - `decimal_separator`: optional character used as decimal point (defaults to locale setting).
 /// - `group_separator`: optional character used as thousands separator (defaults to locale setting).
-/// - `strict_type_conversion`: whether to enforce strict type conversion.
 /// - `value_format`: locale-specific formatting settings.
 ///
 /// Returns the numeric value, or an error if conversion fails.
@@ -975,7 +914,6 @@ pub fn number_value(
     text: Value,
     decimal_separator: Value,
     group_separator: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let decimal_separator = decimal_separator.into_option_area_of_value()?;
@@ -1002,7 +940,6 @@ pub fn number_value(
             Value::AreaValue(decimal_separator),
             Value::AreaValue(group_separator),
         ],
-        strict_type_conversion,
         value_format,
         "NUMBERVALUE",
         codcel_number_value_vec,
@@ -1013,18 +950,15 @@ pub fn number_value(
 /// Capitalizes the first letter of each word in a text string.
 /// Converts other letters to lowercase.
 /// - `area`: text to convert.
-/// - `strict_type_conversion`: whether to enforce strict type conversion.
 /// - `value_format`: locale-specific formatting settings.
 ///
 /// Returns the text with proper capitalization (e.g., "hello world" becomes "Hello World").
 pub fn proper(
     area: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_string_to_string(
         area,
-        strict_type_conversion,
         value_format,
         codcel_proper,
         "PROPER",
@@ -1035,18 +969,15 @@ pub fn proper(
 /// Returns the phonetic (furigana) characters from a text string.
 /// For non-annotated text, returns the input unchanged.
 /// - `area`: text to extract phonetic characters from.
-/// - `strict_type_conversion`: whether to enforce strict type conversion.
 /// - `value_format`: locale-specific formatting settings.
 ///
 /// Returns the text unchanged (furigana metadata is not available in plain strings).
 pub fn phonetic(
     area: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_string_to_string(
         area,
-        strict_type_conversion,
         value_format,
         codcel_phonetic,
         "PHONETIC",
@@ -1057,20 +988,17 @@ pub fn phonetic(
 /// Repeats text a specified number of times.
 /// - `text`: the text to repeat.
 /// - `number_times`: the number of times to repeat (must be non-negative).
-/// - `strict_type_conversion`: whether to enforce strict type conversion.
 /// - `value_format`: locale-specific formatting settings.
 ///
 /// Returns the repeated text string, or an empty string if number_times is 0.
 pub fn rept(
     text: Value,
     number_times: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_string_int_to_string(
         text,
         number_times,
-        strict_type_conversion,
         value_format,
         "REPT",
         codcel_rept,
@@ -1082,7 +1010,6 @@ pub fn rept(
 /// - `number`: the number to format.
 /// - `decimal_places`: optional number of decimal places (defaults to 2).
 /// - `no_commas`: optional; `true` to omit thousands separators, `false` (default) to include them.
-/// - `strict_type_conversion`: whether to enforce strict type conversion.
 /// - `value_format`: locale-specific formatting settings.
 ///
 /// Returns the number formatted as text with the specified decimal places.
@@ -1090,14 +1017,12 @@ pub fn fixed(
     number: Value,
     decimal_places: Value,
     no_commas: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_f64_opt_int_opt_bool_to_string(
         number,
         decimal_places,
         no_commas,
-        strict_type_conversion,
         value_format,
         "FIXED",
         codcel_fixed,
@@ -1108,20 +1033,17 @@ pub fn fixed(
 /// Extracts a specified number of characters from the beginning of a text string.
 /// - `text`: the text string to extract from.
 /// - `num_chars`: optional number of characters to extract (defaults to 1).
-/// - `strict_type_conversion`: whether to enforce strict type conversion.
 /// - `value_format`: locale-specific formatting settings.
 ///
 /// Returns the leftmost characters from the text string.
 pub fn left(
     text: Value,
     num_chars: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_string_opt_int_to_string(
         text,
         num_chars,
-        strict_type_conversion,
         value_format,
         "LEFT",
         codcel_left,
@@ -1135,20 +1057,17 @@ pub fn left(
 /// complete character that fits.
 /// - `text`: the text string to extract from.
 /// - `num_bytes`: optional number of bytes to extract (defaults to 1).
-/// - `strict_type_conversion`: whether to enforce strict type conversion.
 /// - `value_format`: locale-specific formatting settings.
 ///
 /// Returns the leftmost characters from the text string that fit within the byte count.
 pub fn leftb(
     text: Value,
     num_bytes: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_string_opt_int_to_string(
         text,
         num_bytes,
-        strict_type_conversion,
         value_format,
         "LEFTB",
         codcel_leftb,
@@ -1159,20 +1078,17 @@ pub fn leftb(
 /// Extracts a specified number of characters from the end of a text string.
 /// - `text`: the text string to extract from.
 /// - `num_chars`: optional number of characters to extract (defaults to 1).
-/// - `strict_type_conversion`: whether to enforce strict type conversion.
 /// - `value_format`: locale-specific formatting settings.
 ///
 /// Returns the rightmost characters from the text string.
 pub fn right(
     text: Value,
     num_chars: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_string_opt_int_to_string(
         text,
         num_chars,
-        strict_type_conversion,
         value_format,
         "RIGHT",
         codcel_right,
@@ -1186,20 +1102,17 @@ pub fn right(
 /// complete character that fits.
 /// - `text`: the text string to extract from.
 /// - `num_bytes`: optional number of bytes to extract (defaults to 1).
-/// - `strict_type_conversion`: whether to enforce strict type conversion.
 /// - `value_format`: locale-specific formatting settings.
 ///
 /// Returns the rightmost characters from the text string that fit within the byte count.
 pub fn rightb(
     text: Value,
     num_bytes: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_string_opt_int_to_string(
         text,
         num_bytes,
-        strict_type_conversion,
         value_format,
         "RIGHTB",
         codcel_rightb,
@@ -1313,20 +1226,17 @@ pub fn text_split(
 /// Converts a value to text in a specific format.
 /// - `value`: the value to convert to text.
 /// - `format`: optional; `false` (default) for concise format, `true` for strict format with type indicators.
-/// - `strict_type_conversion`: whether to enforce strict type conversion.
 /// - `value_format`: locale-specific formatting settings.
 ///
 /// Returns the value represented as text.
 pub fn value_to_text(
     value: Value,
     format: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_value_opt_bool_to_string(
         value,
         format,
-        strict_type_conversion,
         value_format,
         "VALUETOTEXT",
         codcel_value_to_text,
@@ -1337,13 +1247,11 @@ pub fn value_to_text(
 /// Returns the text if the value is text, otherwise returns an empty string.
 /// Useful for ensuring a value is treated as text.
 /// - `value`: the value to test and return.
-/// - `_strict_type_conversion`: (unused) whether to enforce strict type conversion.
 /// - `_value_format`: (unused) locale-specific formatting settings.
 ///
 /// Returns the text value if input is text, otherwise returns an empty string.
 pub fn t(
     value: Value,
-    _strict_type_conversion: bool,
     _value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_value_to_string(value, "T", codcel_t)

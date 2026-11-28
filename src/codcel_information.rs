@@ -37,10 +37,9 @@ pub fn codcel_error(code: Value, value_format: &ValueFormat) -> Result<Value, Bo
 
 pub fn n(
     value: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_value_to_float(value, strict_type_conversion, value_format, codcel_n)
+    process_area_value_to_float(value, value_format, codcel_n)
 }
 
 pub fn is_odd(
@@ -61,12 +60,10 @@ pub fn is_even(
 
 pub fn is_number(
     value: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_value_to_bool(
         value,
-        strict_type_conversion,
         value_format,
         codcel_is_number,
     )
@@ -74,12 +71,10 @@ pub fn is_number(
 
 pub fn is_logical(
     value: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_value_to_bool(
         value,
-        strict_type_conversion,
         value_format,
         codcel_is_logical,
     )
@@ -87,20 +82,17 @@ pub fn is_logical(
 
 pub fn is_text(
     value: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_value_to_bool(value, strict_type_conversion, value_format, codcel_is_text)
+    process_area_value_to_bool(value, value_format, codcel_is_text)
 }
 
 pub fn is_non_text(
     value: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_value_to_bool(
         value,
-        strict_type_conversion,
         value_format,
         codcel_is_non_text,
     )
@@ -108,36 +100,31 @@ pub fn is_non_text(
 
 pub fn is_blank(
     value: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_value_to_bool(value, strict_type_conversion, value_format, codcel_is_blank)
+    process_area_value_to_bool(value, value_format, codcel_is_blank)
 }
 
 pub fn iserr(
     value: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_value_to_bool(value, strict_type_conversion, value_format, codcel_iserr)
+    process_area_value_to_bool(value, value_format, codcel_iserr)
 }
 
 pub fn iserror(
     value: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_value_to_bool(value, strict_type_conversion, value_format, codcel_iserror)
+    process_area_value_to_bool(value, value_format, codcel_iserror)
 }
 
 pub fn is_omitted(
     value: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_value_to_bool(
         value,
-        strict_type_conversion,
         value_format,
         codcel_is_omitted,
     )
@@ -145,28 +132,24 @@ pub fn is_omitted(
 
 pub fn excel_type(
     value: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_value_to_float(value, strict_type_conversion, value_format, codcel_type)
+    process_area_value_to_float(value, value_format, codcel_type)
 }
 
 pub fn isna(
     value: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_value_to_bool(value, strict_type_conversion, value_format, codcel_isna)
+    process_area_value_to_bool(value, value_format, codcel_isna)
 }
 
 pub fn error_type(
     value: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_value_to_float(
         value,
-        strict_type_conversion,
         value_format,
         codcel_error_type,
     )

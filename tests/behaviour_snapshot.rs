@@ -161,31 +161,31 @@ fn behaviour_matches_snapshot() {
             st::average(vec![r2()], false, &ValueFormat::default())
         });
         o.guarded(&format!("AVERAGEA({rn})"), || {
-            st::average_a(vec![r2()], false, &ValueFormat::default())
+            st::average_a(vec![r2()], &ValueFormat::default())
         });
         o.guarded(&format!("AVEDEV({rn})"), || {
             st::ave_dev(vec![r2()], false, &ValueFormat::default())
         });
         o.guarded(&format!("MEDIAN({rn})"), || {
-            st::median(vec![r2()], &ValueFormat::default())
+            st::median(vec![r2()], false, &ValueFormat::default())
         });
         o.guarded(&format!("MODE.SNGL({rn})"), || {
-            st::mode_sngl(vec![r2()], &ValueFormat::default())
+            st::mode_sngl(vec![r2()], false, &ValueFormat::default())
         });
         o.guarded(&format!("MODE.MULT({rn})"), || {
-            st::mode_mult(vec![r2()], &ValueFormat::default())
+            st::mode_mult(vec![r2()], false, &ValueFormat::default())
         });
         o.guarded(&format!("STDEV.S({rn})"), || {
-            st::st_dev_s(vec![r2()], &ValueFormat::default())
+            st::st_dev_s(vec![r2()], false, &ValueFormat::default())
         });
         o.guarded(&format!("VAR.S({rn})"), || {
-            st::var_s(vec![r2()], &ValueFormat::default())
+            st::var_s(vec![r2()], false, &ValueFormat::default())
         });
         o.guarded(&format!("SUMSQ({rn})"), || {
             ab::sum_sq(vec![r2()], false, &ValueFormat::default())
         });
         o.guarded(&format!("SUMPRODUCT({rn})"), || {
-            ab::sum_product(Value::VecValue(vec![r2(), r2()]), &ValueFormat::default())
+            ab::sum_product(Value::VecValue(vec![r2(), r2()]), false, &ValueFormat::default())
         });
         o.guarded(&format!("AND({rn})"), || {
             cb::and(vec![r2()], false, &ValueFormat::default())
@@ -197,41 +197,41 @@ fn behaviour_matches_snapshot() {
         // Order statistics.
         for k in [f(1.0), f(2.0), f(3.5), s("2")] {
             o.guarded(&format!("LARGE({rn},{k:?})"), || {
-                st::large(r2(), k.clone(), &ValueFormat::default())
+                st::large(r2(), k.clone(), false, &ValueFormat::default())
             });
             o.guarded(&format!("SMALL({rn},{k:?})"), || {
-                st::small(r2(), k.clone(), &ValueFormat::default())
+                st::small(r2(), k.clone(), false, &ValueFormat::default())
             });
         }
         for x in [f(3.0), f(1.0), f(4.0), f(9.0)] {
             for order in [Value::None, f(1.0)] {
                 o.guarded(&format!("RANK.EQ({x:?},{rn},{order:?})"), || {
-                    st::rank_eq(x.clone(), r2(), order.clone(), &ValueFormat::default())
+                    st::rank_eq(x.clone(), r2(), order.clone(), false, &ValueFormat::default())
                 });
                 o.guarded(&format!("RANK.AVG({x:?},{rn},{order:?})"), || {
-                    st::rank_avg(x.clone(), r2(), order.clone(), &ValueFormat::default())
+                    st::rank_avg(x.clone(), r2(), order.clone(), false, &ValueFormat::default())
                 });
                 o.guarded(&format!("RANK({x:?},{rn},{order:?})"), || {
-                    compat::rank(x.clone(), r2(), order.clone(), &ValueFormat::default())
+                    compat::rank(x.clone(), r2(), order.clone(), false, &ValueFormat::default())
                 });
             }
             o.guarded(&format!("PERCENTRANK.INC({rn},{x:?})"), || {
-                st::percent_rank_inc(r2(), x.clone(), Value::None, &ValueFormat::default())
+                st::percent_rank_inc(r2(), x.clone(), Value::None, false, &ValueFormat::default())
             });
         }
         for k in [f(0.0), f(0.25), f(0.5), f(1.0)] {
             o.guarded(&format!("PERCENTILE.INC({rn},{k:?})"), || {
-                st::percentile_inc(r2(), k.clone(), &ValueFormat::default())
+                st::percentile_inc(r2(), k.clone(), false, &ValueFormat::default())
             });
             o.guarded(&format!("PERCENTILE.EXC({rn},{k:?})"), || {
-                st::percentile_exc(r2(), k.clone(), &ValueFormat::default())
+                st::percentile_exc(r2(), k.clone(), false, &ValueFormat::default())
             });
             o.guarded(&format!("TRIMMEAN({rn},{k:?})"), || {
-                st::trim_mean(r2(), k.clone(), &ValueFormat::default())
+                st::trim_mean(r2(), k.clone(), false, &ValueFormat::default())
             });
         }
         o.guarded(&format!("QUARTILE.INC({rn},1)"), || {
-            st::quartile_inc(r2(), f(1.0), &ValueFormat::default())
+            st::quartile_inc(r2(), f(1.0), false, &ValueFormat::default())
         });
 
         // Conditional functions.
@@ -240,32 +240,32 @@ fn behaviour_matches_snapshot() {
                 cb::count_if(r2(), c.clone(), &ValueFormat::default())
             });
             o.guarded(&format!("SUMIF({rn},{c:?})"), || {
-                cb::sum_if(r2(), c.clone(), Value::None, &ValueFormat::default())
+                cb::sum_if(r2(), c.clone(), Value::None, false, &ValueFormat::default())
             });
             o.guarded(&format!("SUMIF({rn},{c:?},self)"), || {
-                cb::sum_if(r2(), c.clone(), r2(), &ValueFormat::default())
+                cb::sum_if(r2(), c.clone(), r2(), false, &ValueFormat::default())
             });
             o.guarded(&format!("AVERAGEIF({rn},{c:?})"), || {
-                cb::average_if(r2(), c.clone(), Value::None, &ValueFormat::default())
+                cb::average_if(r2(), c.clone(), Value::None, false, &ValueFormat::default())
             });
             o.guarded(&format!("AVERAGEIF({rn},{c:?},self)"), || {
-                cb::average_if(r2(), c.clone(), r2(), &ValueFormat::default())
+                cb::average_if(r2(), c.clone(), r2(), false, &ValueFormat::default())
             });
             let pairs = || Value::VecValue(vec![r2(), c.clone(), r2(), s("<>")]);
             o.guarded(&format!("SUMIFS({rn},{c:?})"), || {
-                cb::sum_ifs(r2(), pairs(), &ValueFormat::default())
+                cb::sum_ifs(r2(), pairs(), false, &ValueFormat::default())
             });
             o.guarded(&format!("COUNTIFS({rn},{c:?})"), || {
                 cb::count_ifs(pairs(), &ValueFormat::default())
             });
             o.guarded(&format!("AVERAGEIFS({rn},{c:?})"), || {
-                cb::average_ifs(r2(), pairs(), &ValueFormat::default())
+                cb::average_ifs(r2(), pairs(), false, &ValueFormat::default())
             });
             o.guarded(&format!("MAXIFS({rn},{c:?})"), || {
-                cb::max_ifs(r2(), pairs(), &ValueFormat::default())
+                cb::max_ifs(r2(), pairs(), false, &ValueFormat::default())
             });
             o.guarded(&format!("MINIFS({rn},{c:?})"), || {
-                cb::min_ifs(r2(), pairs(), &ValueFormat::default())
+                cb::min_ifs(r2(), pairs(), false, &ValueFormat::default())
             });
         }
 
@@ -440,13 +440,13 @@ fn behaviour_matches_snapshot() {
 
         // Information.
         o.guarded(&format!("ISNUMBER({rn})"), || {
-            info::is_number(r2(), false, &ValueFormat::default())
+            info::is_number(r2(), &ValueFormat::default())
         });
         o.guarded(&format!("N({rn})"), || {
-            info::n(r2(), false, &ValueFormat::default())
+            info::n(r2(), &ValueFormat::default())
         });
         o.guarded(&format!("VALUE({rn})"), || {
-            tb::value(r2(), false, &ValueFormat::default())
+            tb::value(r2(), &ValueFormat::default())
         });
 
         // Text over ranges.
@@ -476,27 +476,27 @@ fn behaviour_matches_snapshot() {
             tb::search(s("c?f"), r2(), Value::None, &ValueFormat::default())
         });
         o.guarded(&format!("MID({rn},2,3)"), || {
-            tb::mid(r2(), f(2.0), f(3.0), false, &ValueFormat::default())
+            tb::mid(r2(), f(2.0), f(3.0), &ValueFormat::default())
         });
         o.guarded(&format!("RIGHT({rn},2)"), || {
-            tb::right(r2(), f(2.0), false, &ValueFormat::default())
+            tb::right(r2(), f(2.0), &ValueFormat::default())
         });
         o.guarded(&format!("LEFT({rn},2)"), || {
-            tb::left(r2(), f(2.0), false, &ValueFormat::default())
+            tb::left(r2(), f(2.0), &ValueFormat::default())
         });
 
         // Financial and dates.
         o.guarded(&format!("NPV(0.1,{rn})"), || {
-            fin::npv(f(0.1), r2(), &ValueFormat::default())
+            fin::npv(f(0.1), r2(), false, &ValueFormat::default())
         });
         o.guarded(&format!("IRR({rn})"), || {
-            fin::irr(r2(), Value::None, &ValueFormat::default())
+            fin::irr(r2(), Value::None, false, &ValueFormat::default())
         });
         o.guarded(&format!("NETWORKDAYS({rn})"), || {
-            dt::networkdays(f(45000.0), f(45060.0), r2(), false, &ValueFormat::default())
+            dt::networkdays(f(45000.0), f(45060.0), r2(), &ValueFormat::default())
         });
         o.guarded(&format!("WORKDAY({rn})"), || {
-            dt::workday(f(45000.0), f(30.0), r2(), false, &ValueFormat::default())
+            dt::workday(f(45000.0), f(30.0), r2(), &ValueFormat::default())
         });
     }
 
@@ -519,18 +519,18 @@ fn behaviour_matches_snapshot() {
             (2.5, 2.9),
         ] {
             o.guarded(&format!("MID({text:?},{start},{len})"), || {
-                tb::mid(text.clone(), f(start), f(len), false, &vf.clone())
+                tb::mid(text.clone(), f(start), f(len), &vf.clone())
             });
             o.guarded(&format!("REPLACE({text:?},{start},{len})"), || {
-                tb::replace(text.clone(), f(start), f(len), s("XY"), false, &vf.clone())
+                tb::replace(text.clone(), f(start), f(len), s("XY"), &vf.clone())
             });
         }
         for len in [0.0, 1.0, 3.0, 50.0, -1.0, 2.7] {
             o.guarded(&format!("RIGHT({text:?},{len})"), || {
-                tb::right(text.clone(), f(len), false, &vf.clone())
+                tb::right(text.clone(), f(len), &vf.clone())
             });
             o.guarded(&format!("LEFT({text:?},{len})"), || {
-                tb::left(text.clone(), f(len), false, &vf.clone())
+                tb::left(text.clone(), f(len), &vf.clone())
             });
         }
         for pat in ["qu", "Q*K", "c?f", "~*", "é", "zz", ""] {
@@ -543,7 +543,7 @@ fn behaviour_matches_snapshot() {
         }
         for fmt in ["0.00", "#,##0", "yyyy-mm-dd", "@", "0%"] {
             o.guarded(&format!("TEXT({text:?},{fmt:?})"), || {
-                tb::text(text.clone(), s(fmt), false, &vf.clone())
+                tb::text(text.clone(), s(fmt), &vf.clone())
             });
         }
     }

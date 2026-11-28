@@ -421,10 +421,9 @@ pub fn iso_week_num(
 
 pub fn date_value(
     date_text: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let date_value = date_text.area_of_string(strict_type_conversion, value_format)?;
+    let date_value = date_text.area_of_string( value_format)?;
 
     let values: Result<Vec<Vec<Value>>, Box<dyn Error + Send + Sync>> = date_value
         .into_iter()
@@ -441,10 +440,9 @@ pub fn date_value(
 
 pub fn time_value(
     time_text: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let time_value = time_text.area_of_string(strict_type_conversion, value_format)?;
+    let time_value = time_text.area_of_string( value_format)?;
 
     let values: Result<Vec<Vec<Value>>, Box<dyn Error + Send + Sync>> = time_value
         .into_iter()
@@ -653,13 +651,11 @@ pub(crate) fn get_days_between(start: &DateTime<Utc>, end: &DateTime<Utc>, basis
 pub fn days(
     end_date: Value,
     start_date: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_datetime_datetime_to_int(
         end_date,
         start_date,
-        strict_type_conversion,
         value_format,
         "DAYS",
         codcel_days,
@@ -670,14 +666,12 @@ pub fn days_360(
     start_date: Value,
     end_date: Value,
     use_european_method: Value,
-    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_datetime_datetime_opt_bool_to_int(
         start_date,
         end_date,
         use_european_method,
-        strict_type_conversion,
         value_format,
         "DAYS360",
         codcel_days_360,
@@ -688,7 +682,6 @@ pub fn networkdays(
     start_date: Value,
     end_date: Value,
     holidays: Value,
-    _strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let start = start_date.date_time(value_format)?;
@@ -719,7 +712,6 @@ pub fn networkdays_intl(
     end_date: Value,
     weekend: Value,
     holidays: Value,
-    _strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let start = start_date.date_time(value_format)?;
@@ -764,7 +756,6 @@ pub fn workday(
     start_date: Value,
     days: Value,
     holidays: Value,
-    _strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let start = start_date.date_time(value_format)?;
@@ -795,7 +786,6 @@ pub fn workday_intl(
     days: Value,
     weekend: Value,
     holidays: Value,
-    _strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let start = start_date.date_time(value_format)?;

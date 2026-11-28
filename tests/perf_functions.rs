@@ -120,11 +120,12 @@ fn perf_functions() {
             drop(black_box(countblank(vec![mixed_area.clone()], &vf)))
         });
         time("MEDIAN", n, || {
-            drop(black_box(median(vec![Value::VecValue(nums.clone())], &vf)))
+            drop(black_box(median(vec![Value::VecValue(nums.clone())], false, &vf)))
         });
         time("SUMPRODUCT", n, || {
             drop(black_box(sum_product(
                 Value::VecValue(vec![nums_area.clone(), nums_area.clone()]),
+                false,
                 &vf,
             )))
         });
@@ -143,6 +144,7 @@ fn perf_functions() {
                 names_area.clone(),
                 crit_text(),
                 nums_area.clone(),
+                false,
                 &vf,
             )))
         });
@@ -151,6 +153,7 @@ fn perf_functions() {
                 mixed_area.clone(),
                 crit(),
                 Value::None,
+                false,
                 &vf,
             )))
         });
@@ -163,6 +166,7 @@ fn perf_functions() {
                     nums_area.clone(),
                     crit(),
                 ]),
+                false,
                 &vf,
             )))
         });
@@ -240,6 +244,7 @@ fn perf_functions() {
                 Value::F64(500.0),
                 shuffled_area.clone(),
                 Value::None,
+                false,
                 &vf,
             )))
         });
@@ -248,14 +253,15 @@ fn perf_functions() {
                 Value::F64(500.0),
                 shuffled_area.clone(),
                 Value::None,
+                false,
                 &vf,
             )))
         });
         time("LARGE", n, || {
-            drop(black_box(large(shuffled_area.clone(), Value::I32(3), &vf)))
+            drop(black_box(large(shuffled_area.clone(), Value::I32(3), false, &vf)))
         });
         time("SMALL", n, || {
-            drop(black_box(small(shuffled_area.clone(), Value::I32(3), &vf)))
+            drop(black_box(small(shuffled_area.clone(), Value::I32(3), false, &vf)))
         });
 
         // Text, over a range and as a scalar.
@@ -275,7 +281,6 @@ fn perf_functions() {
                 names_area.clone(),
                 Value::F64(2.0),
                 Value::F64(3.0),
-                false,
                 &vf,
             )))
         });
@@ -288,7 +293,6 @@ fn perf_functions() {
             scalar.clone(),
             Value::F64(5.0),
             Value::F64(5.0),
-            false,
             &vf,
         )))
     });
