@@ -487,7 +487,7 @@ fn behaviour_matches_snapshot() {
 
         // Financial and dates.
         o.guarded(&format!("NPV(0.1,{rn})"), || {
-            fin::npv(f(0.1), r2(), false, &ValueFormat::default())
+            fin::npv(f(0.1), vec![r2()], false, &ValueFormat::default())
         });
         o.guarded(&format!("IRR({rn})"), || {
             fin::irr(r2(), Value::None, false, &ValueFormat::default())

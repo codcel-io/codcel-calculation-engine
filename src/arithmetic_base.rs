@@ -2908,7 +2908,7 @@ pub fn sub_total(
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let function_code = function_code.i32(value_format)?;
-    let values = collect_numbers(&values, &ArgPolicy::new("SUBTOTAL", strict_type_conversion), value_format)?;
+    let values = collect_numbers(&values, &ArgPolicy::new("SUBTOTAL", strict_type_conversion).numbered_from(2), value_format)?;
     Ok(Value::F64(codcel_sub_total(function_code, values)?))
 }
 
@@ -2976,7 +2976,7 @@ pub fn aggregate(
     let function_code = function_code.i32(value_format)?;
     let options = options.i32(value_format)?;
     // Options 2, 3, 6 and 7 ignore error values.
-    let policy = ArgPolicy::new("AGGREGATE", strict_type_conversion).skipping_errors(matches!(options, 2 | 3 | 6 | 7));
+    let policy = ArgPolicy::new("AGGREGATE", strict_type_conversion).numbered_from(3).skipping_errors(matches!(options, 2 | 3 | 6 | 7));
     let values = collect_numbers(&values, &policy, value_format)?;
     Ok(Value::F64(codcel_aggregate(
         function_code,

@@ -35,11 +35,20 @@ pub(crate) struct ArgPolicy {
     /// An empty argument (`PRODUCT(2,)`) adds nothing, where most functions count it as 0
     /// (`AVERAGE(1,)` is 0.5).
     pub skip_empty_argument: bool,
+    /// The number, in the formula, of the first argument read (2 for NPV's values after the rate),
+    /// so an error names the argument as Excel numbers it.
+    pub first_argument: usize,
 }
 
 impl ArgPolicy {
     pub(crate) const fn new(name: &'static str, strict: bool) -> Self {
-        ArgPolicy { name, strict, skip_errors: false, skip_empty_argument: false }
+        ArgPolicy { name, strict, skip_errors: false, skip_empty_argument: false, first_argument: 1 }
+    }
+
+    /// Numbers the arguments from `first` (the values follow `first - 1` other arguments).
+    pub(crate) const fn numbered_from(mut self, first: usize) -> Self {
+        self.first_argument = first;
+        self
     }
 
     pub(crate) const fn skipping_empty_arguments(self) -> Self {
@@ -194,8 +203,8 @@ pub(crate) fn for_each_number(
 ) -> Result<()> {
     for (index, argument) in arguments.iter().enumerate() {
         if is_reference(argument) {
-            for_each_number_in_ref(argument, policy, index + 1, value_format, &mut add)?;
-        } else if let Some(number) = scalar_arg(argument, policy, index + 1, value_format)? {
+            for_each_number_in_ref(argument, policy, index + policy.first_argument, value_format, &mut add)?;
+        } else if let Some(number) = scalar_arg(argument, policy, index + policy.first_argument, value_format)? {
             add(number);
         }
     }
@@ -311,7 +320,7 @@ pub(crate) fn for_each_logical(
     let mut count = 0;
     for (index, argument) in arguments.iter().enumerate() {
         if !is_reference(argument) {
-            if let Some(b) = scalar_logical(argument, policy, index + 1, value_format)? {
+            if let Some(b) = scalar_logical(argument, policy, index + policy.first_argument, value_format)? {
                 count += 1;
                 visit(b);
             }
@@ -319,7 +328,7 @@ pub(crate) fn for_each_logical(
         }
         let mut position = 0;
         walk(argument, &mut position, &mut |cell, position| {
-            if let Some(b) = ref_logical(cell, policy, index + 1, position, value_format)? {
+            if let Some(b) = ref_logical(cell, policy, index + policy.first_argument, position, value_format)? {
                 count += 1;
                 visit(b);
             }

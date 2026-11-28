@@ -69,6 +69,15 @@ pub fn choose(
     values: Vec<Value>,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    // One index: the argument it picks, as it is (a value, or a whole range: `CHOOSE(2, 1,
+    // A1:A3)` is A1:A3), so a function reading it sees what Excel's CHOOSE returns.
+    if !matches!(
+        indices,
+        Value::VecValue(_) | Value::AreaValue(_) | Value::OptionVecValue(Some(_)) | Value::OptionAreaValue(Some(_))
+    ) {
+        let index = indices.i32(value_format)?;
+        return Ok(codcel_choose(vec![index], &values)?.remove(0));
+    }
     let indices = indices.to_flatterned_vec_i32(value_format)?;
     let values = vec_value_to_vec_value(values)?;
 
@@ -512,5 +521,30 @@ mod filter_array_shape_tests {
         let include = Value::AreaValue(vec![vec![Value::Bool(false)], vec![Value::Bool(false)]]);
         let result = filter_array(array, include, Value::String(String::new()), &ValueFormat::default()).unwrap();
         assert_eq!(result, Value::String(String::new()));
+    }
+}
+
+#[cfg(test)]
+mod choose_argument_tests {
+    use super::*;
+
+    fn text(t: &str) -> Value {
+        Value::String(t.to_string())
+    }
+
+    #[test]
+    fn one_index_returns_the_argument_it_picks_as_it_is() {
+        let vf = ValueFormat::default();
+        // CHOOSE(2, K1, "12"): the literal, not a one-cell list (SUM of it is 12, as in Excel).
+        assert_eq!(choose(Value::I32(2), vec![Value::VecValue(vec![text("12")]), text("12")], &vf).unwrap(), text("12"));
+        // CHOOSE(1, K1, 5) with K1 marked a reference: the reference, so SUM skips its text.
+        assert_eq!(
+            choose(Value::F64(1.0), vec![Value::VecValue(vec![text("12")]), Value::F64(5.0)], &vf).unwrap(),
+            Value::VecValue(vec![text("12")])
+        );
+        // CHOOSE(2, 1, A1:A2, "z"): the whole range.
+        let range = Value::AreaValue(vec![vec![Value::F64(3.0)], vec![Value::F64(4.0)]]);
+        assert_eq!(choose(Value::I32(2), vec![Value::F64(1.0), range.clone(), text("z")], &vf).unwrap(), range);
+        assert!(choose(Value::I32(4), vec![Value::F64(1.0)], &vf).is_err());
     }
 }

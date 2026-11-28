@@ -77,7 +77,7 @@ use crate::value::Value;
 use crate::value_format::ValueFormat;
 use std::error::Error;
 use crate::excel_error::{err_to_box, ExcelError};
-use crate::aggregate_args::{collect_numbers_in_ref, ArgPolicy};
+use crate::aggregate_args::{collect_numbers, collect_numbers_in_ref, ArgPolicy};
 
 /// Excel-compatible `ACCRINT` function.
 /// Calculates the accrued interest for a security that pays periodic interest.
@@ -879,20 +879,29 @@ pub fn n_per(
 /// Excel-compatible `NPV` function.
 /// Calculates the net present value of an investment based on a discount rate and a series of future cash flows.
 /// - `rate`: the discount rate per period.
-/// - `cash_flows`: an array or range of future cash flows (assumed to occur at the end of each period).
+/// - `values`: the cash flows, one argument each: values and references (ranges as
+///   `Value::VecValue` or `Value::AreaValue`), each occurring at the end of a period.
+/// - `strict_type_conversion`: if `true`, text in a reference is `#VALUE!`; if `false`, it is skipped, as in Excel.
 ///
 /// Returns the net present value, or an error if inputs are invalid.
 ///
 /// Note: Unlike some implementations, the first cash flow is assumed to occur at the end of period 1.
 pub fn npv(
     rate: Value,
-    cash_flows: Value,
+    values: Vec<Value>,
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    // Excel skips text, logical values and blanks in the values; an error value is the result.
-    let cash_flows = collect_numbers_in_ref(&cash_flows, &ArgPolicy::new("NPV", strict_type_conversion), value_format)?;
+    // Each value is a period, in order. A reference (`Value::VecValue`/`AreaValue`) skips text,
+    // logical values and blanks without using a period; a value given directly converts
+    // (`NPV(0.1, "12")` and `NPV(0.1, TRUE)` count, `NPV(0.1, "abc")` is #VALUE!) and an empty
+    // argument is a period of 0. An error value is the result.
+    let cash_flows = collect_numbers(&values, &ArgPolicy::new("NPV", strict_type_conversion).numbered_from(2), value_format)?;
     let rate = rate.f64(value_format)?;
+    // No numbers (`NPV(0.1, A1)` with A1 text): 0, as in Excel.
+    if cash_flows.is_empty() {
+        return Ok(Value::F64(0.0));
+    }
 
     Ok(Value::F64(codcel_npv(rate, cash_flows)?))
 }
@@ -1637,4 +1646,57 @@ pub fn yield_mat(
     Ok(Value::F64(codcel_yield_mat(
         settlement, maturity, issue, rate, price, basis,
     )?))
+}
+
+#[cfg(test)]
+mod npv_argument_tests {
+    use super::*;
+
+    fn npv_of(values: Vec<Value>, strict: bool) -> Result<Value, Box<dyn Error + Send + Sync>> {
+        npv(Value::F64(0.1), values, strict, &ValueFormat::default())
+    }
+
+    fn approx(result: Result<Value, Box<dyn Error + Send + Sync>>, expected: f64) {
+        match result.unwrap() {
+            Value::F64(v) => assert!((v - expected).abs() < 1e-9, "{v} != {expected}"),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    fn text(t: &str) -> Value {
+        Value::String(t.to_string())
+    }
+
+    // Each expected value is Excel's (Excel for Mac, November 2026).
+    #[test]
+    fn values_given_directly_convert_as_in_excel() {
+        approx(npv_of(vec![text("12")], false), 12.0 / 1.1);
+        approx(npv_of(vec![Value::Bool(true)], false), 1.0 / 1.1);
+        assert!(npv_of(vec![text("abc")], false).unwrap_err().to_string().starts_with("#VALUE!"));
+        // An empty argument is a period of 0: NPV(0.1,,5).
+        approx(npv_of(vec![Value::None, Value::F64(5.0)], true), 5.0 / 1.21);
+    }
+
+    #[test]
+    fn a_reference_skips_text_and_logicals_without_using_a_period() {
+        // NPV(0.1, K1, 5) with K1 the text "12", and NPV(0.1, 5, K3) with K3 TRUE: both 5/1.1.
+        approx(npv_of(vec![Value::VecValue(vec![text("12")]), Value::F64(5.0)], false), 5.0 / 1.1);
+        approx(npv_of(vec![Value::F64(5.0), Value::VecValue(vec![Value::Bool(true)])], true), 5.0 / 1.1);
+        // NPV(0.1, K5:K6, "12") with K5:K6 = 1, 2.
+        approx(
+            npv_of(vec![Value::VecValue(vec![Value::F64(1.0), Value::F64(2.0)]), text("12")], true),
+            1.0 / 1.1 + 2.0 / 1.21 + 12.0 / 1.331,
+        );
+    }
+
+    #[test]
+    fn no_numbers_is_zero() {
+        approx(npv_of(vec![Value::VecValue(vec![text("12")])], false), 0.0);
+    }
+
+    #[test]
+    fn strict_makes_text_in_a_reference_an_error() {
+        let error = npv_of(vec![Value::VecValue(vec![text("12")]), Value::F64(5.0)], true).unwrap_err();
+        assert!(error.to_string().starts_with("#VALUE! NPV:"), "{error}");
+    }
 }

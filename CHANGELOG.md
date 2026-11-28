@@ -24,6 +24,13 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 - A reference argument is passed as one `Value::VecValue`; a value passed
   directly is an argument of its own. New `aggregate_args` module holds the
   shared rules.
+- `npv` takes its values as `Vec<Value>`, one argument each, like `sum`: a value
+  given directly converts (`NPV(0.1,"12")`, `NPV(0.1,TRUE)` count; `"abc"` is
+  `#VALUE!`), an empty argument is a period of 0, and text or TRUE in a
+  reference is skipped without using a period. NPV with no numbers is 0.
+- `choose` with one index returns the argument it picks as it is: a whole range
+  (`CHOOSE(2, 1, A1:A3)` is A1:A3, not A1), or a value rather than a one-item
+  list. An array of indices is unchanged.
 
 ### Fixed
 
