@@ -46,16 +46,24 @@ pub fn is_odd(
     value: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let value = value.f64(value_format)?;
-    Ok(Value::Bool(codcel_is_odd(value)?))
+    // A list or area gives the result for each cell, not for its first; one value is as before.
+    crate::area::map_cells(vec![value], |args| {
+        let value = args[0].clone();
+        let value = value.f64(value_format)?;
+        Ok(Value::Bool(codcel_is_odd(value)?))
+    })
 }
 
 pub fn is_even(
     value: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let value = value.f64(value_format)?;
-    Ok(Value::Bool(codcel_is_even(value)?))
+    // A list or area gives the result for each cell, not for its first; one value is as before.
+    crate::area::map_cells(vec![value], |args| {
+        let value = args[0].clone();
+        let value = value.f64(value_format)?;
+        Ok(Value::Bool(codcel_is_even(value)?))
+    })
 }
 
 pub fn is_number(

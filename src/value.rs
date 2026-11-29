@@ -303,9 +303,10 @@ impl Value {
 
     pub fn is_count_number_type(&self) -> bool {
         match self {
-            Value::F64(_) => true,
+            // NaN is how #N/A (`NA()`) is held: an error, which COUNT skips.
+            Value::F64(value) => !value.is_nan(),
             Value::I32(_) => true,
-            Value::OptionF64(value) => value.is_some(),
+            Value::OptionF64(value) => value.is_some_and(|value| !value.is_nan()),
             Value::OptionI32(value) => value.is_some(),
             Value::OptionChronoDateTime(value) => value.is_some(),
             Value::ChronoDateTime(_) => true,

@@ -914,8 +914,12 @@ pub fn sqrt_pi(
     value: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let value = value.f64(value_format)?;
-    Ok(Value::F64(codcel_sqrt_pi(value)?))
+    // A list or area gives the result for each cell, not for its first; one value is as before.
+    crate::area::map_cells(vec![value], |args| {
+        let value = args[0].clone();
+        let value = value.f64(value_format)?;
+        Ok(Value::F64(codcel_sqrt_pi(value)?))
+    })
 }
 
 /// Excel-compatible `DECIMAL` function.
@@ -1359,8 +1363,12 @@ pub fn fact_double(
     value: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let value = value.i32(value_format)?;
-    Ok(Value::I32(codcel_fact_double(value)?))
+    // A list or area gives the result for each cell, not for its first; one value is as before.
+    crate::area::map_cells(vec![value], |args| {
+        let value = args[0].clone();
+        let value = value.i32(value_format)?;
+        Ok(Value::I32(codcel_fact_double(value)?))
+    })
 }
 
 /// Excel-compatible `EXP` function.
@@ -2062,8 +2070,12 @@ pub fn fact(
     value: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let value = value.i32(value_format)?;
-    Ok(Value::I32(codcel_fact(value)?))
+    // A list or area gives the result for each cell, not for its first; one value is as before.
+    crate::area::map_cells(vec![value], |args| {
+        let value = args[0].clone();
+        let value = value.i32(value_format)?;
+        Ok(Value::I32(codcel_fact(value)?))
+    })
 }
 
 /// Excel-compatible `MAX` function.
@@ -2109,8 +2121,12 @@ pub fn int(
     value: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let value = value.f64(value_format)?;
-    Ok(Value::I32(codcel_int(value)?))
+    // A list or area gives the result for each cell, not for its first; one value is as before.
+    crate::area::map_cells(vec![value], |args| {
+        let value = args[0].clone();
+        let value = value.f64(value_format)?;
+        Ok(Value::I32(codcel_int(value)?))
+    })
 }
 
 /// Excel-compatible `ROUND` function.
@@ -2210,8 +2226,9 @@ pub fn abs(
     value: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let value = value.f64(value_format)?;
-    Ok(Value::F64(codcel_abs(value)?))
+    // A list or area gives the absolute value of each cell (`=SUMPRODUCT(ABS(A1:A5-B1:B5))`),
+    // not of its first; one value is as before.
+    crate::area::map_cells(vec![value], |args| Ok(Value::F64(codcel_abs(args[0].f64(value_format)?)?)))
 }
 
 /// Excel-compatible `ACOS` function.
@@ -2230,8 +2247,12 @@ pub fn acos(
     value: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let value = value.f64(value_format)?;
-    Ok(Value::F64(codcel_acos(value)?))
+    // A list or area gives the result for each cell, not for its first; one value is as before.
+    crate::area::map_cells(vec![value], |args| {
+        let value = args[0].clone();
+        let value = value.f64(value_format)?;
+        Ok(Value::F64(codcel_acos(value)?))
+    })
 }
 
 /// Excel-compatible `ACOSH` function.
@@ -2250,8 +2271,12 @@ pub fn acosh(
     value: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let value = value.f64(value_format)?;
-    Ok(Value::F64(codcel_acosh(value)?))
+    // A list or area gives the result for each cell, not for its first; one value is as before.
+    crate::area::map_cells(vec![value], |args| {
+        let value = args[0].clone();
+        let value = value.f64(value_format)?;
+        Ok(Value::F64(codcel_acosh(value)?))
+    })
 }
 
 /// Excel-compatible `ASIN` function.
@@ -2270,8 +2295,12 @@ pub fn asin(
     value: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let value = value.f64(value_format)?;
-    Ok(Value::F64(codcel_asin(value)?))
+    // A list or area gives the result for each cell, not for its first; one value is as before.
+    crate::area::map_cells(vec![value], |args| {
+        let value = args[0].clone();
+        let value = value.f64(value_format)?;
+        Ok(Value::F64(codcel_asin(value)?))
+    })
 }
 
 /// Excel-compatible `ASINH` function.
@@ -2290,8 +2319,12 @@ pub fn asinh(
     value: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let value = value.f64(value_format)?;
-    Ok(Value::F64(codcel_asinh(value)?))
+    // A list or area gives the result for each cell, not for its first; one value is as before.
+    crate::area::map_cells(vec![value], |args| {
+        let value = args[0].clone();
+        let value = value.f64(value_format)?;
+        Ok(Value::F64(codcel_asinh(value)?))
+    })
 }
 
 /// Excel-compatible `ATAN` function.
@@ -2310,8 +2343,12 @@ pub fn atan(
     value: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let value = value.f64(value_format)?;
-    Ok(Value::F64(codcel_atan(value)?))
+    // A list or area gives the result for each cell, not for its first; one value is as before.
+    crate::area::map_cells(vec![value], |args| {
+        let value = args[0].clone();
+        let value = value.f64(value_format)?;
+        Ok(Value::F64(codcel_atan(value)?))
+    })
 }
 
 /// Excel-compatible `ATAN2` function.
@@ -2353,8 +2390,12 @@ pub fn atanh(
     value: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let value = value.f64(value_format)?;
-    Ok(Value::F64(codcel_atanh(value)?))
+    // A list or area gives the result for each cell, not for its first; one value is as before.
+    crate::area::map_cells(vec![value], |args| {
+        let value = args[0].clone();
+        let value = value.f64(value_format)?;
+        Ok(Value::F64(codcel_atanh(value)?))
+    })
 }
 
 /// Excel-compatible `LN` function.
@@ -2566,8 +2607,12 @@ pub fn cos(
     value: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let value = value.f64(value_format)?;
-    Ok(Value::F64(codcel_cos(value)?))
+    // A list or area gives the result for each cell, not for its first; one value is as before.
+    crate::area::map_cells(vec![value], |args| {
+        let value = args[0].clone();
+        let value = value.f64(value_format)?;
+        Ok(Value::F64(codcel_cos(value)?))
+    })
 }
 
 /// Excel-compatible `COSH` function.
@@ -2586,8 +2631,12 @@ pub fn cosh(
     value: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let value = value.f64(value_format)?;
-    Ok(Value::F64(codcel_cosh(value)?))
+    // A list or area gives the result for each cell, not for its first; one value is as before.
+    crate::area::map_cells(vec![value], |args| {
+        let value = args[0].clone();
+        let value = value.f64(value_format)?;
+        Ok(Value::F64(codcel_cosh(value)?))
+    })
 }
 
 /// Excel-compatible `RADIANS` function.
@@ -2606,8 +2655,12 @@ pub fn radians(
     degrees: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let value = degrees.f64(value_format)?;
-    Ok(Value::F64(codcel_radians(value)?))
+    // A list or area gives the result for each cell, not for its first; one value is as before.
+    crate::area::map_cells(vec![degrees], |args| {
+        let degrees = args[0].clone();
+        let value = degrees.f64(value_format)?;
+        Ok(Value::F64(codcel_radians(value)?))
+    })
 }
 
 /// Excel-compatible `DEGREES` function.
@@ -2626,8 +2679,12 @@ pub fn degrees(
     radians: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let value = radians.f64(value_format)?;
-    Ok(Value::F64(codcel_degrees(value)?))
+    // A list or area gives the result for each cell, not for its first; one value is as before.
+    crate::area::map_cells(vec![radians], |args| {
+        let radians = args[0].clone();
+        let value = radians.f64(value_format)?;
+        Ok(Value::F64(codcel_degrees(value)?))
+    })
 }
 
 /// Excel-compatible `RAND` function.
@@ -2658,8 +2715,12 @@ pub fn even(
     value: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let value = value.f64(value_format)?;
-    Ok(Value::F64(codcel_even(value)?))
+    // A list or area gives the result for each cell, not for its first; one value is as before.
+    crate::area::map_cells(vec![value], |args| {
+        let value = args[0].clone();
+        let value = value.f64(value_format)?;
+        Ok(Value::F64(codcel_even(value)?))
+    })
 }
 
 /// Excel-compatible `TRUNC` function.
@@ -3292,6 +3353,65 @@ mod tests {
     use crate::value_format::ValueFormat;
     // Import moved compatibility functions
     use crate::compatibility_base::{st_dev, st_dev_p, var};
+
+    #[test]
+    fn test_count_skips_errors() {
+        let format = ValueFormat::default();
+        let error = Value::Error(crate::excel_error::ExcelError::Div0);
+        let na = na(&format).unwrap();
+        assert_eq!(count(vec![error.clone(), na.clone(), Value::F64(5.0)], &format).unwrap(), Value::I32(1));
+        assert_eq!(count(vec![Value::VecValue(vec![error.clone(), na.clone(), Value::I32(5)])], &format).unwrap(), Value::I32(1));
+        // COUNTA counts them: an error is a value
+        assert_eq!(counta(vec![error.clone(), na.clone(), Value::F64(5.0)], &format).unwrap(), Value::I32(3));
+        assert_eq!(counta(vec![Value::VecValue(vec![error, na, Value::I32(5)])], &format).unwrap(), Value::I32(3));
+    }
+
+    #[test]
+    fn test_single_value_functions_of_an_array_are_each_cells() {
+        let format = ValueFormat::default();
+        let list = |values: Vec<Value>| Value::VecValue(values);
+        assert_eq!(int(Value::F64(2.7), &format).unwrap(), Value::I32(2));
+        assert_eq!(
+            int(list(vec![Value::F64(2.7), Value::F64(-1.2)]), &format).unwrap(),
+            list(vec![Value::I32(2), Value::I32(-2)])
+        );
+        assert_eq!(
+            radians(Value::AreaValue(vec![vec![Value::F64(180.0)], vec![Value::F64(0.0)]]), &format).unwrap(),
+            Value::AreaValue(vec![vec![Value::F64(std::f64::consts::PI)], vec![Value::F64(0.0)]])
+        );
+        assert_eq!(
+            crate::codcel_information::is_odd(list(vec![Value::I32(3), Value::I32(4)]), &format).unwrap(),
+            list(vec![Value::Bool(true), Value::Bool(false)])
+        );
+        let hex = crate::engineering_base::hex_2_dec(list(vec![Value::String("FF".into()), Value::String("10".into())]), &format).unwrap();
+        let Value::VecValue(hex) = hex else { panic!("{hex:?}") };
+        assert_eq!(hex.len(), 2);
+        assert_eq!(hex[0].f64(&format).unwrap(), 255.0);
+        assert_eq!(hex[1].f64(&format).unwrap(), 16.0);
+        let real = crate::engineering_base::im_real(list(vec![Value::String("3+4i".into()), Value::String("x".into())]), &format).unwrap();
+        let Value::VecValue(real) = real else { panic!("{real:?}") };
+        assert_eq!(real[0].f64(&format).unwrap(), 3.0);
+        assert!(matches!(real[1], Value::Error(_)), "{:?}", real[1]);
+    }
+
+    #[test]
+    fn test_abs_of_an_array_is_each_cells() {
+        let format = ValueFormat::default();
+        assert_eq!(abs(Value::F64(-2.5), &format).unwrap(), Value::F64(2.5));
+        assert_eq!(
+            abs(Value::VecValue(vec![Value::F64(-1.0), Value::I32(2), Value::F64(-3.0)]), &format).unwrap(),
+            Value::VecValue(vec![Value::F64(1.0), Value::F64(2.0), Value::F64(3.0)])
+        );
+        assert_eq!(
+            abs(Value::AreaValue(vec![vec![Value::F64(-4.0)], vec![Value::F64(5.0)]]), &format).unwrap(),
+            Value::AreaValue(vec![vec![Value::F64(4.0)], vec![Value::F64(5.0)]])
+        );
+        // a cell that is not a number is #VALUE! in that cell only
+        let mixed = abs(Value::VecValue(vec![Value::F64(-1.0), Value::String("x".into())]), &format).unwrap();
+        let Value::VecValue(cells) = mixed else { panic!("{mixed:?}") };
+        assert_eq!(cells[0], Value::F64(1.0));
+        assert!(matches!(cells[1], Value::Error(_)), "{:?}", cells[1]);
+    }
 
     #[test]
     fn test_not_array_elementwise() {

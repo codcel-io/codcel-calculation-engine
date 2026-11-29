@@ -159,8 +159,12 @@ pub fn bin_2_dec(
     text: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let text = text.string(value_format)?;
-    Ok(Value::I32(codcel_bin_2_dec(text)?))
+    // A list or area gives the result for each cell, not for its first; one value is as before.
+    crate::area::map_cells(vec![text], |args| {
+        let text = args[0].clone();
+        let text = text.string(value_format)?;
+        Ok(Value::I32(codcel_bin_2_dec(text)?))
+    })
 }
 
 /// Excel-compatible `BIN2HEX` function.
@@ -412,9 +416,13 @@ pub fn erf_precise(
     x: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let x = x.f64(value_format)?;
-
-    Ok(Value::F64(codcel_erf_precise(x)?))
+    // A list or area gives the result for each cell, not for its first; one value is as before.
+    crate::area::map_cells(vec![x], |args| {
+        let x = args[0].clone();
+        let x = x.f64(value_format)?;
+    
+        Ok(Value::F64(codcel_erf_precise(x)?))
+    })
 }
 
 /// Excel-compatible `ERFC.PRECISE` function.
@@ -426,9 +434,13 @@ pub fn erfc_precise(
     x: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let x = x.f64(value_format)?;
-
-    Ok(Value::F64(codcel_erfc_precise(x)?))
+    // A list or area gives the result for each cell, not for its first; one value is as before.
+    crate::area::map_cells(vec![x], |args| {
+        let x = args[0].clone();
+        let x = x.f64(value_format)?;
+    
+        Ok(Value::F64(codcel_erfc_precise(x)?))
+    })
 }
 
 /// Excel-compatible `ERFC` function.
@@ -437,9 +449,13 @@ pub fn erfc_precise(
 ///
 /// Returns the complementary error function value erfc(x) = 1 - erf(x) = (2/√π) ∫ₓ^∞ e^(-t²) dt.
 pub fn erfc(x: Value, value_format: &ValueFormat) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let x = x.f64(value_format)?;
-
-    Ok(Value::F64(codcel_erfc(x)?))
+    // A list or area gives the result for each cell, not for its first; one value is as before.
+    crate::area::map_cells(vec![x], |args| {
+        let x = args[0].clone();
+        let x = x.f64(value_format)?;
+    
+        Ok(Value::F64(codcel_erfc(x)?))
+    })
 }
 
 /// Excel-compatible `GESTEP` function.
@@ -485,9 +501,13 @@ pub fn hex_2_dec(
     text: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let text = text.string(value_format)?;
-
-    Ok(Value::F64(codcel_hex_2_dec(text)? as f64))
+    // A list or area gives the result for each cell, not for its first; one value is as before.
+    crate::area::map_cells(vec![text], |args| {
+        let text = args[0].clone();
+        let text = text.string(value_format)?;
+    
+        Ok(Value::F64(codcel_hex_2_dec(text)? as f64))
+    })
 }
 
 /// Excel-compatible `HEX2OCT` function.
@@ -516,9 +536,13 @@ pub fn im_abs(
     complex: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let complex = complex.string(value_format)?;
-
-    Ok(Value::F64(codcel_im_abs(complex)?))
+    // A list or area gives the result for each cell, not for its first; one value is as before.
+    crate::area::map_cells(vec![complex], |args| {
+        let complex = args[0].clone();
+        let complex = complex.string(value_format)?;
+    
+        Ok(Value::F64(codcel_im_abs(complex)?))
+    })
 }
 
 /// Excel-compatible `IMAGINARY` function.
@@ -530,9 +554,13 @@ pub fn imaginary(
     complex: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let complex = complex.string(value_format)?;
-
-    Ok(Value::F64(codcel_imaginary(complex)?))
+    // A list or area gives the result for each cell, not for its first; one value is as before.
+    crate::area::map_cells(vec![complex], |args| {
+        let complex = args[0].clone();
+        let complex = complex.string(value_format)?;
+    
+        Ok(Value::F64(codcel_imaginary(complex)?))
+    })
 }
 
 /// Excel-compatible `IMARGUMENT` function.
@@ -544,9 +572,13 @@ pub fn im_argument(
     complex: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let complex = complex.string(value_format)?;
-
-    Ok(Value::F64(codcel_im_argument(complex)?))
+    // A list or area gives the result for each cell, not for its first; one value is as before.
+    crate::area::map_cells(vec![complex], |args| {
+        let complex = args[0].clone();
+        let complex = complex.string(value_format)?;
+    
+        Ok(Value::F64(codcel_im_argument(complex)?))
+    })
 }
 
 /// Excel-compatible `IMCONJUGATE` function.
@@ -558,13 +590,17 @@ pub fn im_conjugate(
     complex: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let complex = complex.string(value_format)?;
-
-    Ok(Value::String(codcel_im_conjugate(
-        complex,
-        &value_format.decimal_separator,
-        value_format.use_excel_rounding,
-    )?))
+    // A list or area gives the result for each cell, not for its first; one value is as before.
+    crate::area::map_cells(vec![complex], |args| {
+        let complex = args[0].clone();
+        let complex = complex.string(value_format)?;
+    
+        Ok(Value::String(codcel_im_conjugate(
+            complex,
+            &value_format.decimal_separator,
+            value_format.use_excel_rounding,
+        )?))
+    })
 }
 
 /// Excel-compatible `IMCOS` function.
@@ -576,13 +612,17 @@ pub fn im_cos(
     complex: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let complex = complex.string(value_format)?;
-
-    Ok(Value::String(codcel_im_cos(
-        complex,
-        &value_format.decimal_separator,
-        value_format.use_excel_rounding,
-    )?))
+    // A list or area gives the result for each cell, not for its first; one value is as before.
+    crate::area::map_cells(vec![complex], |args| {
+        let complex = args[0].clone();
+        let complex = complex.string(value_format)?;
+    
+        Ok(Value::String(codcel_im_cos(
+            complex,
+            &value_format.decimal_separator,
+            value_format.use_excel_rounding,
+        )?))
+    })
 }
 
 /// Excel-compatible `IMCOSH` function.
@@ -594,13 +634,17 @@ pub fn im_cosh(
     complex: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let complex = complex.string(value_format)?;
-
-    Ok(Value::String(codcel_im_cosh(
-        complex,
-        &value_format.decimal_separator,
-        value_format.use_excel_rounding,
-    )?))
+    // A list or area gives the result for each cell, not for its first; one value is as before.
+    crate::area::map_cells(vec![complex], |args| {
+        let complex = args[0].clone();
+        let complex = complex.string(value_format)?;
+    
+        Ok(Value::String(codcel_im_cosh(
+            complex,
+            &value_format.decimal_separator,
+            value_format.use_excel_rounding,
+        )?))
+    })
 }
 
 /// Excel-compatible `IMCOT` function.
@@ -612,13 +656,17 @@ pub fn im_cot(
     complex: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let complex = complex.string(value_format)?;
-
-    Ok(Value::String(codcel_im_cot(
-        complex,
-        &value_format.decimal_separator,
-        value_format.use_excel_rounding,
-    )?))
+    // A list or area gives the result for each cell, not for its first; one value is as before.
+    crate::area::map_cells(vec![complex], |args| {
+        let complex = args[0].clone();
+        let complex = complex.string(value_format)?;
+    
+        Ok(Value::String(codcel_im_cot(
+            complex,
+            &value_format.decimal_separator,
+            value_format.use_excel_rounding,
+        )?))
+    })
 }
 
 /// Excel-compatible `IMCSC` function.
@@ -630,13 +678,17 @@ pub fn im_csc(
     complex: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let complex = complex.string(value_format)?;
-
-    Ok(Value::String(codcel_im_csc(
-        complex,
-        &value_format.decimal_separator,
-        value_format.use_excel_rounding,
-    )?))
+    // A list or area gives the result for each cell, not for its first; one value is as before.
+    crate::area::map_cells(vec![complex], |args| {
+        let complex = args[0].clone();
+        let complex = complex.string(value_format)?;
+    
+        Ok(Value::String(codcel_im_csc(
+            complex,
+            &value_format.decimal_separator,
+            value_format.use_excel_rounding,
+        )?))
+    })
 }
 
 /// Excel-compatible `IMCSCH` function.
@@ -648,13 +700,17 @@ pub fn im_csch(
     complex: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let complex = complex.string(value_format)?;
-
-    Ok(Value::String(codcel_im_csch(
-        complex,
-        &value_format.decimal_separator,
-        value_format.use_excel_rounding,
-    )?))
+    // A list or area gives the result for each cell, not for its first; one value is as before.
+    crate::area::map_cells(vec![complex], |args| {
+        let complex = args[0].clone();
+        let complex = complex.string(value_format)?;
+    
+        Ok(Value::String(codcel_im_csch(
+            complex,
+            &value_format.decimal_separator,
+            value_format.use_excel_rounding,
+        )?))
+    })
 }
 
 /// Excel-compatible `IMDIV` function.
@@ -688,13 +744,17 @@ pub fn im_exp(
     complex: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let complex = complex.string(value_format)?;
-
-    Ok(Value::String(codcel_im_exp(
-        complex,
-        &value_format.decimal_separator,
-        value_format.use_excel_rounding,
-    )?))
+    // A list or area gives the result for each cell, not for its first; one value is as before.
+    crate::area::map_cells(vec![complex], |args| {
+        let complex = args[0].clone();
+        let complex = complex.string(value_format)?;
+    
+        Ok(Value::String(codcel_im_exp(
+            complex,
+            &value_format.decimal_separator,
+            value_format.use_excel_rounding,
+        )?))
+    })
 }
 
 /// Excel-compatible `IMLN` function.
@@ -706,13 +766,17 @@ pub fn im_ln(
     complex: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let complex = complex.string(value_format)?;
-
-    Ok(Value::String(codcel_im_ln(
-        complex,
-        &value_format.decimal_separator,
-        value_format.use_excel_rounding,
-    )?))
+    // A list or area gives the result for each cell, not for its first; one value is as before.
+    crate::area::map_cells(vec![complex], |args| {
+        let complex = args[0].clone();
+        let complex = complex.string(value_format)?;
+    
+        Ok(Value::String(codcel_im_ln(
+            complex,
+            &value_format.decimal_separator,
+            value_format.use_excel_rounding,
+        )?))
+    })
 }
 
 /// Excel-compatible `IMLOG10` function.
@@ -724,13 +788,17 @@ pub fn im_log10(
     complex: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let complex = complex.string(value_format)?;
-
-    Ok(Value::String(codcel_im_log10(
-        complex,
-        &value_format.decimal_separator,
-        value_format.use_excel_rounding,
-    )?))
+    // A list or area gives the result for each cell, not for its first; one value is as before.
+    crate::area::map_cells(vec![complex], |args| {
+        let complex = args[0].clone();
+        let complex = complex.string(value_format)?;
+    
+        Ok(Value::String(codcel_im_log10(
+            complex,
+            &value_format.decimal_separator,
+            value_format.use_excel_rounding,
+        )?))
+    })
 }
 
 /// Excel-compatible `IMLOG2` function.
@@ -742,13 +810,17 @@ pub fn im_log2(
     complex: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let complex = complex.string(value_format)?;
-
-    Ok(Value::String(codcel_im_log2(
-        complex,
-        &value_format.decimal_separator,
-        value_format.use_excel_rounding,
-    )?))
+    // A list or area gives the result for each cell, not for its first; one value is as before.
+    crate::area::map_cells(vec![complex], |args| {
+        let complex = args[0].clone();
+        let complex = complex.string(value_format)?;
+    
+        Ok(Value::String(codcel_im_log2(
+            complex,
+            &value_format.decimal_separator,
+            value_format.use_excel_rounding,
+        )?))
+    })
 }
 
 /// Excel-compatible `IMPOWER` function.
@@ -799,9 +871,13 @@ pub fn im_real(
     complex: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let complex = complex.string(value_format)?;
-
-    Ok(Value::F64(codcel_im_real(complex)?))
+    // A list or area gives the result for each cell, not for its first; one value is as before.
+    crate::area::map_cells(vec![complex], |args| {
+        let complex = args[0].clone();
+        let complex = complex.string(value_format)?;
+    
+        Ok(Value::F64(codcel_im_real(complex)?))
+    })
 }
 
 /// Excel-compatible `IMSEC` function.
@@ -813,13 +889,17 @@ pub fn im_sec(
     complex: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let complex = complex.string(value_format)?;
-
-    Ok(Value::String(codcel_im_sec(
-        complex,
-        &value_format.decimal_separator,
-        value_format.use_excel_rounding,
-    )?))
+    // A list or area gives the result for each cell, not for its first; one value is as before.
+    crate::area::map_cells(vec![complex], |args| {
+        let complex = args[0].clone();
+        let complex = complex.string(value_format)?;
+    
+        Ok(Value::String(codcel_im_sec(
+            complex,
+            &value_format.decimal_separator,
+            value_format.use_excel_rounding,
+        )?))
+    })
 }
 
 /// Excel-compatible `IMSECH` function.
@@ -831,13 +911,17 @@ pub fn im_sech(
     complex: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let complex = complex.string(value_format)?;
-
-    Ok(Value::String(codcel_im_sech(
-        complex,
-        &value_format.decimal_separator,
-        value_format.use_excel_rounding,
-    )?))
+    // A list or area gives the result for each cell, not for its first; one value is as before.
+    crate::area::map_cells(vec![complex], |args| {
+        let complex = args[0].clone();
+        let complex = complex.string(value_format)?;
+    
+        Ok(Value::String(codcel_im_sech(
+            complex,
+            &value_format.decimal_separator,
+            value_format.use_excel_rounding,
+        )?))
+    })
 }
 
 /// Excel-compatible `IMSIN` function.
@@ -849,13 +933,17 @@ pub fn im_sin(
     complex: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let complex = complex.string(value_format)?;
-
-    Ok(Value::String(codcel_im_sin(
-        complex,
-        &value_format.decimal_separator,
-        value_format.use_excel_rounding,
-    )?))
+    // A list or area gives the result for each cell, not for its first; one value is as before.
+    crate::area::map_cells(vec![complex], |args| {
+        let complex = args[0].clone();
+        let complex = complex.string(value_format)?;
+    
+        Ok(Value::String(codcel_im_sin(
+            complex,
+            &value_format.decimal_separator,
+            value_format.use_excel_rounding,
+        )?))
+    })
 }
 
 /// Excel-compatible `IMSINH` function.
@@ -867,13 +955,17 @@ pub fn im_sinh(
     complex: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let complex = complex.string(value_format)?;
-
-    Ok(Value::String(codcel_im_sinh(
-        complex,
-        &value_format.decimal_separator,
-        value_format.use_excel_rounding,
-    )?))
+    // A list or area gives the result for each cell, not for its first; one value is as before.
+    crate::area::map_cells(vec![complex], |args| {
+        let complex = args[0].clone();
+        let complex = complex.string(value_format)?;
+    
+        Ok(Value::String(codcel_im_sinh(
+            complex,
+            &value_format.decimal_separator,
+            value_format.use_excel_rounding,
+        )?))
+    })
 }
 
 /// Excel-compatible `IMSQRT` function.
@@ -885,13 +977,17 @@ pub fn im_sqrt(
     complex: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let complex = complex.string(value_format)?;
-
-    Ok(Value::String(codcel_im_sqrt(
-        complex,
-        &value_format.decimal_separator,
-        value_format.use_excel_rounding,
-    )?))
+    // A list or area gives the result for each cell, not for its first; one value is as before.
+    crate::area::map_cells(vec![complex], |args| {
+        let complex = args[0].clone();
+        let complex = complex.string(value_format)?;
+    
+        Ok(Value::String(codcel_im_sqrt(
+            complex,
+            &value_format.decimal_separator,
+            value_format.use_excel_rounding,
+        )?))
+    })
 }
 
 /// Excel-compatible `IMSUB` function.
@@ -942,13 +1038,17 @@ pub fn im_tan(
     complex: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let complex = complex.string(value_format)?;
-
-    Ok(Value::String(codcel_im_tan(
-        complex,
-        &value_format.decimal_separator,
-        value_format.use_excel_rounding,
-    )?))
+    // A list or area gives the result for each cell, not for its first; one value is as before.
+    crate::area::map_cells(vec![complex], |args| {
+        let complex = args[0].clone();
+        let complex = complex.string(value_format)?;
+    
+        Ok(Value::String(codcel_im_tan(
+            complex,
+            &value_format.decimal_separator,
+            value_format.use_excel_rounding,
+        )?))
+    })
 }
 
 /// Excel-compatible `OCT2BIN` function.
@@ -977,9 +1077,13 @@ pub fn oct_2_dec(
     text: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let text = text.string(value_format)?;
-
-    Ok(Value::F64(codcel_oct_2_dec(text)? as f64))
+    // A list or area gives the result for each cell, not for its first; one value is as before.
+    crate::area::map_cells(vec![text], |args| {
+        let text = args[0].clone();
+        let text = text.string(value_format)?;
+    
+        Ok(Value::F64(codcel_oct_2_dec(text)? as f64))
+    })
 }
 
 /// Excel-compatible `OCT2HEX` function.
