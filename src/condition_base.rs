@@ -655,3 +655,23 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod sum_ifs_one_cell_area_tests {
+    use super::*;
+
+    /// A sum range cell that holds a one-cell area (an IF over ISERROR gives one) is summed.
+    #[test]
+    fn sum_ifs_reads_a_one_cell_area_in_the_sum_range() {
+        let format = ValueFormat::default();
+        let sum_range = Value::AreaValue(vec![vec![
+            Value::F64(1.0),
+            Value::AreaValue(vec![vec![Value::F64(5.0)]]),
+            Value::F64(7.0),
+        ]]);
+        let criteria_range = Value::AreaValue(vec![vec![Value::F64(1.0), Value::F64(2.0), Value::F64(3.0)]]);
+        let condition = Value::F64(2.0);
+        let total = sum_ifs_ref(&sum_range, &[&criteria_range, &condition], true, &format).unwrap();
+        assert_eq!(total, Value::F64(5.0));
+    }
+}

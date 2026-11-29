@@ -185,3 +185,21 @@ mod codcel_error_tests {
         assert_eq!(ExcelError::from_err(unknown.as_ref()), ExcelError::Value);
     }
 }
+
+#[cfg(test)]
+mod is_function_shape_tests {
+    use super::*;
+    use crate::value_format::ValueFormat;
+
+    #[test]
+    fn an_is_function_of_one_value_is_one_value_and_of_an_area_an_area() {
+        let format = ValueFormat::default();
+        assert_eq!(iserror(Value::F64(1.0), &format).unwrap(), Value::Bool(false));
+        assert_eq!(isna(Value::String("x".into()), &format).unwrap(), Value::Bool(false));
+        let area = Value::AreaValue(vec![vec![Value::F64(1.0), Value::Error(crate::excel_error::ExcelError::Na)]]);
+        assert_eq!(
+            iserror(area, &format).unwrap(),
+            Value::AreaValue(vec![vec![Value::Bool(false), Value::Bool(true)]])
+        );
+    }
+}

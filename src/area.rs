@@ -2995,6 +2995,12 @@ pub(crate) fn process_area_value_to_float<F>(
 where
     F: Fn(&Value, &ValueFormat) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
+    // One value gives one result (ISERROR(x) is TRUE or FALSE, not a 1x1 array); a list or
+    // area gives a result for each cell.
+    if !crate::aggregate_args::is_reference(&area) {
+        return Ok(Value::F64(operation(&area, value_format)?));
+    }
+
     // Extract the 2D array of values
     let values = area.into_area_of_value()?;
 
@@ -3024,6 +3030,12 @@ pub(crate) fn process_area_value_to_bool<F>(
 where
     F: Fn(&Value, &ValueFormat) -> Result<bool, Box<dyn Error + Send + Sync>>,
 {
+    // One value gives one result (ISERROR(x) is TRUE or FALSE, not a 1x1 array); a list or
+    // area gives a result for each cell.
+    if !crate::aggregate_args::is_reference(&area) {
+        return Ok(Value::Bool(operation(&area, value_format)?));
+    }
+
     // Extract the 2D array of values
     let values = area.into_area_of_value()?;
 

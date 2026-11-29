@@ -104,6 +104,16 @@ pub(crate) fn ref_cell(
             }
         }
         Value::Error(error) => Err(err_to_box(*error)),
+        // A cell holding a one-cell area or list (what an IF over an IS function's result
+        // gives) is that cell's value, as `.f64()` reads it.
+        Value::AreaValue(rows) | Value::OptionAreaValue(Some(rows))
+            if rows.len() == 1 && rows[0].len() == 1 =>
+        {
+            ref_cell(&rows[0][0], policy, argument, position, value_format)
+        }
+        Value::VecValue(cells) | Value::OptionVecValue(Some(cells)) if cells.len() == 1 => {
+            ref_cell(&cells[0], policy, argument, position, value_format)
+        }
         // Logical values and blanks are skipped.
         _ => Ok(None),
     }
@@ -449,5 +459,23 @@ mod tests {
     fn logicals_with_none_to_test_are_a_value_error() {
         let error = for_each_logical(&[range(vec![text("Hello")])], &ArgPolicy::new("AND", false), &fmt(), |_| {}).unwrap_err();
         assert_eq!(ExcelError::from_err(error.as_ref()), ExcelError::Value);
+    }
+}
+
+#[cfg(test)]
+mod one_cell_area_tests {
+    use super::*;
+
+    #[test]
+    fn a_cell_holding_a_one_cell_area_or_list_is_its_value() {
+        let format = ValueFormat::default();
+        let policy = ArgPolicy::new("SUMIFS", true);
+        let area = Value::AreaValue(vec![vec![Value::F64(5.0)]]);
+        assert_eq!(ref_cell(&area, &policy, 1, 1, &format).unwrap(), Some(5.0));
+        let list = Value::VecValue(vec![Value::I32(3)]);
+        assert_eq!(ref_cell(&list, &policy, 1, 1, &format).unwrap(), Some(3.0));
+        // A larger area in one cell is still skipped.
+        let block = Value::AreaValue(vec![vec![Value::F64(1.0), Value::F64(2.0)]]);
+        assert_eq!(ref_cell(&block, &policy, 1, 1, &format).unwrap(), None);
     }
 }
