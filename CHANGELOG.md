@@ -5,7 +5,7 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 
 # Changelog
 
-## 0.2.0 (unreleased)
+## 0.1.11 (unreleased)
 
 ### Changed (breaking)
 
@@ -42,6 +42,7 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 - `MATCH` with match type 0 compares as Excel's lookups do: `2` matches `2.0`
   whatever the storage type, and text ignores case.
 
+
 ### Fixed
 
 - SUM and AVERAGE in references skip `"12"` and TRUE, and give the error of an
@@ -52,11 +53,6 @@ SPDX-License-Identifier: MIT OR Apache-2.0
   dropping it when one cell fails; LARGE, SMALL, PERCENTILE and similar skip
   blanks instead of counting them as 0.
 - AGGREGATE options 2, 3, 6 and 7 skip error values.
-
-## 0.1.11 (unreleased)
-
-### Fixed
-
 - `+ - * /` on arrays and areas treat a blank as 0, as Excel does, instead of
   failing with "Cannot convert none to number value". Scalars already did this.
 - `ROUND` takes the value at Excel's 15 significant digits before rounding, so
