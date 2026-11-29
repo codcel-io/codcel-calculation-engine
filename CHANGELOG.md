@@ -30,7 +30,17 @@ SPDX-License-Identifier: MIT OR Apache-2.0
   reference is skipped without using a period. NPV with no numbers is 0.
 - `choose` with one index returns the argument it picks as it is: a whole range
   (`CHOOSE(2, 1, A1:A3)` is A1:A3, not A1), or a value rather than a one-item
-  list. An array of indices is unchanged.
+  list. An array of indices spreads the arguments as Excel does:
+  `CHOOSE({1,2}, B1:B3, A1:A3)` is the 3x2 table of B beside A (the
+  `VLOOKUP(x, CHOOSE({1,2}, ...), 2, FALSE)` idiom), a single value fills its
+  column, a position beyond a smaller argument is `#N/A`, and an index that
+  picks no argument is `#VALUE!` there.
+- `INDEX` with a row or column number of 0 returns the whole column or row
+  (`INDEX(A1:B3, 0, 1)` is A1:A3), and both 0 the whole array.
+- `XLOOKUP` into a return array of several rows and columns returns the whole
+  matching row (or column, for a lookup along a row), as in Excel.
+- `MATCH` with match type 0 compares as Excel's lookups do: `2` matches `2.0`
+  whatever the storage type, and text ignores case.
 
 ### Fixed
 

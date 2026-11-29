@@ -13,7 +13,7 @@ use crate::lookup_and_reference::codcel_v_lookup::codcel_v_lookup;
 use crate::lookup_and_reference::codcel_x_lookup::codcel_x_lookup;
 use crate::lookup_and_reference::codcel_x_match::codcel_x_match;
 use crate::value::Value::VecValue;
-use crate::value::{vec_value_to_vec_value, FlatRef, Value};
+use crate::value::{FlatRef, Value};
 use crate::excel_error::{err_to_box, ExcelError};
 use crate::value_format::ValueFormat;
 use std::error::Error;
@@ -78,10 +78,55 @@ pub fn choose(
         let index = indices.i32(value_format)?;
         return Ok(codcel_choose(vec![index], &values)?.remove(0));
     }
-    let indices = indices.to_flatterned_vec_i32(value_format)?;
-    let values = vec_value_to_vec_value(values)?;
+    choose_broadcast(&indices, &values, value_format)
+}
 
-    Ok(VecValue(codcel_choose(indices, &values)?))
+/// The rows of `value` as a grid: a single value is 1x1, a list one row.
+fn as_grid(value: &Value) -> Vec<Vec<Value>> {
+    match value {
+        Value::AreaValue(rows) | Value::OptionAreaValue(Some(rows)) => rows.clone(),
+        Value::VecValue(row) | Value::OptionVecValue(Some(row)) => vec![row.clone()],
+        other => vec![vec![other.clone()]],
+    }
+}
+
+/// The element of `grid` at (`row`, `column`) when the grid is spread to a larger shape: a single
+/// row or column is repeated, and a position beyond a larger grid is #N/A, as in Excel.
+fn spread(grid: &[Vec<Value>], row: usize, column: usize) -> Value {
+    let rows = grid.len();
+    let columns = grid.first().map_or(0, Vec::len);
+    let r = if rows == 1 { 0 } else { row };
+    let c = if columns == 1 { 0 } else { column };
+    grid.get(r).and_then(|cells| cells.get(c)).cloned().unwrap_or(Value::Error(ExcelError::Na))
+}
+
+/// CHOOSE with an array of indices: element (i, j) is the argument the index at (i, j) picks, at
+/// (i, j). The index and the arguments are spread to the largest shape among them, so
+/// `CHOOSE({1,2}, B1:B3, A1:A3)` is the 3x2 table of B1:B3 beside A1:A3 (`VLOOKUP(x, CHOOSE(...), 2)`
+/// looks to the left). An index that is not 1 to the number of arguments is #VALUE! there.
+fn choose_broadcast(indices: &Value, values: &[Value], value_format: &ValueFormat) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    let index_grid = as_grid(indices);
+    let grids: Vec<Vec<Vec<Value>>> = values.iter().map(as_grid).collect();
+    let rows = std::iter::once(&index_grid).chain(&grids).map(Vec::len).max().unwrap_or(0);
+    let columns = std::iter::once(&index_grid)
+        .chain(&grids)
+        .map(|grid| grid.first().map_or(0, Vec::len))
+        .max()
+        .unwrap_or(0);
+    let result: Vec<Vec<Value>> = (0..rows)
+        .map(|i| {
+            (0..columns)
+                .map(|j| match spread(&index_grid, i, j) {
+                    Value::Error(error) => Value::Error(error),
+                    index => match index.i32(value_format) {
+                        Ok(k) if k >= 1 && (k as usize) <= grids.len() => spread(&grids[k as usize - 1], i, j),
+                        _ => Value::Error(ExcelError::Value),
+                    },
+                })
+                .collect()
+        })
+        .collect();
+    Ok(if rows == 1 { VecValue(result.into_iter().next().unwrap_or_default()) } else { Value::AreaValue(result) })
 }
 
 /// Excel-compatible `MATCH` function.
@@ -117,6 +162,23 @@ pub fn match_array_ref(
     let lookup_value = lookup_value.into_single_value();
     let lookup_array = lookup_array.flattened_ref()?;
     let match_type = match_type.option_i32(value_format)?;
+
+    // An exact match compares as Excel's lookups do: `2` is `2.0` whatever the storage type, and
+    // text ignores case.
+    if match_type == Some(0) {
+        let cells: Vec<&Value> = match &lookup_array {
+            FlatRef::Borrowed(cells) => cells.clone(),
+            FlatRef::Owned(cells) => cells.iter().collect(),
+        };
+        if cells.is_empty() {
+            return Err("#N/A MATCH: Array cannot be empty".into());
+        }
+        return cells
+            .iter()
+            .position(|cell| crate::lookup_and_reference::lookup_match::excel_equals(&lookup_value, cell))
+            .map(|i| Value::I32(i as i32 + 1))
+            .ok_or_else(|| "#N/A MATCH: Exact match not found.".into());
+    }
 
     Ok(Value::I32(match lookup_array {
         FlatRef::Borrowed(cells) => codcel_match(&lookup_value, cells, match_type)?,
@@ -262,8 +324,8 @@ pub fn x_lookup_array(
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let lookup_value = lookup_value.into_single_value();
+    let return_array = x_lookup_return_entries(&lookup_array, return_array)?;
     let lookup_array = lookup_array.into_flattened_vec_value()?;
-    let return_array = return_array.into_flattened_vec_value()?;
     let if_not_found = if_not_found.option_value()?;
     let match_mode = match_mode.option_i32(value_format)?;
     let search_mode = search_mode.option_i32(value_format)?;
@@ -276,6 +338,29 @@ pub fn x_lookup_array(
         match_mode,
         search_mode,
     )
+}
+
+/// What XLOOKUP can return for each entry of `lookup_array`: the cell of a one-row or one-column
+/// `return_array`, or, when `return_array` has several rows and columns, the whole row (for a
+/// lookup down a column) or column (for a lookup along a row) at that position, as in Excel:
+/// `XLOOKUP("c", A1:A3, B1:C3)` is the row B3:C3.
+fn x_lookup_return_entries(lookup_array: &Value, return_array: Value) -> Result<Vec<Value>, Box<dyn Error + Send + Sync>> {
+    let is_grid = matches!(&return_array, Value::AreaValue(rows) | Value::OptionAreaValue(Some(rows))
+        if rows.len() > 1 && rows.first().is_some_and(|row| row.len() > 1));
+    if !is_grid {
+        return return_array.into_flattened_vec_value();
+    }
+    let lookup = lookup_array.clone().into_area_of_value()?;
+    let grid = return_array.clone().into_area_of_value()?;
+    let (lookup_rows, lookup_columns) = (lookup.len(), lookup.first().map_or(0, Vec::len));
+    let columns = grid.first().map_or(0, Vec::len);
+    if lookup_columns == 1 && lookup_rows == grid.len() {
+        Ok(grid.into_iter().map(|row| Value::AreaValue(vec![row])).collect())
+    } else if lookup_rows == 1 && lookup_columns == columns {
+        Ok((0..columns).map(|c| Value::AreaValue(grid.iter().map(|row| vec![row[c].clone()]).collect())).collect())
+    } else {
+        return_array.into_flattened_vec_value()
+    }
 }
 
 /// Excel-compatible `XMATCH` function.
@@ -546,5 +631,96 @@ mod choose_argument_tests {
         let range = Value::AreaValue(vec![vec![Value::F64(3.0)], vec![Value::F64(4.0)]]);
         assert_eq!(choose(Value::I32(2), vec![Value::F64(1.0), range.clone(), text("z")], &vf).unwrap(), range);
         assert!(choose(Value::I32(4), vec![Value::F64(1.0)], &vf).is_err());
+    }
+
+    fn column(values: &[f64]) -> Value {
+        Value::AreaValue(values.iter().map(|v| vec![Value::F64(*v)]).collect())
+    }
+
+    // Expected values are Excel's (Excel for Mac, November 2026).
+    #[test]
+    fn an_array_of_indices_spreads_the_arguments_side_by_side() {
+        let vf = ValueFormat::default();
+        let l = column(&[10.0, 20.0, 30.0]);
+        let m = Value::AreaValue(vec![vec![text("a")], vec![text("b")], vec![text("c")]]);
+        // CHOOSE({1,2}, M1:M3, L1:L3): a 3x2 table, M beside L.
+        assert_eq!(
+            choose(Value::VecValue(vec![Value::I32(1), Value::I32(2)]), vec![m.clone(), l.clone()], &vf).unwrap(),
+            Value::AreaValue(vec![
+                vec![text("a"), Value::F64(10.0)],
+                vec![text("b"), Value::F64(20.0)],
+                vec![text("c"), Value::F64(30.0)],
+            ])
+        );
+        // CHOOSE({1,2}, 10, 20) is {10,20}; CHOOSE({1,2,1}, L1, N1) is {10,1,10}.
+        assert_eq!(
+            choose(Value::VecValue(vec![Value::I32(1), Value::I32(2)]), vec![Value::F64(10.0), Value::F64(20.0)], &vf).unwrap(),
+            Value::VecValue(vec![Value::F64(10.0), Value::F64(20.0)])
+        );
+        // CHOOSE({1;2}, L1:L3, N1:N3): row 3 of the index is beyond it, so #N/A.
+        let n = column(&[1.0, 2.0, 3.0]);
+        let indices = Value::AreaValue(vec![vec![Value::I32(1)], vec![Value::I32(2)]]);
+        assert_eq!(
+            choose(indices, vec![l.clone(), n], &vf).unwrap(),
+            Value::AreaValue(vec![vec![Value::F64(10.0)], vec![Value::F64(2.0)], vec![Value::Error(ExcelError::Na)]])
+        );
+        // CHOOSE({1,2}, L1:L3, 5): the value fills its column. CHOOSE({1,3}, ...): #VALUE! there.
+        assert_eq!(
+            spread(&as_grid(&choose(Value::VecValue(vec![Value::I32(1), Value::I32(2)]), vec![l.clone(), Value::F64(5.0)], &vf).unwrap()), 2, 1),
+            Value::F64(5.0)
+        );
+        assert_eq!(
+            spread(&as_grid(&choose(Value::VecValue(vec![Value::I32(1), Value::I32(3)]), vec![l, m], &vf).unwrap()), 0, 1),
+            Value::Error(ExcelError::Value)
+        );
+    }
+}
+
+#[cfg(test)]
+mod lookup_2d_tests {
+    use super::*;
+
+    fn column(values: &[f64]) -> Value {
+        Value::AreaValue(values.iter().map(|v| vec![Value::F64(*v)]).collect())
+    }
+
+    // Expected values are Excel's (Excel for Mac, November 2026).
+    #[test]
+    fn x_lookup_into_a_table_returns_the_row() {
+        let vf = ValueFormat::default();
+        let keys = Value::AreaValue(vec![vec![Value::String("a".into())], vec![Value::String("b".into())], vec![Value::String("c".into())]]);
+        let table = Value::AreaValue(vec![
+            vec![Value::F64(10.0), Value::F64(1.0)],
+            vec![Value::F64(20.0), Value::F64(2.0)],
+            vec![Value::F64(30.0), Value::F64(3.0)],
+        ]);
+        let row = x_lookup_array(Value::String("c".into()), keys, table, Value::None, Value::None, Value::None, &vf).unwrap();
+        assert_eq!(row, Value::AreaValue(vec![vec![Value::F64(30.0), Value::F64(3.0)]]));
+        // A one-column return array is unchanged.
+        let keys = column(&[1.0, 2.0]);
+        assert_eq!(
+            x_lookup_array(Value::F64(2.0), keys, column(&[5.0, 6.0]), Value::None, Value::None, Value::None, &vf).unwrap(),
+            Value::F64(6.0)
+        );
+    }
+
+    #[test]
+    fn match_finds_a_whole_number_in_a_column_of_numbers() {
+        let vf = ValueFormat::default();
+        assert_eq!(match_array(Value::I32(20), column(&[10.0, 20.0, 30.0]), Value::I32(0), &vf).unwrap(), Value::I32(2));
+        assert_eq!(match_array(Value::F64(20.0), column(&[10.0, 20.0, 30.0]), Value::I32(0), &vf).unwrap(), Value::I32(2));
+    }
+
+    #[test]
+    fn index_with_a_zero_row_or_column_is_the_whole_column_or_row() {
+        let vf = ValueFormat::default();
+        let table = Value::AreaValue(vec![vec![Value::F64(10.0), Value::F64(1.0)], vec![Value::F64(20.0), Value::F64(2.0)]]);
+        assert_eq!(index_array(table.clone(), Value::I32(0), Value::I32(1), &vf).unwrap(), column(&[10.0, 20.0]));
+        assert_eq!(
+            index_array(table.clone(), Value::I32(2), Value::I32(0), &vf).unwrap(),
+            Value::AreaValue(vec![vec![Value::F64(20.0), Value::F64(2.0)]])
+        );
+        assert_eq!(index_array(table.clone(), Value::I32(0), Value::I32(0), &vf).unwrap(), table);
+        assert!(index_array(table, Value::I32(0), Value::I32(3), &vf).is_err());
     }
 }

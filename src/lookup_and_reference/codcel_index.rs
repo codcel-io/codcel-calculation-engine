@@ -14,8 +14,10 @@ use std::error::Error;
 /// entries in the 2D array.
 ///
 /// # Errors
-/// Returns an error when the array is empty, `row_num`/`column_num` is zero or out of range, or
-/// when the requested coordinates do not exist.
+/// A `row_num` or `column_num` of 0 selects the whole column or row.
+///
+/// Returns an error when the array is empty, `row_num`/`column_num` is negative or out of range,
+/// or when the requested coordinates do not exist.
 pub fn codcel_index(
     array: Vec<Vec<Value>>,
     row_num: i32,
@@ -25,17 +27,35 @@ pub fn codcel_index(
         return Err("INDEX: Array cannot be empty".into());
     }
 
-    if row_num == 0 {
-        return Err("INDEX: Row number must be greater than 0".into());
+    if row_num < 0 || column_num.is_some_and(|c| c < 0) {
+        return Err("#VALUE! INDEX: Row and column numbers cannot be negative".into());
+    }
+
+    // A row or column number of 0 is the whole column or row, as in Excel:
+    // `INDEX(A1:B3, 0, 1)` is A1:A3, `INDEX(A1:B3, 2, 0)` is A2:B2, and both 0 the whole array.
+    match (row_num, column_num) {
+        (0, None) | (0, Some(0)) => return Ok(Value::AreaValue(array)),
+        (0, Some(column)) => {
+            let column = (column - 1) as usize;
+            return array
+                .iter()
+                .map(|row| row.get(column).cloned().map(|cell| vec![cell]))
+                .collect::<Option<Vec<_>>>()
+                .map(Value::AreaValue)
+                .ok_or_else(|| "#REF! INDEX: Column number is out of range".into());
+        }
+        (row, Some(0)) => {
+            return array
+                .get((row - 1) as usize)
+                .map(|cells| Value::AreaValue(vec![cells.clone()]))
+                .ok_or_else(|| "#REF! INDEX: Row number is out of range".into());
+        }
+        _ => {}
     }
 
     let row_num = (row_num - 1) as usize;
 
     if let Some(column_num) = column_num {
-        if column_num == 0 {
-            return Err("INDEX: Column number must be greater than 0".into());
-        }
-
         let column_num = (column_num - 1) as usize;
 
         if let Some(value) = array.get(row_num).and_then(|row| row.get(column_num)) {

@@ -3575,22 +3575,6 @@ pub(crate) fn vec_value_to_vec_string(
     Ok(texts)
 }
 
-pub(crate) fn vec_value_to_vec_value(
-    values: Vec<Value>,
-) -> Result<Vec<Value>, Box<dyn Error + Send + Sync>> {
-    // Collect all values into a single Vec<String> by flattening ranges from each Value
-    Ok(values
-        .into_iter()
-        .flat_map(|value| {
-            value
-                .into_area_of_value()
-                .unwrap_or_else(|_| vec![]) // Handle potential errors by returning an empty Vec (consider better error handling if needed)
-                .into_iter()
-                .flatten() // Flatten the 2D array into a 1D iterator
-        })
-        .collect())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3999,12 +3983,10 @@ mod tests {
         let result1 = vec_value_to_vec_f64(values.clone(), &value_format);
         let result2 = vec_value_to_vec_i32(values.clone(), &value_format);
         let result3 = vec_value_to_vec_string(values.clone(), &value_format);
-        let result4 = vec_value_to_vec_value(values.clone());
 
         println!("result1: {:?}", result1);
         println!("result2: {:?}", result2);
         println!("result3: {:?}", result3);
-        println!("result4: {:?}", result4);
 
         assert_eq!(result1.unwrap(), vec![1.0, 2.0, 3.0]);
         assert_eq!(result2.unwrap(), vec![1, 2, 3]);
@@ -4012,7 +3994,6 @@ mod tests {
             result3.unwrap(),
             vec!["1".to_string(), "2".to_string(), "3".to_string()]
         );
-        assert_eq!(result4.unwrap().len(), 3);
     }
 
     #[test]
