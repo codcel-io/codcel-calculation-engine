@@ -13,8 +13,11 @@ pub(crate) fn neg_binom_pmf(
     successes: u32,
     probability: f64,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
-    // Calculate combinations: (failures + successes - 1) choose (successes - 1)
-    let combinations = binomial_coefficient(failures + successes - 1, successes - 1)?;
+    // Calculate combinations: (failures + successes - 1) choose (successes - 1).
+    // Excel requires at least one success (#NUM! otherwise).
+    let at_least_one = successes.checked_sub(1).ok_or("#NUM! The number of successes must be at least 1")?;
+    let total = failures.checked_add(at_least_one).ok_or("#NUM! Too many trials")?;
+    let combinations = binomial_coefficient(total, at_least_one)?;
 
     // Compute the probability: P(X = failures)
     let prob = combinations
@@ -22,4 +25,15 @@ pub(crate) fn neg_binom_pmf(
         * (1.0 - probability).powi(failures as i32);
 
     Ok(prob)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_successes_is_an_error_not_a_panic() {
+        assert!(neg_binom_pmf(0, 0, 0.5).is_err());
+        assert!(neg_binom_pmf(10, 5, 0.25).is_ok());
+    }
 }
