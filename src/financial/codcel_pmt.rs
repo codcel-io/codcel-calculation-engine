@@ -29,8 +29,13 @@ pub fn codcel_pmt(
     fv: Option<f64>,
     type_: Option<i32>,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
-    if nper <= 0.0 {
-        return Err("#NUM! PMT: Number of periods (nper) must be greater than 0.".into());
+    // Excel: a rate of -1 or below is #NUM! (=PMT(-1, 360, 200000)), and so are 0 periods; a
+    // negative number of periods is calculated (=PMT(0.004, -1, 200000) is 200000.00000000003).
+    if rate <= -1.0 {
+        return Err("#NUM! PMT: Rate must be greater than -1.".into());
+    }
+    if nper == 0.0 {
+        return Err("#NUM! PMT: Number of periods (nper) must not be 0.".into());
     }
 
     let fv = fv.unwrap_or(0.0);
@@ -40,19 +45,7 @@ pub fn codcel_pmt(
         return Err("PMT: Type must be 0 (end of period) or 1 (beginning of period).".into());
     }
 
-    if rate == 0.0 {
-        // If the interest rate is 0, the payment is simply the principal + future value divided by periods.
-        return Ok(-(pv + fv) / nper);
-    }
-
-    let rate_per_period = rate;
-    let discount_factor = crate::portable_math::powf(1.0 + rate_per_period, nper);
-
-    // PMT formula derived from the financial formula for present value of an annuity
-    let payment = -rate_per_period * (pv * discount_factor + fv)
-        / ((1.0 + rate_per_period * type_ as f64) * (discount_factor - 1.0));
-
-    Ok(payment)
+    Ok(crate::financial::helpers::payment(rate, nper, pv, fv, type_ == 1))
 }
 
 #[cfg(test)]
@@ -395,9 +388,16 @@ mod tests {
 
     #[test]
     fn test_pmt_errors() {
-        // Test with nper <= 0
+        // Test with nper = 0
         assert!(codcel_pmt(0.01, 0.0, 1000.0, None, None).is_err());
-        assert!(codcel_pmt(0.01, -12.0, 1000.0, None, None).is_err());
+        // =PMT(0.004, -1, 200000) is 200000.00000000003 in Excel
+        let got = codcel_pmt(0.004, -1.0, 200000.0, None, None).unwrap();
+        assert!((got - 200000.00000000003).abs() < 1e-9, "{got}");
+        // =PMT(-1, 360, 200000) is #NUM! in Excel
+        assert!(codcel_pmt(-1.0, 360.0, 200000.0, None, None).is_err());
+        // =PMT(0.004, 0.5, 200000) is -401199.6007980057 in Excel
+        let got = codcel_pmt(0.004, 0.5, 200000.0, None, None).unwrap();
+        assert!((got - -401199.6007980057).abs() <= 1e-14 * 401199.6, "{got}");
 
         // Test with invalid type
         assert!(codcel_pmt(0.01, 12.0, 1000.0, None, Some(2)).is_err());

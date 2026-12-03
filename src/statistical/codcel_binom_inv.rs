@@ -26,11 +26,12 @@ pub fn codcel_binom_inv(
     if trials < 0 {
         return Err("#NUM! BINOMINV: Number of trials must be non-negative.".into());
     }
-    if !(0.0..=1.0).contains(&probability) {
-        return Err("#NUM! BINOMINV: Probability must be in the range [0, 1].".into());
+    // Excel excludes both ends of each: BINOM.INV(10, 0, 0.75) and BINOM.INV(10, 0.5, 1) are #NUM!.
+    if !(probability > 0.0 && probability < 1.0) {
+        return Err("#NUM! BINOMINV: Probability must be in the range (0, 1).".into());
     }
-    if !(0.0..=1.0).contains(&alpha) {
-        return Err("#NUM! BINOMINV: Alpha must be in the range [0, 1].".into());
+    if !(alpha > 0.0 && alpha < 1.0) {
+        return Err("#NUM! BINOMINV: Alpha must be in the range (0, 1).".into());
     }
 
     // Excel returns 0 for BINOM.INV(0, p, a) for any valid p and a
@@ -101,34 +102,30 @@ mod tests {
 
     #[test]
     fn test_binom_inv_zero_alpha() {
-        // =BINOM.INV(10,0.5,0) in US format
-        // =BINOM.INV(10;0,5;0) in German format
-        let result = codcel_binom_inv(10, 0.5, 0.0).unwrap();
-        assert_eq!(result, 0); // Smallest k where CDF of Binomial(10, 0.5) >= 0
+        // =BINOM.INV(10, 0.5, 0) is #NUM! in Excel
+        let err = codcel_binom_inv(10, 0.5, 0.0).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
     }
 
     #[test]
     fn test_binom_inv_one_alpha() {
-        // =BINOM.INV(10,0.5,1) in US format
-        // =BINOM.INV(10;0,5;1) in German format
-        let result = codcel_binom_inv(10, 0.5, 1.0).unwrap();
-        assert_eq!(result, 10); // Smallest k where CDF of Binomial(10, 0.5) >= 1
+        // =BINOM.INV(10, 0.5, 1) is #NUM! in Excel
+        let err = codcel_binom_inv(10, 0.5, 1.0).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
     }
 
     #[test]
     fn test_binom_inv_zero_probability() {
-        // =BINOM.INV(10,0,0.5) in US format
-        // =BINOM.INV(10;0;0,5) in German format
-        let result = codcel_binom_inv(10, 0.0, 0.5).unwrap();
-        assert_eq!(result, 0); // With p=0, only k=0 has non-zero probability
+        // =BINOM.INV(10, 0, 0.5) is #NUM! in Excel
+        let err = codcel_binom_inv(10, 0.0, 0.5).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
     }
 
     #[test]
     fn test_binom_inv_one_probability() {
-        // =BINOM.INV(10,1,0.5) in US format
-        // =BINOM.INV(10;1;0,5) in German format
-        let result = codcel_binom_inv(10, 1.0, 0.5).unwrap();
-        assert_eq!(result, 10); // With p=1, k=10 has probability 1
+        // =BINOM.INV(10, 1, 0.5) is #NUM! in Excel
+        let err = codcel_binom_inv(10, 1.0, 0.5).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
     }
 
     #[test]
@@ -177,5 +174,18 @@ mod tests {
         // =BINOM.INV(-1,0.5,0.5)
         let err = codcel_binom_inv(-1, 0.5, 0.5).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+    }
+
+    #[test]
+    fn excel_excludes_0_and_1() {
+        // =BINOM.INV(10, 0, 0.75), (10, 1, 0.75), (10, 0.5, 0) and (10, 0.5, 1) are #NUM! in Excel
+        let err = codcel_binom_inv(10, 0.0, 0.75).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        let err = codcel_binom_inv(10, 1.0, 0.75).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        let err = codcel_binom_inv(10, 0.5, 0.0).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        let err = codcel_binom_inv(10, 0.5, 1.0).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
     }
 }

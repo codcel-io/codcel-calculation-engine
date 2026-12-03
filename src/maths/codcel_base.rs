@@ -17,6 +17,13 @@ pub fn codcel_base(
     radix: i32,
     min_length: Option<i32>,
 ) -> Result<String, Box<dyn Error + Send + Sync>> {
+    // Excel: a negative number is #NUM! (it wrapped to 4294967295 as a u32).
+    if number < 0 {
+        return Err(format!("#NUM! BASE: The number {number} is negative").into());
+    }
+    if radix < 0 {
+        return Err(format!("#NUM! BASE: Radix must be between 2 and 36, got {radix}").into());
+    }
     let number = number as u32;
     let radix = radix as u32;
 

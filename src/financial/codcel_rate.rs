@@ -4,6 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
+use crate::financial::helpers::growth_and_minus_one;
 use crate::financial::root_finding::solve_rate;
 use std::error::Error;
 
@@ -48,8 +49,10 @@ pub fn codcel_rate(
         if r.abs() < 1e-12 {
             fv + pv * (1.0 + nper * r) + pmt * (1.0 + r * w) * nper
         } else {
-            let tmp = crate::portable_math::powf(1.0 + r, nper);
-            fv + pv * tmp + pmt * (1.0 + r * w) * (tmp - 1.0) / r
+            // (1 + r)^nper through ln(1 + r), so the rounding of 1 + r is not raised to the
+            // power nper (=RATE(360, -1000, 200000) is then the exact 0.0036559279523627098…).
+            let (growth, growth_m1) = growth_and_minus_one(r, nper);
+            fv + pv * growth + pmt * (1.0 + r * w) * growth_m1 / r
         }
     };
 
@@ -73,12 +76,60 @@ pub fn codcel_rate(
     // Total cash moving through the annuity, used to scale the solver's residual tolerance.
     let scale = fv.abs() + pv.abs() + pmt.abs() * nper;
 
-    solve_rate(f_val, f_deriv, guess, scale, "RATE")
+    // Excel's RATE is Newton's method from the guess: if it has not settled (or has left the
+    // rates above -1) within its iterations, RATE is #NUM! even where a rate exists
+    // (=RATE(0.5, -1000, 200000) and =RATE(360, 0, 200000) are #NUM! in Excel). Only a rate
+    // Excel finds is returned, polished by the shared solver for full precision.
+    let whole_periods = nper.fract() == 0.0;
+    let mut rate = guess;
+    let mut converged = false;
+    for _ in 0..EXCEL_ITERATIONS {
+        let value = f_val(rate);
+        let slope = f_deriv(rate);
+        let next = rate - value / slope;
+        if !next.is_finite() || (next <= -1.0 && !whole_periods) {
+            break;
+        }
+        if (next - rate).abs() < EXCEL_TOLERANCE {
+            rate = next;
+            converged = true;
+            break;
+        }
+        rate = next;
+    }
+    if !converged || rate <= -1.0 {
+        return Err("#NUM! RATE: Failed to converge to a solution.".into());
+    }
+
+    solve_rate(f_val, f_deriv, rate, scale, "RATE")
 }
+
+/// Excel's RATE gives up after this many Newton iterations (as LibreOffice, which matches it)…
+const EXCEL_ITERATIONS: usize = 150;
+/// …that have not settled to within 0.0000001.
+const EXCEL_TOLERANCE: f64 = 1e-7;
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn excel_gives_up_where_newton_does_not_converge() {
+        use crate::excel_error::ExcelError;
+        // =RATE(0.5, -1000, 200000) and =RATE(360, 0, 200000) are #NUM! in Excel
+        for (nper, pmt) in [(0.5, -1000.0), (360.0, 0.0)] {
+            let err = codcel_rate(nper, pmt, 200000.0, None, None, None).unwrap_err();
+            assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+        }
+        // =RATE(360, -1000, 200000) is 0.003655927952362746 in Excel (the exact rate is
+        // 0.00365592795236270985…)
+        let got = codcel_rate(360.0, -1000.0, 200000.0, None, None, None).unwrap();
+        assert!((got - 0.003655927952362746).abs() < 1e-14 * 0.0037, "{got}");
+        // =RATE(360, -1, 200000) is -0.023176268029188696 in Excel, whose iteration stops early;
+        // the exact rate is -0.0231762680293785743…
+        let got = codcel_rate(360.0, -1.0, 200000.0, None, None, None).unwrap();
+        assert!((got - -0.023_176_268_029_378_574).abs() < 1e-15, "{got}");
+    }
 
     #[test]
     fn test_rate_basic() {

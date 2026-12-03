@@ -30,9 +30,13 @@ pub fn codcel_hypgeom_dist(
             "#NUM! HYPGEOMDIST: Total successes must be between 0 and the population size".into(),
         );
     }
-    if sample_successes < 0 || sample_successes > sample_size || sample_successes > total_successes
-    {
-        return Err("#NUM! HYPGEOMDIST: Sample successes must be between 0 and the minimum of sample size and total successes".into());
+    if sample_successes < 0 {
+        return Err("#NUM! HYPGEOMDIST: Sample successes must not be negative".into());
+    }
+    // More successes than the sample or the population holds cannot happen: probability 0, as
+    // in Excel (HYPGEOMDIST(1, 0, 8, 20) is 0, not #NUM!).
+    if sample_successes > sample_size || sample_successes > total_successes {
+        return Ok(0.0);
     }
 
     fn combination(n: i32, k: i32) -> f64 {
@@ -128,9 +132,8 @@ mod tests {
 
     #[test]
     fn test_hypgeom_dist_sample_successes_too_large() {
-        // sample_successes=5 > sample_size=4
-        let result = codcel_hypgeom_dist(5, 4, 8, 20);
-        assert!(result.is_err());
+        // =HYPGEOMDIST(5, 4, 8, 20) is 0 in Excel: sample_successes 5 > sample_size 4
+        assert_eq!(codcel_hypgeom_dist(5, 4, 8, 20).unwrap(), 0.0);
     }
 
     #[test]
@@ -189,5 +192,12 @@ mod tests {
         use crate::excel_error::ExcelError;
         let err = codcel_hypgeom_dist(0, 0, 0, -1).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+    }
+
+    #[test]
+    fn more_successes_than_possible_is_0() {
+        // =HYPGEOMDIST(1, 0, 8, 20) and =HYPGEOMDIST(1, 4, 0, 20) are 0 in Excel
+        assert_eq!(codcel_hypgeom_dist(1, 0, 8, 20).unwrap(), 0.0);
+        assert_eq!(codcel_hypgeom_dist(1, 4, 0, 20).unwrap(), 0.0);
     }
 }

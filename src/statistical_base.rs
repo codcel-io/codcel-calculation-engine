@@ -106,7 +106,7 @@ use crate::statistical::codcel_z_dot_test::codcel_z_dot_test;
 use crate::value::{area_f64, flatten_value_to_vec_f64, vec_f64, Value};
 use crate::value_format::ValueFormat;
 use std::error::Error;
-use crate::aggregate_args::{collect_number_pairs, collect_numbers, collect_numbers_a, for_each_number, ArgPolicy, collect_numbers_in_ref};
+use crate::aggregate_args::{collect_cell_pairs, collect_number_pairs, collect_numbers, collect_numbers_a, for_each_number, ArgPolicy, collect_numbers_in_ref};
 
 // Probability Distributions (29 functions)
 
@@ -889,7 +889,7 @@ pub fn forecast_ets(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let (values, timeline) = collect_number_pairs(&values, &timeline, &ArgPolicy::new("FORECAST.ETS", strict_type_conversion).numbered_from(2), value_format)?;
+    let (values, timeline) = ets_points(&values, &timeline, &ArgPolicy::new("FORECAST.ETS", strict_type_conversion).numbered_from(2), value_format)?;
     let target_date = target_date.f64(value_format)?;
     let seasonality = seasonality.option_i32(value_format)?;
     let data_completion = data_completion.option_i32(value_format)?;
@@ -903,6 +903,22 @@ pub fn forecast_ets(
         aggregation,
         value_format.date_semantics(),
     )?))
+}
+
+/// FORECAST.ETS's points, as Excel reads them: a point whose timeline cell holds no number is
+/// left out, and a value cell without a number (text, a logical value, a blank) is a missing
+/// value (NaN here), which data completion fills in. FORECAST.ETS(6, {1,"x",TRUE,,3},
+/// {1,2,3,4,5}) is 3.5 and FORECAST.ETS(6, {2,4,6,8,10}, {1,"x",TRUE,,3}) is 22 in Excel.
+fn ets_points(
+    values: &Value,
+    timeline: &Value,
+    policy: &ArgPolicy,
+    value_format: &ValueFormat,
+) -> Result<(Vec<f64>, Vec<f64>), Box<dyn Error + Send + Sync>> {
+    Ok(collect_cell_pairs(values, timeline, policy, value_format)?
+        .into_iter()
+        .filter_map(|(value, date)| date.map(|date| (value.unwrap_or(f64::NAN), date)))
+        .unzip())
 }
 
 /// Excel-compatible `FORECAST.ETS.CONFINT` function.
@@ -926,7 +942,7 @@ pub fn forecast_ets_confint(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let (values, timeline) = collect_number_pairs(&values, &timeline, &ArgPolicy::new("FORECAST.ETS.CONFINT", strict_type_conversion).numbered_from(2), value_format)?;
+    let (values, timeline) = ets_points(&values, &timeline, &ArgPolicy::new("FORECAST.ETS.CONFINT", strict_type_conversion).numbered_from(2), value_format)?;
     let target_date = target_date.f64(value_format)?;
     let confidence_level = confidence_level.option_f64(value_format)?;
     let seasonality = seasonality.option_i32(value_format)?;
@@ -958,7 +974,7 @@ pub fn forecast_ets_seasonality(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let (values, timeline) = collect_number_pairs(&values, &timeline, &ArgPolicy::new("FORECAST.ETS.SEASONALITY", strict_type_conversion), value_format)?;
+    let (values, timeline) = ets_points(&values, &timeline, &ArgPolicy::new("FORECAST.ETS.SEASONALITY", strict_type_conversion), value_format)?;
     let data_completion = data_completion.option_i32(value_format)?;
     let aggregation = aggregation.option_i32(value_format)?;
     Ok(Value::I32(codcel_forecast_ets_seasonality(
@@ -989,7 +1005,7 @@ pub fn forecast_ets_stat(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let (values, timeline) = collect_number_pairs(&values, &timeline, &ArgPolicy::new("FORECAST.ETS.STAT", strict_type_conversion), value_format)?;
+    let (values, timeline) = ets_points(&values, &timeline, &ArgPolicy::new("FORECAST.ETS.STAT", strict_type_conversion), value_format)?;
     let stat_type = stat_type.i32(value_format)?;
     let seasonality = seasonality.option_i32(value_format)?;
     let data_completion = data_completion.option_i32(value_format)?;
@@ -2603,16 +2619,84 @@ mod range_skipping_tests {
         let counts = lenient("FREQUENCY", |s| st::frequency(w(), bins(), s, f)).unwrap();
         assert_eq!(counts.vec_i32(f).unwrap(), vec![2, 0, 0]);
         let none = || Value::None;
-        // Excel gives 0 for FORECAST.ETS(0, W, W) and FORECAST.ETS.SEASONALITY(W, W), from two
-        // pairs; the engine's ETS model needs three points and gives #NUM!. Pinned here so a
-        // change is noticed; strict still rejects the text first.
-        assert_error("FORECAST.ETS", |s| st::forecast_ets(n(0.0), w(), w(), none(), none(), none(), s, f), ExcelError::Num);
-        assert_error("FORECAST.ETS.SEASONALITY", |s| st::forecast_ets_seasonality(w(), w(), none(), none(), s, f), ExcelError::Num);
+        // Excel gives 0 for FORECAST.ETS(0, W, W) and FORECAST.ETS.SEASONALITY(W, W), from the
+        // two points with a date, (1, 1) and (3, 3); strict still rejects the text first.
+        assert_number("FORECAST.ETS", |s| st::forecast_ets(n(0.0), w(), w(), none(), none(), none(), s, f), 0.0);
+        assert_number("FORECAST.ETS.SEASONALITY", |s| st::forecast_ets_seasonality(w(), w(), none(), none(), s, f), 0.0);
+        // A target inside the timeline has no confidence interval: #NUM!.
         assert_error(
             "FORECAST.ETS.CONFINT",
             |s| st::forecast_ets_confint(n(0.0), w(), w(), none(), none(), none(), none(), s, f),
             ExcelError::Num,
         );
-        assert_error("FORECAST.ETS.STAT", |s| st::forecast_ets_stat(w(), w(), n(1.0), none(), none(), none(), s, f), ExcelError::Num);
+        // The step between the two dates.
+        assert_number("FORECAST.ETS.STAT", |s| st::forecast_ets_stat(w(), w(), n(8.0), none(), none(), none(), s, f), 2.0);
+    }
+
+    #[test]
+    fn ets_fills_in_values_that_are_not_numbers_and_drops_dates_that_are_not() {
+        let f = &fmt();
+        let none = || Value::None;
+        let t = || Value::VecValue((1..=5).map(|d| n(f64::from(d))).collect());
+        let u = || Value::VecValue((1..=5).map(|d| n(f64::from(2 * d))).collect());
+        // =FORECAST.ETS(6, W2:W6, T2:T6) is 3.5 in Excel: the missing values on the line 1..3.
+        assert_number("FORECAST.ETS", |s| st::forecast_ets(n(6.0), w(), t(), none(), none(), none(), s, f), 3.5);
+        // =FORECAST.ETS(6, U2:U6, W2:W6) is 22 in Excel: the points dated 1 and 3, (2, 10).
+        assert_number("FORECAST.ETS", |s| st::forecast_ets(n(6.0), u(), w(), none(), none(), none(), s, f), 22.0);
+        // =FORECAST.ETS.CONFINT(6, W2:W6, T2:T6) and (6, U2:U6, W2:W6) are 0 in Excel.
+        assert_number("FORECAST.ETS.CONFINT", |s| st::forecast_ets_confint(n(6.0), w(), t(), none(), none(), none(), none(), s, f), 0.0);
+        assert_number("FORECAST.ETS.CONFINT", |s| st::forecast_ets_confint(n(6.0), u(), w(), none(), none(), none(), none(), s, f), 0.0);
+        // =FORECAST.ETS.SEASONALITY(W2:W6, T2:T6) is 0 in Excel.
+        assert_number("FORECAST.ETS.SEASONALITY", |s| st::forecast_ets_seasonality(w(), t(), none(), none(), s, f), 0.0);
+    }
+
+    #[test]
+    fn ets_forecasts_before_the_end_of_the_timeline_from_the_trend() {
+        let f = &fmt();
+        let none = || Value::None;
+        let t = || Value::VecValue((1..=5).map(|d| n(f64::from(d))).collect());
+        let u = || Value::VecValue((1..=5).map(|d| n(f64::from(2 * d))).collect());
+        let ets = |target: f64| st::forecast_ets(n(target), u(), t(), none(), none(), none(), false, f);
+        // =FORECAST.ETS(0.5, U2:U6, T2:T6) is 1 in Excel, (2.5, ..) 5 and (0.01, ..) 0.02.
+        assert!((ets(0.5).unwrap().f64(f).unwrap() - 1.0).abs() < 1e-12);
+        assert!((ets(2.5).unwrap().f64(f).unwrap() - 5.0).abs() < 1e-12);
+        assert!((ets(0.01).unwrap().f64(f).unwrap() - 0.02).abs() < 1e-12);
+        // =FORECAST.ETS(0, ..) and (-1, ..) are #NUM!: a whole step before the timeline.
+        for target in [0.0, -1.0] {
+            let error = ets(target).unwrap_err();
+            assert_eq!(ExcelError::from_err(error.as_ref()), ExcelError::Num);
+        }
+        // =FORECAST.ETS(6, {2}, {1}) is #DIV/0!: one point.
+        let one = st::forecast_ets(n(6.0), n(2.0), n(1.0), none(), none(), none(), false, f).unwrap_err();
+        assert_eq!(ExcelError::from_err(one.as_ref()), ExcelError::Div0);
+    }
+
+    #[test]
+    fn array_results_lead_with_excels_first_cell() {
+        let f = &fmt();
+        let t = || Value::VecValue((1..=5).map(|d| n(f64::from(d))).collect());
+        let u = || Value::VecValue((1..=5).map(|d| n(f64::from(2 * d))).collect());
+        let first = |v: Value| match v {
+            Value::VecValue(items) => items[0].f64(f).unwrap(),
+            other => panic!("{other:?}"),
+        };
+        // =FREQUENCY(T2:T6, T7:T8) with T7:T8 {-1000; 300} starts 0 in Excel.
+        let bins = Value::VecValue(vec![n(-1000.0), n(300.0)]);
+        assert_eq!(first(st::frequency(t(), bins, false, f).unwrap()), 0.0);
+        // =GROWTH(U2:U6, T2:T6) starts 2.382715796334184 in Excel.
+        let growth = first(st::growth(u(), t(), Value::None, Value::None, f).unwrap());
+        assert!((growth - 2.382_715_796_334_184).abs() < 1e-14 * 2.4, "{growth}");
+        // =TREND(U2:U6, T2:T6) starts 2.000000000000001 in Excel.
+        let trend = first(st::trend(u(), t(), Value::None, Value::None, f).unwrap());
+        assert!((trend - 2.0).abs() < 1e-14, "{trend}");
+        // =MODE.MULT(T2:T6, U2:U6) starts 2, =MODE.MULT(T2:T6, W2:W6) 1 and
+        // =MODE.MULT(W2:W6, U2:U6) is #N/A (1, 3, 2, 4, .. 10: nothing repeats).
+        assert_eq!(first(st::mode_mult(vec![t(), u()], false, f).unwrap()), 2.0);
+        assert_eq!(first(st::mode_mult(vec![t(), w()], false, f).unwrap()), 1.0);
+        let none = st::mode_mult(vec![w(), u()], false, f).unwrap_err();
+        assert_eq!(ExcelError::from_err(none.as_ref()), ExcelError::Na);
+        // =MODE.SNGL(W2:W6, U2:U6) is #N/A in Excel.
+        let none = st::mode_sngl(vec![w(), u()], false, f).unwrap_err();
+        assert_eq!(ExcelError::from_err(none.as_ref()), ExcelError::Na);
     }
 }

@@ -31,6 +31,11 @@ pub fn codcel_pv(
         return Err("PV: Type must be 0 (end of period) or 1 (beginning of period).".into());
     }
 
+    // =PV(-1, 360, -1000) is #DIV/0! in Excel.
+    if rate == -1.0 {
+        return Err("#DIV/0! PV: The rate is -1.".into());
+    }
+
     if rate == 0.0 {
         // When the interest rate is 0, the present value is the sum of the payments and the future value.
         return Ok(-(pmt * nper + fv));
@@ -50,6 +55,13 @@ pub fn codcel_pv(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_rate_of_minus_one_is_div0() {
+        // =PV(-1, 360, -1000) is #DIV/0! in Excel
+        let err = codcel_pv(-1.0, 360.0, -1000.0, None, None).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Div0, "{err}");
+    }
 
     #[test]
     fn test_pv_basic() {

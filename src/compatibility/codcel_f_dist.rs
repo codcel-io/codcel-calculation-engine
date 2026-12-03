@@ -15,6 +15,9 @@ use std::error::Error;
 ///
 /// Returns an error on negative `x` or non-positive degrees of freedom.
 pub fn codcel_f_dist(x: f64, d1: f64, d2: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
+    // Excel truncates the degrees of freedom first: 0.5 is 0, #NUM!.
+    let d1 = d1.trunc();
+    let d2 = d2.trunc();
     if x < 0.0 {
         return Err("#NUM! FDIST: F-statistic (x) must be non-negative".into());
     }
@@ -178,5 +181,15 @@ mod tests {
         use crate::excel_error::ExcelError;
         let err = codcel_f_dist(0.0, 0.0, 0.0).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+    }
+
+    #[test]
+    fn excel_truncates_the_degrees_of_freedom() {
+        // =FDIST(2, 0.5, 4) and =FDIST(2, 3, 0.5) are #NUM! in Excel
+        let err = codcel_f_dist(2.0, 0.5, 4.0).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        let err = codcel_f_dist(2.0, 3.0, 0.5).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(codcel_f_dist(2.0, 3.7, 4.2).unwrap(), codcel_f_dist(2.0, 3.0, 4.0).unwrap());
     }
 }

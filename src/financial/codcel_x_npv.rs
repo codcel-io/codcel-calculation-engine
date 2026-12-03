@@ -29,8 +29,9 @@ pub fn codcel_x_npv(
     if dates.len() != cash_flows.len() {
         return Err("#NUM! XNPV: Dates and cash flows must have the same length.".into());
     }
-    if rate < -1.0 {
-        return Err("#NUM! XNPV: Discount rate must be greater than or equal to -100%.".into());
+    // Excel: a rate of 0 or below is #NUM! (=XNPV(0, T7:T11, U7:U11), =XNPV(-0.5, …)).
+    if rate <= 0.0 {
+        return Err("#NUM! XNPV: Discount rate must be greater than 0.".into());
     }
 
     // Reference date (the first date in the series)
@@ -69,6 +70,20 @@ mod tests {
     // Expected values below are Excel's own cached results for the formula shown
     // against each case. XNPV is closed form, so the tolerance is tighter than the 1e-6
     // used for the iterative solvers.
+
+    #[test]
+    fn a_rate_of_zero_or_below_is_num() {
+        let flows = vec![-1000.0, 300.0, 400.0, 500.0, 200.0];
+        let dates: Vec<_> = [45292, 45352, 45595, 45703, 45748].into_iter().map(excel_serial_to_date).collect();
+        // =XNPV(0, T7:T11, U7:U11) and =XNPV(-1, T7:T11, U7:U11) are #NUM! in Excel
+        for rate in [0.0, -1.0, -0.5, -0.000001] {
+            let err = codcel_x_npv(rate, flows.clone(), dates.clone()).unwrap_err();
+            assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        }
+        // =XNPV(0.000001, T7:T11, U7:U11) is 399.998805754637 in Excel
+        let got = codcel_x_npv(0.000001, flows, dates).unwrap();
+        assert!((got - 399.998805754637).abs() < 1e-9, "{got}");
+    }
 
     #[test]
     fn test_x_npv_xnv_basic() {

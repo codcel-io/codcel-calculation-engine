@@ -11,21 +11,28 @@ use std::error::Error;
 /// - `k`: the number of objects in each permutation.
 ///
 /// Returns n! / (n-k)!, or an error when k > n.
-pub fn codcel_permut(n: i32, k: i32) -> Result<i32, Box<dyn Error + Send + Sync>> {
+pub fn codcel_permut(n: i32, k: i32) -> Result<f64, Box<dyn Error + Send + Sync>> {
+    // Excel: a negative n or k is #NUM!.
+    if n < 0 || k < 0 {
+        return Err("#NUM! PERMUT: n and k must not be negative.".into());
+    }
     if k > n {
         return Err("#NUM! PERMUT: k must be less than or equal to n.".into());
     }
 
-    // Calculate n! / (n-k)!
-    let mut result = 1;
+    // n! / (n-k)!, in f64: PERMUT(20, 10) is 670442572800, far past i32 (which overflowed).
+    let mut result = 1.0_f64;
     for i in 0..k {
-        result *= n - i;
+        result *= f64::from(n - i);
+        if !result.is_finite() {
+            return Err("#NUM! PERMUT: The result is too large.".into());
+        }
     }
 
     Ok(result)
 }
 
-pub fn codcel_permut_vec(inputs: Vec<i32>) -> Result<i32, Box<dyn Error + Send + Sync>> {
+pub fn codcel_permut_vec(inputs: Vec<i32>) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if inputs.len() != 2 {
         return Err("PERMUT: Must have 2 parameters.".into());
     }
@@ -38,11 +45,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn negatives_and_large_results() {
+        // =PERMUT(5, -1) is #NUM! in Excel; PERMUT(20, 10) is 670442572800.
+        assert!(codcel_permut(5, -1).is_err());
+        assert_eq!(codcel_permut(20, 10).unwrap(), 670_442_572_800.0);
+    }
+
+    #[test]
     fn test_permut_basic() {
         // =PERMUT(3, 2) in US format
         // =PERMUT(3; 2) in German format
         let result = codcel_permut(3, 2).unwrap();
-        assert_eq!(result, 6);
+        assert_eq!(result, 6.0);
     }
 
     #[test]
@@ -50,7 +64,7 @@ mod tests {
         // =PERMUT(5, 0) in US format
         // =PERMUT(5; 0) in German format
         let result = codcel_permut(5, 0).unwrap();
-        assert_eq!(result, 1);
+        assert_eq!(result, 1.0);
     }
 
     #[test]
@@ -58,7 +72,7 @@ mod tests {
         // =PERMUT(4, 4) in US format
         // =PERMUT(4; 4) in German format
         let result = codcel_permut(4, 4).unwrap();
-        assert_eq!(result, 24);
+        assert_eq!(result, 24.0);
     }
 
     #[test]
@@ -66,7 +80,7 @@ mod tests {
         // =PERMUT(10, 3) in US format
         // =PERMUT(10; 3) in German format
         let result = codcel_permut(10, 3).unwrap();
-        assert_eq!(result, 720);
+        assert_eq!(result, 720.0);
     }
 
     #[test]
@@ -83,7 +97,7 @@ mod tests {
         // Test the vector version with valid inputs
         let inputs = vec![3, 2];
         let result = codcel_permut_vec(inputs).unwrap();
-        assert_eq!(result, 6);
+        assert_eq!(result, 6.0);
     }
 
     #[test]

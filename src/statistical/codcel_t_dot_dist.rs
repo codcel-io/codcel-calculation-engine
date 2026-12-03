@@ -19,6 +19,8 @@ pub fn codcel_t_dot_dist(
     degrees_freedom: f64,
     cumulative: bool,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
+    // Excel truncates the degrees of freedom first: 0.5 is 0, #NUM!.
+    let degrees_freedom = degrees_freedom.trunc();
     if degrees_freedom <= 0.0 {
         return Err("#NUM! T.DIST: Degrees of freedom must be greater than 0.".into());
     }
@@ -127,5 +129,13 @@ mod tests {
         // =T.DIST(1,0,TRUE)
         let err = codcel_t_dot_dist(1.0, 0.0, true).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+    }
+
+    #[test]
+    fn excel_truncates_the_degrees_of_freedom() {
+        // =T.DIST(1.5, 0.5, TRUE) is #NUM! in Excel, and =T.DIST(1.5, 2.5, TRUE) is T.DIST(1.5, 2, TRUE)
+        let err = codcel_t_dot_dist(1.5, 0.5, true).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(codcel_t_dot_dist(1.5, 2.5, true).unwrap(), codcel_t_dot_dist(1.5, 2.0, true).unwrap());
     }
 }

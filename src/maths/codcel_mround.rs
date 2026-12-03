@@ -21,6 +21,11 @@ pub fn codcel_mround(number: f64, multiple: f64) -> Result<f64, Box<dyn Error + 
         return Ok(0.0);
     }
 
+    // Excel: a number and a multiple of different signs is #NUM!.
+    if (number < 0.0 && multiple > 0.0) || (number > 0.0 && multiple < 0.0) {
+        return Err("#NUM! MROUND: The number and the multiple must have the same sign".into());
+    }
+
     // Calculate the rounded result.
     Ok((number / multiple).round() * multiple)
 }
@@ -49,8 +54,8 @@ mod tests {
     fn test_mround_negative_number_positive_multiple() {
         // =MROUND(-10, 3) in US format
         // =MROUND(-10; 3) in German format
-        let result = codcel_mround(-10.0, 3.0).unwrap();
-        assert_eq!(result, -9.0); // Closest multiple of 3 to -10 is -9
+        // Different signs: #NUM! in Excel (and in the Windows-built corpus, mround_1neg).
+        assert!(codcel_mround(-10.0, 3.0).is_err());
     }
 
     #[test]
@@ -65,8 +70,8 @@ mod tests {
     fn test_mround_positive_number_negative_multiple() {
         // =MROUND(10, -3) in US format
         // =MROUND(10; -3) in German format
-        let result = codcel_mround(10.0, -3.0).unwrap();
-        assert_eq!(result, 9.0); // Closest multiple of -3 to 10 is 9
+        // Different signs: #NUM! in Excel (mround_2neg in the corpus).
+        assert!(codcel_mround(10.0, -3.0).is_err());
     }
 
     #[test]

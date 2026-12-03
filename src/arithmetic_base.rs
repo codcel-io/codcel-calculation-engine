@@ -6,7 +6,7 @@
 
 use crate::area::{
     process_area_float_multi_to_float, process_area_float_op_float_to_float,
-    process_area_float_to_float, process_area_float_to_integer, process_area_int_multi_to_int,
+    process_area_float_to_float, process_area_float_to_integer, process_area_int_multi_to_float,
     process_area_int_op_int_to_string, process_area_string_to_float,
 };
 use crate::compensated_sum::{CompensatedSum, CompensatedSumExt};
@@ -1031,7 +1031,7 @@ pub fn floor(
         Some(
             values
                 .f64(value_format)
-                .map_err(|_| "FLOOR: Must contain a number")?,
+                .map_err(|e| format!("FLOOR: {e}"))?,
         )
     } else {
         None
@@ -1171,7 +1171,7 @@ pub fn floor_math(
         Some(
             values
                 .f64(value_format)
-                .map_err(|_| "FLOOR.MATH: Must contain a number")?,
+                .map_err(|e| format!("FLOOR.MATH: {e}"))?,
         )
     } else {
         None
@@ -1729,8 +1729,16 @@ pub fn m_unit(
     size: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    // Convert the input to usize for matrix size
-    let size = size.i32(value_format)? as usize;
+    // Convert the input to usize for matrix size. Excel: a size below 1 is #VALUE!
+    // (MUNIT(-1) used to ask for a matrix of 2^64 rows and abort).
+    let size = size.i32(value_format)?;
+    if size < 1 {
+        return Err(format!("#VALUE! MUNIT: The size {size} must be at least 1").into());
+    }
+    if size > 4096 {
+        return Err(format!("#NUM! MUNIT: The size {size} is too large to return").into());
+    }
+    let size = size as usize;
 
     // Create an identity matrix using nalgebra
     let identity_matrix = DMatrix::<f64>::identity(size, size);
@@ -2862,7 +2870,7 @@ pub fn permut(
     k: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_int_multi_to_int(
+    process_area_int_multi_to_float(
         vec![n, k],
         value_format,
         "PERMUT",
@@ -2888,7 +2896,7 @@ pub fn permutation_a(
     k: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_int_multi_to_int(
+    process_area_int_multi_to_float(
         vec![n, k],
         value_format,
         "PERMUTATIONA",

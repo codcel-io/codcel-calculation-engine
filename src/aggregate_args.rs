@@ -305,6 +305,43 @@ pub(crate) fn collect_number_pairs(
     Ok(pairs)
 }
 
+/// The cells of two array arguments read position by position, as [`collect_number_pairs`]
+/// reads them, but every position kept: `None` where a cell holds no number (text, a logical
+/// value, a blank). For functions that treat the two sides differently (FORECAST.ETS drops a
+/// point without a date but fills in a missing value).
+pub(crate) fn collect_cell_pairs(
+    x: &Value,
+    y: &Value,
+    policy: &ArgPolicy,
+    value_format: &ValueFormat,
+) -> Result<Vec<(Option<f64>, Option<f64>)>> {
+    let (mut x_cells, mut y_cells) = (Vec::new(), Vec::new());
+    cells_of(x, &mut x_cells);
+    cells_of(y, &mut y_cells);
+    if x_cells.len() != y_cells.len() {
+        return Err(format!(
+            "#N/A {}: the arrays have different numbers of cells ({} and {})",
+            policy.name,
+            x_cells.len(),
+            y_cells.len()
+        )
+        .into());
+    }
+    let (x_reference, y_reference) = (is_reference(x), is_reference(y));
+    let (first, second) = (policy.first_argument, policy.first_argument + 1);
+    x_cells
+        .into_iter()
+        .zip(y_cells)
+        .enumerate()
+        .map(|(index, (x_cell, y_cell))| {
+            Ok((
+                paired_cell(x_cell, x_reference, policy, first, index + 1, value_format)?,
+                paired_cell(y_cell, y_reference, policy, second, index + 1, value_format)?,
+            ))
+        })
+        .collect()
+}
+
 /// The numbers of one SUMPRODUCT operand, position for position: text, logical values and
 /// blanks are 0, as Excel reads them (text is an error when strict), and an error value is the
 /// result.

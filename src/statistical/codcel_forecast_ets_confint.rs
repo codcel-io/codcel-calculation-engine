@@ -30,8 +30,9 @@ pub fn codcel_forecast_ets_confint(
             "#N/A FORECAST.ETS.CONFINT: values and timeline must have the same length.".into(),
         );
     }
-    if values.len() < 3 {
-        return Err("#NUM! FORECAST.ETS.CONFINT: at least 3 data points are required.".into());
+    // Two points are enough for Excel (a level and a trend); one is #DIV/0!.
+    if values.len() < 2 {
+        return Err("#DIV/0! FORECAST.ETS.CONFINT: at least 2 data points are required.".into());
     }
 
     let confidence_level = confidence_level.unwrap_or(0.95);
@@ -62,7 +63,7 @@ pub fn codcel_forecast_ets_confint(
         preprocess_data(&values, &timeline, data_completion, aggregation, dates)?;
 
     let n = proc_values.len();
-    if n < 3 {
+    if n < 2 {
         return Err("#NUM! FORECAST.ETS.CONFINT: insufficient data after preprocessing.".into());
     }
 

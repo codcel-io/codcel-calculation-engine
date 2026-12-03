@@ -25,8 +25,9 @@ pub fn codcel_beta_inv(
     crate::maths::check_values::check_distribution_parameters("BETAINV", &[alpha, beta])?;
     // Input validation
     check_value_f64("BETAINV probability", probability)?;
-    if !(0.0..=1.0).contains(&probability) {
-        return Err("#NUM! BETAINV: Probability must be in the range [0, 1].".into());
+    // Excel excludes both ends: BETAINV(0, 2, 3) and BETAINV(1, 2, 3) are #NUM!.
+    if !(probability > 0.0 && probability < 1.0) {
+        return Err("#NUM! BETAINV: Probability must be in the range (0, 1).".into());
     }
 
     check_value_f64("BETAINV alpha", alpha)?;
@@ -47,14 +48,6 @@ pub fn codcel_beta_inv(
 
     if a >= b {
         return Err("#NUM! BETAINV: a must be less than b.".into());
-    }
-
-    // Handle edge cases
-    if probability == 0.0 {
-        return Ok(a);
-    }
-    if probability == 1.0 {
-        return Ok(b);
     }
 
     // Create beta distribution and calculate inverse CDF
@@ -131,20 +124,16 @@ mod tests {
 
     #[test]
     fn test_beta_inv_zero_probability() {
-        // =BETAINV(0, 2, 3) in US format
-        // =BETAINV(0; 2; 3) in German format
-        let result = codcel_beta_inv(0.0, 2.0, 3.0, None, None).unwrap();
-        println!("{result}");
-        assert!((result - 0.0).abs() < 0.0001);
+        // =BETAINV(0, 2, 3) is #NUM! in Excel
+        let err = codcel_beta_inv(0.0, 2.0, 3.0, None, None).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
     }
 
     #[test]
     fn test_beta_inv_one_probability() {
-        // =BETAINV(1, 2, 3) in US format
-        // =BETAINV(1; 2; 3) in German format
-        let result = codcel_beta_inv(1.0, 2.0, 3.0, None, None).unwrap();
-        println!("{result}");
-        assert!((result - 1.0).abs() < 0.0001);
+        // =BETAINV(1, 2, 3) is #NUM! in Excel
+        let err = codcel_beta_inv(1.0, 2.0, 3.0, None, None).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
     }
 
     #[test]
@@ -173,5 +162,14 @@ mod tests {
         use crate::excel_error::ExcelError;
         let err = codcel_beta_inv(0.5, 0.0, 0.0, None, None).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+    }
+
+    #[test]
+    fn excel_excludes_probabilities_0_and_1() {
+        // =BETAINV(0, 2, 3) and =BETAINV(1, 2, 3) are #NUM! in Excel
+        let err = codcel_beta_inv(0.0, 2.0, 3.0, None, None).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        let err = codcel_beta_inv(1.0, 2.0, 3.0, None, None).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
     }
 }

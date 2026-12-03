@@ -235,107 +235,60 @@ pub(crate) fn get_next_coupon_date_eom(
     Ok(next_date)
 }
 
-pub(crate) fn pmt(
-    rate: f64,
-    nper: i32,
-    pv: f64,
-    fv: f64,
-    payment_type: i32,
-) -> Result<f64, Box<dyn Error + Send + Sync>> {
+/// (1 + rate)^n and (1 + rate)^n − 1, calculated as Excel does: through ln(1 + rate), so a
+/// rate near 0 or a fraction of a period loses no precision (=PMT(0.004, 0.5, 200000) is
+/// -401199.6007980057 in Excel, not the -401199.6007980273 of (1.004^0.5 − 1)).
+/// The growth is not taken as the second plus 1, which would lose a growth far below 1.
+pub(crate) fn growth_and_minus_one(rate: f64, n: f64) -> (f64, f64) {
+    let log_growth = libm::log1p(rate);
+    (libm::exp(n * log_growth), libm::expm1(n * log_growth))
+}
+
+/// The payment of a loan (Excel's PMT); a `beginning` payment is made at the start of each period.
+pub(crate) fn payment(rate: f64, nper: f64, pv: f64, fv: f64, beginning: bool) -> f64 {
     if rate == 0.0 {
-        return Ok(-(pv + fv) / nper as f64);
+        return -(pv + fv) / nper;
     }
-
-    let pvif = (1.0 + rate).powi(nper);
-    let pmt = rate * pv * (pvif + fv / pv) / (pvif - 1.0);
-
-    if payment_type == 1 {
-        Ok(-pmt / (1.0 + rate))
-    } else {
-        Ok(-pmt)
-    }
+    let (growth, growth_m1) = growth_and_minus_one(rate, nper);
+    let timing = if beginning { 1.0 + rate } else { 1.0 };
+    -rate * (pv * growth + fv) / (timing * growth_m1)
 }
 
-pub(crate) fn ipmt(
-    rate: f64,
-    per: i32,
-    nper: i32,
-    pv: f64,
-    fv: f64,
-    payment_type: i32,
-) -> Result<f64, Box<dyn Error + Send + Sync>> {
-    if per < 1 || per > nper {
-        return Err("#NUM! CUMIPMT: Period must be between 1 and nper".into());
-    }
-
-    let pmt = pmt(rate, nper, pv, fv, payment_type)?;
-
-    if payment_type == 1 {
-        if per == 1 {
-            return Ok(0.0);
-        }
-
-        // For beginning-of-period payments:
-        // Calculate interest based on the balance at the start of the period,
-        // which is affected by the payment made at the beginning
-        let balance_factor = (1.0 + rate).powi(per - 2);
-        let adjusted_balance =
-            pv * balance_factor + pmt * (balance_factor * (1.0 + rate) - 1.0) / rate;
-
-        Ok(-adjusted_balance * rate)
-    } else {
-        // For end-of-period payments (unchanged)
-        let previous_balance =
-            pv * (1.0 + rate).powi(per - 1) + pmt * ((1.0 + rate).powi(per - 1) - 1.0) / rate;
-        Ok(-previous_balance * rate)
-    }
-}
-
-pub(crate) fn pmt_cum_princ(rate: f64, nper: i32, pv: f64, fv: f64, payment_type: i32) -> f64 {
+/// The principal part of payment `per` (Excel's PPMT), each period's principal being the first
+/// one's grown at the rate, so a principal far below the payment keeps its precision
+/// (=PPMT(0.5, 1, 360, 200000) is -4.047126133948645E-59 in Excel).
+pub(crate) fn principal(rate: f64, per: f64, nper: f64, pv: f64, fv: f64, beginning: bool) -> f64 {
     if rate == 0.0 {
-        return -(pv + fv) / nper as f64;
+        return -(pv + fv) / nper;
     }
-
-    let pvif = (1.0 + rate).powi(nper);
-    let pmt = rate * pv * (pvif + fv / pv) / (pvif - 1.0);
-
-    if payment_type == 1 {
-        -pmt / (1.0 + rate)
-    } else {
-        -pmt
+    if beginning && per == 1.0 {
+        // The first payment, made at the start, is all principal.
+        return payment(rate, nper, pv, fv, true);
     }
+    let (growth, growth_m1) = growth_and_minus_one(rate, nper);
+    let log_growth = libm::log1p(rate);
+    // The end-of-period payment for fv = 0, and the principal of payment `per` as its fraction.
+    let base = -rate * (pv + fv) * growth / growth_m1;
+    let exponent = per - 1.0 - nper - if beginning { 1.0 } else { 0.0 };
+    base * libm::exp(exponent * log_growth)
 }
 
-pub(crate) fn ipmt_cum_princ(rate: f64, per: i32, nper: i32, pv: f64, payment_type: i32) -> f64 {
-    if per < 1 || per > nper {
-        return 0.0; // Error case
+/// The interest part of payment `per` (Excel's IPMT): the rate on the balance before it.
+pub(crate) fn interest(rate: f64, per: f64, nper: f64, pv: f64, fv: f64, beginning: bool) -> f64 {
+    if per == 1.0 {
+        return if beginning { 0.0 } else { -pv * rate };
     }
-
-    let payment = pmt_cum_princ(rate, nper, pv, 0.0, payment_type);
-
-    if payment_type == 1 {
-        if per == 1 {
-            return 0.0;
-        }
-
-        // For beginning-of-period payments
-        let balance_factor = (1.0 + rate).powi(per - 2);
-        let adjusted_balance =
-            pv * balance_factor + payment * (balance_factor * (1.0 + rate) - 1.0) / rate;
-
-        -adjusted_balance * rate
+    if rate == 0.0 {
+        return 0.0;
+    }
+    let pmt = payment(rate, nper, pv, fv, beginning);
+    let periods = per - if beginning { 2.0 } else { 1.0 };
+    let (growth, growth_m1) = growth_and_minus_one(rate, periods);
+    if beginning {
+        -(rate * pv * growth + pmt * (1.0 + rate) * growth_m1 + rate * pmt)
     } else {
-        // For end-of-period payments
-        let previous_balance =
-            pv * (1.0 + rate).powi(per - 1) + payment * ((1.0 + rate).powi(per - 1) - 1.0) / rate;
-        -previous_balance * rate
+        -(rate * pv * growth + pmt * growth_m1)
     }
-}
-
-pub(crate) fn ppmt_cum_princ(rate: f64, per: i32, nper: i32, pv: f64, payment_type: i32) -> f64 {
-    let payment = pmt_cum_princ(rate, nper, pv, 0.0, payment_type);
-    let interest = ipmt_cum_princ(rate, per, nper, pv, payment_type);
-    payment - interest
 }
 
 #[cfg(test)]
@@ -352,5 +305,31 @@ mod tests {
         }
         let err = calculate_days_between(&d(2024, 1, 1), &d(2025, 1, 1), 9).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+    }
+
+    #[test]
+    fn payments_match_excel() {
+        let close = |a: f64, b: f64| (a - b).abs() <= 1e-14 * b.abs();
+        // =PMT(0.004, 0.5, 200000) is -401199.6007980057 in Excel
+        assert!(close(payment(0.004, 0.5, 200000.0, 0.0, false), -401199.6007980057));
+        // =PPMT(0.5, 1, 360, 200000) is -4.047126133948645E-59 in Excel
+        assert!(close(principal(0.5, 1.0, 360.0, 200000.0, 0.0, false), -4.047126133948645e-59));
+        // =PPMT(0.004, 1, 0.5, 200000) is -400399.6007980057 in Excel
+        assert!(close(principal(0.004, 1.0, 0.5, 200000.0, 0.0, false), -400399.6007980057));
+        // =IPMT(0.004, 1, 0.5, 200000) is -800 in Excel
+        assert_eq!(interest(0.004, 1.0, 0.5, 200000.0, 0.0, false), -800.0);
+        // fractional periods and payments at the start (Excel's values as shown, to 4 decimals):
+        // =IPMT(0.004, 2, 1.5, 200000) is -267.1991, =IPMT(0.004, 2.5, 3, 200000) -401.1976,
+        // =IPMT(0.004, 1.5, 3, 200000, 0, 1) -664.6724, =IPMT(0.004, 2.5, 3, 200000, 0, 1)
+        // -399.5992, =PPMT(0.004, 2.5, 3, 200000) -66799.5121, =PPMT(0.004, 1.5, 3, 200000, 0, 1)
+        // -66268.3054, =PPMT(0.004, 2.5, 3, 200000, 100, 1) -66566.6453
+        let near = |a: f64, b: f64| (a - b).abs() < 1e-4;
+        assert!(near(interest(0.004, 2.0, 1.5, 200000.0, 0.0, false), -267.1991));
+        assert!(near(interest(0.004, 2.5, 3.0, 200000.0, 0.0, false), -401.1976));
+        assert!(near(interest(0.004, 1.5, 3.0, 200000.0, 0.0, true), -664.6724));
+        assert!(near(interest(0.004, 2.5, 3.0, 200000.0, 0.0, true), -399.5992));
+        assert!(near(principal(0.004, 2.5, 3.0, 200000.0, 0.0, false), -66799.5121));
+        assert!(near(principal(0.004, 1.5, 3.0, 200000.0, 0.0, true), -66268.3054));
+        assert!(near(principal(0.004, 2.5, 3.0, 200000.0, 100.0, true), -66566.6453));
     }
 }

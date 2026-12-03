@@ -29,8 +29,9 @@ pub fn codcel_forecast_ets(
     if values.len() != timeline.len() {
         return Err("#N/A FORECAST.ETS: values and timeline must have the same length.".into());
     }
-    if values.len() < 3 {
-        return Err("#NUM! FORECAST.ETS: at least 3 data points are required.".into());
+    // Two points are enough for Excel (a level and a trend); one is #DIV/0!.
+    if values.len() < 2 {
+        return Err("#DIV/0! FORECAST.ETS: at least 2 data points are required.".into());
     }
 
     let seasonality = seasonality.unwrap_or(1);
@@ -51,7 +52,7 @@ pub fn codcel_forecast_ets(
         preprocess_data(&values, &timeline, data_completion, aggregation, dates)?;
 
     let n = proc_values.len();
-    if n < 3 {
+    if n < 2 {
         return Err("#NUM! FORECAST.ETS: insufficient data after preprocessing.".into());
     }
 
@@ -90,6 +91,12 @@ pub fn codcel_forecast_ets(
         || (effective_target - model.timeline[model.n - 1]) / model.step_size > MAX_FORECAST_STEPS
     {
         return Err("#NUM! FORECAST.ETS: The target date is too far beyond the timeline".into());
+    }
+
+    // A target a whole step or more before the timeline's start is #NUM! in Excel
+    // (FORECAST.ETS(0, {2,4,6,8,10}, {1,2,3,4,5}); 0.01 is 0.02).
+    if effective_target <= model.timeline[0] - model.step_size {
+        return Err("#NUM! FORECAST.ETS: The target date is a step or more before the timeline".into());
     }
 
     // Get forecast

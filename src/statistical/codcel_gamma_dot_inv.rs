@@ -80,9 +80,9 @@ mod tests {
 
     #[test]
     fn test_gamma_dot_inv_invalid_probability_low() {
-        // Probability <= 0 should return an error
-        let result = codcel_gamma_dot_inv(0.0, 3.0, 2.0);
-        assert!(result.is_err());
+        // =GAMMA.INV(0, 3, 2) is 0 in Excel; a negative probability is #NUM!
+        assert_eq!(codcel_gamma_dot_inv(0.0, 3.0, 2.0).unwrap(), 0.0);
+        assert!(codcel_gamma_dot_inv(-0.1, 3.0, 2.0).is_err());
     }
 
     #[test]

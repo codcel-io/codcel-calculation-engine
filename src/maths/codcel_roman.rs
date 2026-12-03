@@ -121,7 +121,6 @@ pub fn codcel_roman(input: i32, form: Option<i32>) -> Result<String, Box<dyn Err
         }
     }
 
-    println!("ROMAN input: {input:}, form: {form}, result: {result}");
 
     Ok(result)
 }

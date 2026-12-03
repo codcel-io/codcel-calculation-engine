@@ -45,6 +45,57 @@ pub fn codcel_odd_l_price(
     frequency: i32,
     basis: Option<i32>,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
+    // Excel: a negative yield is #NUM! (=ODDLPRICE(…, 0.0375, -1, 100, 2)).
+    if yield_rate < 0.0 {
+        return Err("#NUM! ODDLPRICE: Yield cannot be negative".into());
+    }
+    odd_l_price_any_yield(settlement, maturity, last_interest, rate, yield_rate, redemption, frequency, basis)
+}
+
+/// ODDLPRICE without the check of the yield, for ODDLYIELD's solver, which tries negative yields.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn odd_l_price_any_yield(
+    settlement: DateTime<Utc>,
+    maturity: DateTime<Utc>,
+    last_interest: DateTime<Utc>,
+    rate: f64,
+    yield_rate: f64,
+    redemption: f64,
+    frequency: i32,
+    basis: Option<i32>,
+) -> Result<f64, Box<dyn Error + Send + Sync>> {
+    let terms = odd_l_price_terms(settlement, maturity, last_interest, rate, redemption, frequency, basis)?;
+    Ok(terms.price(yield_rate))
+}
+
+/// The parts of Excel's ODDLPRICE formula,
+/// PRICE = (redemption + Σ DC/NL × coupon) / (1 + Σ DSC/NL × yield / frequency) − Σ A/NL × coupon.
+pub(crate) struct OddLastTerms {
+    /// redemption + Σ DC/NL × coupon
+    pub(crate) paid_at_maturity: f64,
+    /// Σ DSC/NL
+    pub(crate) discount_periods: f64,
+    /// Σ A/NL × coupon
+    pub(crate) accrued: f64,
+    pub(crate) frequency: f64,
+}
+
+impl OddLastTerms {
+    pub(crate) fn price(&self, yield_rate: f64) -> f64 {
+        self.paid_at_maturity / (1.0 + self.discount_periods * (yield_rate / self.frequency)) - self.accrued
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn odd_l_price_terms(
+    settlement: DateTime<Utc>,
+    maturity: DateTime<Utc>,
+    last_interest: DateTime<Utc>,
+    rate: f64,
+    redemption: f64,
+    frequency: i32,
+    basis: Option<i32>,
+) -> Result<OddLastTerms, Box<dyn Error + Send + Sync>> {
     // Validate inputs
     if settlement >= maturity {
         return Err("#NUM! ODDLPRICE: Settlement date must be before maturity date".into());
@@ -72,7 +123,6 @@ pub fn codcel_odd_l_price(
 
     let freq = frequency as f64;
     let coupon = 100.0 * rate / freq;
-    let yld = yield_rate / freq;
     let months_per_period = 12 / frequency;
 
     // Generate quasi-coupon dates.
@@ -226,11 +276,12 @@ pub fn codcel_odd_l_price(
 
     // Apply the ODDLPRICE formula:
     // PRICE = (redemption + dc_nl_sum * coupon) / (1 + dsc_nl_sum * yld) - a_nl_sum * coupon
-    let numerator = redemption + dc_nl_sum * coupon;
-    let denominator = 1.0 + dsc_nl_sum.total() * yld;
-    let price = numerator / denominator - a_nl_sum * coupon;
-
-    Ok(price)
+    Ok(OddLastTerms {
+        paid_at_maturity: redemption + dc_nl_sum * coupon,
+        discount_periods: dsc_nl_sum.total(),
+        accrued: a_nl_sum * coupon,
+        frequency: freq,
+    })
 }
 
 /// Calculate day count for DC (coupon earned) computation.
@@ -503,6 +554,16 @@ fn is_leap_year(year: i32) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_negative_yield_is_num() {
+        use crate::excel_error::ExcelError;
+        use chrono::TimeZone;
+        let d = |y, m, day| Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date");
+        // =ODDLPRICE(DATE(2024,2,7), DATE(2024,6,15), DATE(2023,10,15), 0.0375, -1, 100, 2) is #NUM! in Excel
+        let err = codcel_odd_l_price(d(2024, 2, 7), d(2024, 6, 15), d(2023, 10, 15), 0.0375, -1.0, 100.0, 2, None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+    }
+
     use super::*;
     use chrono::TimeZone;
 

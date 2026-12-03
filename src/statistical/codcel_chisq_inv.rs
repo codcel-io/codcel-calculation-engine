@@ -17,10 +17,13 @@ pub fn codcel_chisq_inv(
     probability: f64,
     degrees_of_freedom: f64,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
+    // Excel truncates the degrees of freedom first: 0.5 is 0, #NUM!.
+    let degrees_of_freedom = degrees_of_freedom.trunc();
     crate::maths::check_values::check_distribution_parameters("CHISQ.INV", &[degrees_of_freedom])?;
     // Input validation
-    if !(0.0..=1.0).contains(&probability) {
-        return Err("#NUM! CHISQ.INV: Probability must be in the range [0, 1].".into());
+    // A left-tail probability of 1 would be an infinite statistic: #NUM! in Excel.
+    if !(0.0..1.0).contains(&probability) {
+        return Err("#NUM! CHISQ.INV: Probability must be in the range [0, 1).".into());
     }
     if degrees_of_freedom <= 0.0 {
         return Err("#NUM! CHISQ.INV: Degrees of freedom must be greater than 0.".into());
@@ -96,10 +99,9 @@ mod tests {
 
     #[test]
     fn test_chisq_inv_fractional_df() {
-        // =CHISQ.INV(0.5,2.5) in US format
-        // =CHISQ.INV(0,5;2,5) in German format
+        // =CHISQ.INV(0.5, 2.5) is 1.38629436112 in Excel: df 2.5 is truncated to 2, 2 ln 2
         let result = codcel_chisq_inv(0.5, 2.5).unwrap();
-        assert!((result - 1.87384776778088).abs() < 1e-10);
+        assert!((result - 2.0 * std::f64::consts::LN_2).abs() < 1e-10);
     }
 
     #[test]
@@ -112,10 +114,9 @@ mod tests {
 
     #[test]
     fn test_chisq_inv_one_probability() {
-        // =CHISQ.INV(1,3) in US format
-        // =CHISQ.INV(1;3) in German format
-        let result = codcel_chisq_inv(1.0, 3.0).unwrap();
-        assert!(result > 1e10); // Value where CDF of Chi-squared(3) = 1 is infinity, but we get a very large number
+        // =CHISQ.INV(1, 3) is #NUM! in Excel
+        let err = codcel_chisq_inv(1.0, 3.0).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
     }
 
     #[test]
@@ -180,5 +181,15 @@ mod tests {
         // =CHISQ.INV(1.5,1)
         let err = codcel_chisq_inv(1.5, 1.0).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+    }
+
+    #[test]
+    fn excel_truncates_df_and_excludes_a_probability_of_1() {
+        // =CHISQ.INV(0.5, 0.5) and =CHISQ.INV(1, 3) are #NUM! in Excel; =CHISQ.INV(0, 3) is 0
+        let err = codcel_chisq_inv(0.5, 0.5).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        let err = codcel_chisq_inv(1.0, 3.0).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(codcel_chisq_inv(0.0, 3.0).unwrap(), 0.0);
     }
 }

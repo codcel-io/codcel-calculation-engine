@@ -42,7 +42,8 @@ pub fn codcel_dcount(
     let count = matched
         .iter()
         .filter_map(|&i| data_rows.get(i).and_then(|row| row.get(field_idx)))
-        .filter(|cell| cell.f64(value_format).is_ok())
+        // A blank cell is no number (it would read as 0).
+        .filter(|cell| !matches!(cell, Value::None) && cell.f64(value_format).is_ok())
         .count() as i32;
 
     Ok(Value::I32(count))

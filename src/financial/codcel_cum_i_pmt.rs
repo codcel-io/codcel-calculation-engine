@@ -5,7 +5,7 @@
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
 use crate::compensated_sum::CompensatedSum;
-use crate::financial::helpers::ipmt;
+use crate::financial::helpers::interest;
 use std::error::Error;
 
 /// Calculates the cumulative interest paid between start_period and end_period.
@@ -55,8 +55,7 @@ pub fn codcel_cum_i_pmt(
     let mut cumulative_interest = CompensatedSum::new();
 
     for period in start_period..=end_period {
-        let ipmt = ipmt(rate, period, nper, pv, 0.0, payment_type)?;
-        cumulative_interest.add(ipmt);
+        cumulative_interest.add(interest(rate, period as f64, nper as f64, pv, 0.0, payment_type == 1));
     }
 
     Ok(cumulative_interest.total())
@@ -75,6 +74,11 @@ mod tests {
             chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
         }
         let err = codcel_cum_i_pmt(0.0, 10, 1000.0, 1, 2, 0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+        // =CUMIPMT(0.004, 360, 200000, 1, 12, 0.5) is #NUM! in Excel
+        use crate::value::Value;
+        let vf = crate::value_format::ValueFormat::default();
+        let err = crate::financial_base::cum_i_pmt(Value::F64(0.004), Value::F64(360.0), Value::F64(200000.0), Value::F64(1.0), Value::F64(12.0), Value::F64(0.5), &vf).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

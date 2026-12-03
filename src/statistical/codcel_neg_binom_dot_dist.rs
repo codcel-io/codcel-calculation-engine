@@ -23,8 +23,13 @@ pub fn codcel_neg_binom_dot_dist(
     cumulative: bool,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // Input validation
-    if !(0.0..=1.0).contains(&probability) {
-        return Err("#NUM! NEGBINOM.DIST: Probability must be between 0 and 1, inclusive.".into());
+    // Excel excludes both ends: NEGBINOM.DIST(10, 5, 0, TRUE) and (10, 5, 1, TRUE) are #NUM!.
+    if !(probability > 0.0 && probability < 1.0) {
+        return Err("#NUM! NEGBINOM.DIST: Probability must be greater than 0 and less than 1.".into());
+    }
+    // NEGBINOM.DIST(-1, 5, 0.25, TRUE) is #NUM! in Excel, not an empty sum.
+    if failures < 0 {
+        return Err("#NUM! NEGBINOM.DIST: Failures cannot be negative.".into());
     }
 
     if cumulative {
@@ -116,18 +121,16 @@ mod tests {
 
     #[test]
     fn test_neg_binom_dot_dist_probability_zero() {
-        // =NEGBINOM.DIST(10, 5, 0, FALSE) in US format
-        // =NEGBINOM.DIST(10; 5; 0; FALSE) in German format
-        let result = codcel_neg_binom_dot_dist(10, 5, 0.0, false).unwrap();
-        assert!((result - 0.0).abs() < 0.0001);
+        // =NEGBINOM.DIST(10, 5, 0, FALSE) is #NUM! in Excel
+        let err = codcel_neg_binom_dot_dist(10, 5, 0.0, false).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
     }
 
     #[test]
     fn test_neg_binom_dot_dist_probability_one() {
-        // =NEGBINOM.DIST(0, 5, 1, FALSE) in US format
-        // =NEGBINOM.DIST(0; 5; 1; FALSE) in German format
-        let result = codcel_neg_binom_dot_dist(0, 5, 1.0, false).unwrap();
-        assert!((result - 1.0).abs() < 0.0001);
+        // =NEGBINOM.DIST(0, 5, 1, FALSE) is #NUM! in Excel
+        let err = codcel_neg_binom_dot_dist(0, 5, 1.0, false).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
     }
 
     #[test]
@@ -143,5 +146,18 @@ mod tests {
         // =NEGBINOM.DIST(1,2,1.5,FALSE)
         let err = codcel_neg_binom_dot_dist(1, 2, 1.5, false).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+    }
+
+    #[test]
+    fn excel_excludes_probabilities_0_and_1_and_negative_failures() {
+        // =NEGBINOM.DIST(10, 5, 0, TRUE) and =NEGBINOM.DIST(-1, 5, 0.25, TRUE) are #NUM! in Excel
+        let err = codcel_neg_binom_dot_dist(10, 5, 0.0, true).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        let err = codcel_neg_binom_dot_dist(10, 5, 1.0, false).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        let err = codcel_neg_binom_dot_dist(-1, 5, 0.25, true).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        let err = codcel_neg_binom_dot_dist(-1, 5, 0.25, false).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
     }
 }

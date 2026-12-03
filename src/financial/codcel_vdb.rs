@@ -32,8 +32,11 @@ pub fn codcel_vdb(
     let factor = factor.unwrap_or(2.0);
     let no_switch = no_switch.unwrap_or(false);
 
-    // Validate inputs
-    // Excel: a life of 0 is #DIV/0!, a negative one #NUM!.
+    // Validate inputs (in Excel's order: =VDB(10000, 1000, 0, 0, 1) is #NUM!, =VDB(0, 0, 0, 0, 0)
+    // #DIV/0!). Excel calculates a cost below the salvage (=VDB(0, 1000, 5, 0, 1) is -1000).
+    if end_period > life {
+        return Err("#NUM! VDB: End period must not be after the end of the life.".into());
+    }
     if life == 0.0 {
         return Err("#DIV/0! VDB: The useful life (life) is zero.".into());
     }
@@ -43,58 +46,74 @@ pub fn codcel_vdb(
     if cost < 0.0 || salvage < 0.0 {
         return Err("#NUM! VDB: Both cost and salvage must be non-negative.".into());
     }
-    if salvage > cost {
-        return Err("#NUM! VDB: Salvage value cannot be greater than the initial cost.".into());
-    }
-    // Excel: a period past the asset's life is #NUM! (VDB(…, 0, 1E+300) also looped for ever).
-    if end_period > life {
-        return Err("#NUM! VDB: End period must not be after the end of the life.".into());
-    }
-    if start_period < 0.0 || end_period <= start_period {
-        return Err("#NUM! VDB: Start period must be non-negative, and end period must be greater than start period.".into());
+    if start_period < 0.0 || end_period < start_period {
+        return Err("#NUM! VDB: Start period must be non-negative, and end period must not be before start period.".into());
     }
     if factor <= 0.0 {
         return Err("#NUM! VDB: Factor must be greater than zero.".into());
     }
 
-    // Initialize variables
-    let mut depreciation = CompensatedSum::new();
-    let mut current_value = cost;
-    let mut period = 1.0; // Start at the first period
+    // Excel walks the life in whole periods. The book value at a fractional start period is the
+    // value at the whole period before it less that fraction of the period's declining balance
+    // depreciation; from the start period the walk goes on in whole periods counted from it
+    // (the last one possibly a fraction), each depreciating its fraction of a whole period's
+    // depreciation. =VDB(10000, 1000, 5, 0.5, 1) is (10000 − 0.5 × 4000) × 0.4 × 0.5 = 1600 and
+    // =VDB(10000, 1000, 5, 1.5, 2.5) is (6000 − 0.5 × 2400) × 0.4 = 1920 in Excel.
+    let rate = factor / life;
+    let mut book = cost;
+    let mut switched_rate: Option<f64> = None;
 
-    // Iteratively calculate depreciation over the specified periods
-    while period <= end_period {
-        // Declining balance depreciation for the current period
-        let db_depreciation = (current_value * factor / life).min(current_value - salvage);
-
-        // Check if we should switch to straight-line
+    // One step of `length` periods from time `t`: its depreciation.
+    let step = |book: f64, t: f64, length: f64, switched_rate: &mut Option<f64>| -> f64 {
+        if let Some(sl) = *switched_rate {
+            return sl * length;
+        }
+        let declining = book * rate;
         if !no_switch {
-            let remaining_life = life - period + 1.0;
+            // Straight-line once it depreciates more than the declining balance would.
+            let remaining_life = life - t;
             if remaining_life > 0.0 {
-                let sl_depreciation = (current_value - salvage) / remaining_life;
-
-                if sl_depreciation >= db_depreciation {
-                    // Switch to straight-line for this and all remaining periods
-                    while period <= end_period {
-                        if period > start_period {
-                            depreciation.add(sl_depreciation);
-                        }
-                        period += 1.0;
-                    }
-                    return Ok(depreciation.total());
+                let sl = (book - salvage) / remaining_life;
+                if sl > declining {
+                    *switched_rate = Some(sl);
+                    return sl * length;
                 }
             }
         }
+        // The declining balance stops at the salvage.
+        declining.min(book - salvage) * length
+    };
 
-        // Apply declining balance depreciation
-        if period > start_period {
-            depreciation.add(db_depreciation);
+    // The book value at the start period.
+    let whole_start = start_period.floor();
+    let mut t = 0.0_f64;
+    while t < whole_start {
+        book -= step(book, t, 1.0, &mut switched_rate);
+        t += 1.0;
+        if switched_rate.is_some() {
+            // Straight-line from here on: the rest of the way to the start in one go.
+            book -= step(book, t, whole_start - t, &mut switched_rate);
+            t = whole_start;
         }
+    }
+    if start_period > whole_start {
+        book -= (start_period - whole_start) * book * rate;
+        switched_rate = None;
+    }
 
-        // Update current value of the asset
-        current_value -= db_depreciation;
-
-        period += 1.0;
+    // The depreciation from the start period to the end period.
+    let mut depreciation = CompensatedSum::new();
+    let mut t = start_period;
+    while t < end_period {
+        let length = (end_period - t).min(1.0);
+        if let Some(sl) = switched_rate {
+            depreciation.add(sl * (end_period - t));
+            break;
+        }
+        let amount = step(book, t, length, &mut switched_rate);
+        depreciation.add(amount);
+        book -= amount;
+        t += length;
     }
 
     Ok(depreciation.total())
@@ -128,9 +147,6 @@ mod tests {
         assert!(codcel_vdb(-10000.0, 1000.0, 10.0, 0.0, 1.0, None, None).is_err());
         assert!(codcel_vdb(10000.0, -1000.0, 10.0, 0.0, 1.0, None, None).is_err());
 
-        // Salvage value cannot be greater than the initial cost
-        assert!(codcel_vdb(1000.0, 10000.0, 10.0, 0.0, 1.0, None, None).is_err());
-
         // Start period must be non-negative, and end period must be greater than start period
         assert!(codcel_vdb(10000.0, 1000.0, 10.0, -1.0, 1.0, None, None).is_err());
         assert!(codcel_vdb(10000.0, 1000.0, 10.0, 2.0, 1.0, None, None).is_err());
@@ -152,5 +168,58 @@ mod tests {
         // =VDB(0, 0, 0, 0, 0) is #DIV/0! in Excel.
         let err = codcel_vdb(0.0, 0.0, 0.0, 0.0, 0.0, None, None).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Div0, "{err}");
+        // =VDB(10000, 1000, 0, 0, 1) is #NUM! in Excel.
+        let err = codcel_vdb(10000.0, 1000.0, 0.0, 0.0, 1.0, None, None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+    }
+
+    #[test]
+    fn matches_excel_for_edge_inputs() {
+        // =VDB(0, 1000, 5, 0, 1) is -1000 in Excel
+        assert_eq!(codcel_vdb(0.0, 1000.0, 5.0, 0.0, 1.0, None, None).unwrap(), -1000.0);
+        // =VDB(0.5, 1000, 5, 0, 1) is -999.5 in Excel
+        assert_eq!(codcel_vdb(0.5, 1000.0, 5.0, 0.0, 1.0, None, None).unwrap(), -999.5);
+        // =VDB(10000, 1000, 5, 0, 0) is 0 in Excel
+        assert_eq!(codcel_vdb(10000.0, 1000.0, 5.0, 0.0, 0.0, None, None).unwrap(), 0.0);
+        // =VDB(10000, 1000, 5, 0.5, 1) is 1600 in Excel
+        assert!((codcel_vdb(10000.0, 1000.0, 5.0, 0.5, 1.0, None, None).unwrap() - 1600.0).abs() < 1e-9);
+        // =VDB(10000, 1000, 5, 0, 0.5) is 2000 in Excel
+        assert!((codcel_vdb(10000.0, 1000.0, 5.0, 0.0, 0.5, None, None).unwrap() - 2000.0).abs() < 1e-9);
+        // =VDB(2400, 300, 10, 0, 0.875, 1.5) is 315 in Excel
+        assert!((codcel_vdb(2400.0, 300.0, 10.0, 0.0, 0.875, Some(1.5), None).unwrap() - 315.0).abs() < 1e-9);
+        // =VDB(2400, 300, 120, 6, 18) is 396.306053264751 in Excel
+        assert!((codcel_vdb(2400.0, 300.0, 120.0, 6.0, 18.0, None, None).unwrap() - 396.306053264751).abs() < 1e-9);
+    }
+}
+#[cfg(test)]
+mod fractional_periods {
+    use super::*;
+
+    #[test]
+    fn fractional_periods_match_excel() {
+        // (cost, salvage, life, start, end, factor, no_switch, Excel's VDB)
+        type Case = (f64, f64, f64, f64, f64, Option<f64>, Option<bool>, f64);
+        let cases: &[Case] = &[
+            (10000.0, 1000.0, 5.0, 1.5, 2.5, None, None, 1920.0),
+            (10000.0, 1000.0, 5.0, 0.0, 4.5, None, None, 8852.0),
+            (10000.0, 1000.0, 5.0, 3.5, 5.0, None, None, 709.6),
+            (10000.0, 1000.0, 5.5, 0.0, 5.5, None, None, 8978.2088),
+            (2400.0, 300.0, 10.0, 0.3, 7.7, None, None, 1820.7319),
+            (10000.0, 1000.0, 5.0, 0.5, 2.5, Some(2.0), Some(true), 5120.0),
+            (10000.0, 1000.0, 5.0, 4.2, 4.7, None, None, 96.16),
+            (10000.0, 1000.0, 5.0, 3.2, 4.7, None, None, 891.04),
+            (10000.0, 1000.0, 5.0, 1.2, 2.7, None, None, 2870.4),
+            (10000.0, 1000.0, 5.0, 2.0, 4.0, None, None, 2304.0),
+            (10000.0, 1000.0, 5.5, 4.0, 5.5, None, None, 618.1241),
+            (0.0, 1000.0, 5.0, 0.0, 3.0, None, None, -1000.0),
+            (0.0, 1000.0, 5.0, 1.0, 3.0, None, None, 0.0),
+            (10000.0, 1000.0, 5.0, 0.0, 5.0, Some(1.2), None, 9000.0),
+            (10000.0, 1000.0, 5.0, 2.2, 5.0, Some(1.2), None, 4498.752),
+        ];
+        for c in cases {
+            let got = codcel_vdb(c.0, c.1, c.2, c.3, c.4, c.5, c.6).unwrap();
+            // Excel's values as shown, to 4 decimals.
+            assert!((got - c.7).abs() < 1e-4, "VDB{:?} is {got}, Excel {}", c, c.7);
+        }
     }
 }

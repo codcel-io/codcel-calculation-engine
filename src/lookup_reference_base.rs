@@ -69,6 +69,15 @@ pub fn choose(
     values: Vec<Value>,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    // A one-cell index (`CHOOSE(A1, "a", "b")`) is that cell's value: =CHOOSE(A1, "a", "b") with
+    // A1 = 2 is "b" in Excel, and with A1 = #N/A it is #N/A.
+    let indices = match &indices {
+        Value::VecValue(row) | Value::OptionVecValue(Some(row)) if row.len() == 1 => indices.into_single_value(),
+        Value::AreaValue(rows) | Value::OptionAreaValue(Some(rows)) if rows.len() == 1 && rows[0].len() == 1 => {
+            indices.into_single_value()
+        }
+        _ => indices,
+    };
     // One index: the argument it picks, as it is (a value, or a whole range: `CHOOSE(2, 1,
     // A1:A3)` is A1:A3), so a function reading it sees what Excel's CHOOSE returns.
     if !matches!(
@@ -722,5 +731,22 @@ mod lookup_2d_tests {
         );
         assert_eq!(index_array(table.clone(), Value::I32(0), Value::I32(0), &vf).unwrap(), table);
         assert!(index_array(table, Value::I32(0), Value::I32(3), &vf).is_err());
+    }
+}
+
+#[cfg(test)]
+mod choose_tests {
+    use super::*;
+
+    #[test]
+    fn choose_one_cell_index_is_its_value() {
+        let f = ValueFormat::default();
+        let args = vec![Value::String("a".into()), Value::String("b".into())];
+        // =CHOOSE(A1, "a", "b") with A1 = 2 is "b" in Excel
+        let r = choose(Value::AreaValue(vec![vec![Value::F64(2.0)]]), args.clone(), &f).unwrap();
+        assert_eq!(r, Value::String("b".into()));
+        // =CHOOSE(A1, "a", "b") with A1 = #N/A is #N/A in Excel
+        let e = choose(Value::AreaValue(vec![vec![Value::Error(ExcelError::Na)]]), args, &f).unwrap_err();
+        assert_eq!(ExcelError::from_err(e.as_ref()), ExcelError::Na);
     }
 }

@@ -4,7 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
-use crate::financial::codcel_odd_f_price::codcel_odd_f_price;
+use crate::financial::codcel_odd_f_price::odd_f_price_any_yield;
 use crate::financial::root_finding::solve_rate_numeric;
 use chrono::{DateTime, Utc};
 use std::error::Error;
@@ -59,7 +59,7 @@ pub fn codcel_odd_f_yield(
 
     // Helper closure: compute ODDFPRICE at a given yield
     let price_at_yield = |y: f64| -> Result<f64, Box<dyn Error + Send + Sync>> {
-        codcel_odd_f_price(
+        odd_f_price_any_yield(
             settlement,
             maturity,
             issue,
@@ -96,6 +96,15 @@ pub fn codcel_odd_f_yield(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn negative_yields_are_found() {
+        // =ODDFYIELD(DATE(2024,11,11), DATE(2036,3,1), DATE(2024,10,15), DATE(2025,3,1), 0.0575,
+        // 84.5, 0.5, 2) is -0.040870750494643455 in Excel, whose solver stops early: ODDFPRICE
+        // there is 2.0E-9 off 84.5, at the engine's -0.04087075049102175 2.8E-14.
+        let got = codcel_odd_f_yield(dt(2024, 11, 11), dt(2036, 3, 1), dt(2024, 10, 15), dt(2025, 3, 1), 0.0575, 84.5, 0.5, 2, None).unwrap();
+        assert!((got - -0.040870750494643455).abs() < 1e-11, "{got}");
+    }
+
     use super::*;
     use chrono::TimeZone;
 

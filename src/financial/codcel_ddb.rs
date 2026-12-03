@@ -24,56 +24,36 @@ pub fn codcel_ddb(
     period: f64,
     factor: Option<f64>,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
-    // Input validation
-    if cost <= 0.0 || salvage < 0.0 || life <= 0.0 || period <= 0.0 {
+    // Excel rejects a negative cost or salvage, a life or period that is not positive, and a
+    // period past the life; a cost of 0, or below the salvage, depreciates by 0.
+    let factor = factor.unwrap_or(2.0);
+    if cost < 0.0 || salvage < 0.0 || life <= 0.0 || period <= 0.0 || factor <= 0.0 {
         return Err("#NUM! DDB: Invalid input parameters".into());
     }
     if period > life {
-        return Ok(0.0);
+        return Err("#NUM! DDB: The period must not be after the end of the life.".into());
     }
 
-    // Default factor is 2 (double declining)
-    let factor = factor.unwrap_or(2.0);
-
-    // Calculate the depreciation rate
-    let rate = factor / life;
-
-    // Handle the case where calculated depreciation would push book value below salvage
-    let mut book_value = cost;
-
-    for current_period in 1..=period.ceil() as i32 {
-        let depreciation = book_value * rate;
-
-        // If this is our target period
-        if current_period as f64 == period {
-            // For partial periods, prorate the depreciation
-            let partial = period.fract();
-            if partial > 0.0 {
-                let full_period_depreciation = depreciation;
-                return Ok(full_period_depreciation * partial);
-            }
-            // Check if this depreciation would push us below salvage value
-            if (book_value - depreciation) < salvage {
-                return Ok(book_value - salvage);
-            }
-            return Ok(depreciation);
+    // Excel's closed form: the period's depreciation is the book value before it,
+    // cost × (1 − rate)^(period − 1), less the book value after it, but no lower than the
+    // salvage and never below 0. A period below 1 is period 1 (=DDB(10000, 1000, 5, 0.5) is
+    // 4000) and a fractional one above it is calculated as it is (=DDB(10000, 1000, 5, 1.5) is
+    // 3098.38667…). A rate of 1 or more depreciates everything in the first period.
+    let period = period.max(1.0);
+    let mut rate = factor / life;
+    let old_value = if rate >= 1.0 {
+        rate = 1.0;
+        if period == 1.0 {
+            cost
+        } else {
+            0.0
         }
-
-        // For all periods before our target
-        if (book_value - depreciation) < salvage {
-            book_value = salvage;
-            break;
-        }
-
-        book_value -= depreciation;
-    }
-
-    // If we've already hit salvage value, return 0
-    if book_value <= salvage {
-        return Ok(0.0);
-    }
-
-    Ok(book_value * rate)
+    } else {
+        cost * crate::portable_math::powf(1.0 - rate, period - 1.0)
+    };
+    let new_value = cost * crate::portable_math::powf(1.0 - rate, period);
+    let depreciation = if new_value < salvage { old_value - salvage } else { old_value - new_value };
+    Ok(depreciation.max(0.0))
 }
 
 #[cfg(test)]
@@ -113,5 +93,28 @@ mod tests {
         }
         let err = codcel_ddb(1000.0, 100.0, 0.0, 1.0, None).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+        // =DDB(10000, 1000, 0.5, 1) is #NUM! in Excel
+        let err = codcel_ddb(10000.0, 1000.0, 0.5, 1.0, None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+    }
+
+    #[test]
+    fn matches_excel_for_edge_inputs() {
+        // =DDB(0, 1000, 5, 1) is 0 in Excel
+        assert_eq!(codcel_ddb(0.0, 1000.0, 5.0, 1.0, None).unwrap(), 0.0);
+        // =DDB(0.5, 1000, 5, 1) is 0 in Excel
+        assert_eq!(codcel_ddb(0.5, 1000.0, 5.0, 1.0, None).unwrap(), 0.0);
+        // =DDB(10000, 1000, 5, 0.5) is 4000 in Excel
+        assert_eq!(codcel_ddb(10000.0, 1000.0, 5.0, 0.5, None).unwrap(), 4000.0);
+        // =DDB(10000, 1000, 5, 1.5) is 3098.3867 and =DDB(10000, 1000, 5, 4.5) 669.2515 in Excel
+        assert!((codcel_ddb(10000.0, 1000.0, 5.0, 1.5, None).unwrap() - 3098.3867).abs() < 1e-4);
+        assert!((codcel_ddb(10000.0, 1000.0, 5.0, 4.5, None).unwrap() - 669.2515).abs() < 1e-4);
+        // =DDB(10000, 1000, 4.5, 4.5) is 278.0453 and =DDB(10000, 1000, 1, 1, 3) 9000 in Excel
+        assert!((codcel_ddb(10000.0, 1000.0, 4.5, 4.5, None).unwrap() - 278.0453).abs() < 1e-4);
+        assert_eq!(codcel_ddb(10000.0, 1000.0, 1.0, 1.0, Some(3.0)).unwrap(), 9000.0);
+        // a huge period is calculated at once: =DDB(10000, 1000, 1E+300, 1E+300) is 0
+        assert_eq!(codcel_ddb(10000.0, 1000.0, 1e300, 1e300, None).unwrap(), 0.0);
+        // the last period stops at the salvage: =DDB(10000, 1000, 5, 5) is 296 in Excel
+        assert!((codcel_ddb(10000.0, 1000.0, 5.0, 5.0, None).unwrap() - 296.0).abs() < 1e-9);
     }
 }

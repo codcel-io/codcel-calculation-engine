@@ -10,12 +10,16 @@ use std::error::Error;
 
 /// Excel-compatible `BESSELJ` that returns the Bessel function of the first kind J_n(x).
 /// - `x`: the value at which to evaluate the function.
-/// - `n`: the order of the Bessel function (negative orders use `(-1)^n` symmetry).
+/// - `n`: the order of the Bessel function (must be non-negative; a negative order is #NUM! as in Excel).
 ///   Returns J_n(x), or an error when input is NaN or computation overflows.
 pub fn codcel_bessel_j(x: f64, n: i32) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // Handle invalid input
     if x.is_nan() {
         return Err("Input x is NaN".into());
+    }
+    // Excel: a negative order is #NUM! (it does not use the I_{-n}/J_{-n} symmetry).
+    if n < 0 {
+        return Err("#NUM! BESSELJ: n must be non-negative".into());
     }
 
     // Special case for x = 0, Jn(x) = 0 for n > 0, and J0(0) = 1
@@ -23,9 +27,7 @@ pub fn codcel_bessel_j(x: f64, n: i32) -> Result<f64, Box<dyn Error + Send + Syn
         return if n == 0 { Ok(1.0) } else { Ok(0.0) };
     }
 
-    // For negative orders, use the relation J_{-n}(x) = (-1)^n * J_n(x)
-    let n_abs = n.abs();
-    let sign_correction = if n < 0 && n % 2 != 0 { -1.0 } else { 1.0 };
+    let n_abs = n;
 
     // Initialize variables for series calculation
     let mut sum = CompensatedSum::new();
@@ -64,7 +66,7 @@ pub fn codcel_bessel_j(x: f64, n: i32) -> Result<f64, Box<dyn Error + Send + Syn
         return Err("#NUM! BESSELJ: Computation resulted in NaN".into());
     }
 
-    Ok(sign_correction * sum.total())
+    Ok(sum.total())
 }
 
 #[cfg(test)]
@@ -100,11 +102,9 @@ mod tests {
 
     #[test]
     fn test_bessel_j_negative_order() {
-        // =BESSELJ(1, -1) in US format
-        // =BESSELJ(1; -1) in German format
-        let result = codcel_bessel_j(1.0, -1).unwrap();
-        println!("{result}");
-        assert!((result - (-0.44005058574493355)).abs() < 0.0001);
+        // =BESSELJ(2.5, -1) is #NUM! in Excel
+        let err = codcel_bessel_j(2.5, -1).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num);
     }
 
     #[test]

@@ -23,8 +23,9 @@ pub fn codcel_beta_dot_inv(
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     crate::maths::check_values::check_distribution_parameters("BETA.INV", &[alpha, beta])?;
     // Parameter validation
-    if !(0.0..=1.0).contains(&probability) {
-        return Err("#NUM! BETA.INV: Probability must be between 0 and 1".into());
+    // Excel excludes both ends: BETA.INV(0, 2, 3) and BETA.INV(1, 2, 3) are #NUM!.
+    if !(probability > 0.0 && probability < 1.0) {
+        return Err("#NUM! BETA.INV: Probability must be greater than 0 and less than 1".into());
     }
 
     if alpha <= 0.0 {
@@ -100,18 +101,16 @@ mod tests {
 
     #[test]
     fn test_beta_inv_boundary_p_zero() {
-        // =BETA.INV(0,2,3) in US format
-        // =BETA.INV(0;2;3) in German format
-        let result = codcel_beta_dot_inv(0.0, 2.0, 3.0, None, None).unwrap();
-        assert_eq!(result, 0.0); // Inverse of Beta(2,3) CDF at p=0 is x=0
+        // =BETA.INV(0, 2, 3) is #NUM! in Excel
+        let err = codcel_beta_dot_inv(0.0, 2.0, 3.0, None, None).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
     }
 
     #[test]
     fn test_beta_inv_boundary_p_one() {
-        // =BETA.INV(1,2,3) in US format
-        // =BETA.INV(1;2;3) in German format
-        let result = codcel_beta_dot_inv(1.0, 2.0, 3.0, None, None).unwrap();
-        assert_eq!(result, 1.0); // Inverse of Beta(2,3) CDF at p=1 is x=1
+        // =BETA.INV(1, 2, 3) is #NUM! in Excel
+        let err = codcel_beta_dot_inv(1.0, 2.0, 3.0, None, None).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
     }
 
     #[test]
@@ -160,5 +159,14 @@ mod tests {
         // =BETA.INV(1.5,1,1)
         let err = codcel_beta_dot_inv(1.5, 1.0, 1.0, None, None).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+    }
+
+    #[test]
+    fn excel_excludes_probabilities_0_and_1() {
+        // =BETA.INV(0, 2, 3) and =BETA.INV(1, 2, 3) are #NUM! in Excel
+        let err = codcel_beta_dot_inv(0.0, 2.0, 3.0, None, None).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        let err = codcel_beta_dot_inv(1.0, 2.0, 3.0, None, None).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
     }
 }

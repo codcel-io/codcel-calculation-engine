@@ -14,6 +14,8 @@ use std::error::Error;
 /// Returns the two-tailed probability (area in both tails beyond ±x),
 /// or an error when inputs are outside the allowed range.
 pub fn codcel_t_dist_2t(x: f64, degrees_freedom: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
+    // Excel truncates the degrees of freedom first: 0.5 is 0, #NUM!.
+    let degrees_freedom = degrees_freedom.trunc();
     if degrees_freedom <= 0.0 {
         return Err("#NUM! T.DIST.2T: Degrees of freedom must be greater than 0.".into());
     }
@@ -131,5 +133,13 @@ mod tests {
         // =T.DIST.2T(-1,1)
         let err = codcel_t_dist_2t(-1.0, 1.0).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+    }
+
+    #[test]
+    fn excel_truncates_the_degrees_of_freedom() {
+        // =T.DIST.2T(1.5, 0.5) is #NUM! in Excel, and =T.DIST.2T(1.5, 2.5) is T.DIST.2T(1.5, 2)
+        let err = codcel_t_dist_2t(1.5, 0.5).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(codcel_t_dist_2t(1.5, 2.5).unwrap(), codcel_t_dist_2t(1.5, 2.0).unwrap());
     }
 }

@@ -20,8 +20,9 @@ pub fn codcel_gamma_inv(
     beta: f64,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     crate::maths::check_values::check_distribution_parameters("GAMMAINV", &[alpha, beta])?;
-    if probability <= 0.0 || probability >= 1.0 {
-        return Err("#NUM! GAMMAINV: Probability must be between 0 and 1 (exclusive).".into());
+    // GAMMAINV(0, 3, 2) is 0 in Excel, the left end; 1 would be infinite, #NUM!.
+    if !(0.0..1.0).contains(&probability) {
+        return Err("#NUM! GAMMAINV: Probability must be in the range [0, 1).".into());
     }
     if alpha <= 0.0 {
         return Err("#NUM! GAMMAINV: alpha must be greater than 0.".into());
@@ -125,9 +126,8 @@ mod tests {
 
     #[test]
     fn test_gamma_inv_probability_zero() {
-        // Probability = 0 should return an error
-        let result = codcel_gamma_inv(0.0, 3.0, 2.0);
-        assert!(result.is_err());
+        // =GAMMAINV(0, 3, 2) is 0 in Excel
+        assert_eq!(codcel_gamma_inv(0.0, 3.0, 2.0).unwrap(), 0.0);
     }
 
     #[test]
@@ -186,5 +186,13 @@ mod tests {
         use crate::excel_error::ExcelError;
         let err = codcel_gamma_inv(0.0, 0.0, 0.0).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+    }
+
+    #[test]
+    fn a_probability_of_0_is_0() {
+        // =GAMMAINV(0, 3, 2) is 0 in Excel; =GAMMAINV(1, 3, 2) is #NUM!
+        assert_eq!(codcel_gamma_inv(0.0, 3.0, 2.0).unwrap(), 0.0);
+        let err = codcel_gamma_inv(1.0, 3.0, 2.0).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
     }
 }

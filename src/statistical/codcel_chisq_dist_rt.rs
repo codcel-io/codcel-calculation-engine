@@ -16,6 +16,8 @@ pub fn codcel_chisq_dist_rt(
     x: f64,
     degrees_of_freedom: f64,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
+    // Excel truncates the degrees of freedom first: 0.5 is 0, #NUM!.
+    let degrees_of_freedom = degrees_of_freedom.trunc();
     // Input validation
     if x < 0.0 {
         return Err("#NUM! CHISQ.DIST.RT: x must be greater than or equal to 0.".into());
@@ -89,10 +91,9 @@ mod tests {
 
     #[test]
     fn test_chisq_dist_rt_fractional_df() {
-        // =CHISQ.DIST.RT(2,2.5) in US format
-        // =CHISQ.DIST.RT(2;2,5) in German format
+        // =CHISQ.DIST.RT(2, 2.5) is 0.367879441171 in Excel: df 2.5 is truncated to 2, e^-1
         let result = codcel_chisq_dist_rt(2.0, 2.5).unwrap();
-        assert!((result - 0.473788779643342).abs() < 1e-10); // Right-tailed probability of Chi-squared(2.5) at x=2
+        assert!((result - (-1.0f64).exp()).abs() < 1e-14);
     }
 
     #[test]
@@ -158,5 +159,12 @@ mod tests {
         // =CHISQ.DIST.RT(-1,1)
         let err = codcel_chisq_dist_rt(-1.0, 1.0).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+    }
+
+    #[test]
+    fn excel_truncates_the_degrees_of_freedom() {
+        // =CHISQ.DIST.RT(2, 0.5) is #NUM! in Excel
+        let err = codcel_chisq_dist_rt(2.0, 0.5).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
     }
 }

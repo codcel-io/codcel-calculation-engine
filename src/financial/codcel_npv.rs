@@ -19,6 +19,10 @@ pub fn codcel_npv(rate: f64, cash_flows: Vec<f64>) -> Result<f64, Box<dyn Error 
     if cash_flows.is_empty() {
         return Err("NPV: Cash flows cannot be empty".into());
     }
+    // =NPV(-1, -100, 60, 70) is #DIV/0! in Excel.
+    if rate == -1.0 {
+        return Err("#DIV/0! NPV: The rate is -1".into());
+    }
 
     let npv = cash_flows
         .iter()
@@ -36,6 +40,13 @@ mod tests {
     // Expected values below are Excel's own cached results for the formula shown
     // against each case. NPV is closed form, so the tolerance is tighter than the 1e-6
     // used for the iterative solvers.
+
+    #[test]
+    fn a_rate_of_minus_one_is_div0() {
+        // =NPV(-1, -100, 60, 70) is #DIV/0! in Excel
+        let err = codcel_npv(-1.0, vec![-100.0, 60.0, 70.0]).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Div0, "{err}");
+    }
 
     #[test]
     fn test_npv_basic_indiv() {

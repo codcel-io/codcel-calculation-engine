@@ -717,8 +717,17 @@ pub fn networkdays_intl(
     let start = start_date.date_time(value_format)?;
     let end = end_date.date_time(value_format)?;
 
+    // A one-cell range holding an error is that error (a blank one stays a range: it is 0, #NUM!,
+    // while an omitted weekend is 1).
+    let weekend = match weekend.clone().into_single_value() {
+        error @ Value::Error(_) => error,
+        _ => weekend,
+    };
     let weekend_mask = match &weekend {
         Value::None => parse_weekend_mask(1)?,
+        // An error weekend is #VALUE! here, not the error itself
+        // (=NETWORKDAYS.INTL(DATE(2024,3,1), DATE(2024,3,31), #N/A) is #VALUE! in Excel).
+        Value::Error(_) => return Err("#VALUE! NETWORKDAYS.INTL: invalid weekend".into()),
         Value::String(s) => parse_weekend_string(s)?,
         _ => {
             let code = weekend.i32(value_format)?;
@@ -796,8 +805,17 @@ pub fn workday_intl(
         return Ok(Value::ChronoDateTime(start));
     }
 
+    // A one-cell range holding an error is that error (a blank one stays a range: it is 0, #NUM!,
+    // while an omitted weekend is 1).
+    let weekend = match weekend.clone().into_single_value() {
+        error @ Value::Error(_) => error,
+        _ => weekend,
+    };
     let weekend_mask = match &weekend {
         Value::None => parse_weekend_mask(1)?,
+        // An error weekend is #NUM! here, not the error itself
+        // (=WORKDAY.INTL(DATE(2024,3,1), 10, #N/A) is #NUM! in Excel).
+        Value::Error(_) => return Err("#NUM! WORKDAY.INTL: invalid weekend".into()),
         Value::String(s) => parse_weekend_string(s)?,
         _ => {
             let code = weekend.i32(value_format)?;
@@ -870,6 +888,20 @@ pub fn year_frac(
 mod tests {
     use super::*;
     use chrono::TimeZone;
+    use crate::excel_error::ExcelError;
+
+    #[test]
+    fn intl_error_weekend_is_excels_error() {
+        let f = ValueFormat::default();
+        let day = |m: u32, d: u32| Value::ChronoDateTime(Utc.with_ymd_and_hms(2024, m, d, 0, 0, 0).single().expect("a UTC date"));
+        let na = || Value::AreaValue(vec![vec![Value::Error(ExcelError::Na)]]);
+        // =NETWORKDAYS.INTL(DATE(2024,3,1), DATE(2024,3,31), #N/A) is #VALUE! in Excel
+        let e = networkdays_intl(day(3, 1), day(3, 31), na(), Value::None, &f).unwrap_err();
+        assert_eq!(ExcelError::from_err(e.as_ref()), ExcelError::Value);
+        // =WORKDAY.INTL(DATE(2024,3,1), 10, #N/A) is #NUM! in Excel
+        let e = workday_intl(day(3, 1), Value::F64(10.0), na(), Value::None, &f).unwrap_err();
+        assert_eq!(ExcelError::from_err(e.as_ref()), ExcelError::Num);
+    }
 
     /// Excel's own mapping, spot-checked against what Excel displays for each
     /// serial. Serial 60 is the phantom 29 February 1900 and has no true date.

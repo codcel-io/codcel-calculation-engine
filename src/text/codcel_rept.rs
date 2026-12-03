@@ -16,7 +16,11 @@ pub fn codcel_rept<S: AsRef<str>>(
     text: S,
     number_times: i32,
 ) -> Result<String, Box<dyn Error + Send + Sync>> {
-    if number_times <= 0 {
+    // A negative count is #VALUE! (=REPT("ab", -1) is #VALUE! in Excel).
+    if number_times < 0 {
+        return Err("#VALUE! REPT: The number of times cannot be negative.".into());
+    }
+    if number_times == 0 {
         return Ok(String::new());
     }
 
@@ -67,11 +71,9 @@ mod tests {
 
     #[test]
     fn test_rept_negative_times() {
-        // =REPT("abc", -3) in US format
-        // =REPT("abc"; -3) in German format
-        let result = codcel_rept("abc", -3).unwrap();
-        println!("{result}");
-        assert_eq!(result, "");
+        // =REPT("ab", -1) is #VALUE! in Excel
+        let err = codcel_rept("ab", -1).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Value);
     }
 
     #[test]

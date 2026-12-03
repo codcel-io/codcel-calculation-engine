@@ -56,6 +56,11 @@ pub fn codcel_amor_degrc(
     if rate <= 0.0 {
         return Err("#NUM! AMORDEGRC: Rate must be positive".into());
     }
+    // Excel: an asset life (1 / rate) of 2 periods or less is #NUM!
+    // (=AMORDEGRC(2400, DATE(2024,1,1), DATE(2024,12,31), 300, 1, 0.5) is #NUM!, with 0.49 it is 318).
+    if 1.0 / rate <= 2.0 {
+        return Err("#NUM! AMORDEGRC: The asset life (1 / rate) must be more than 2 periods".into());
+    }
     if cost < salvage_value {
         return Err("#NUM! AMORDEGRC: Cost must be greater than or equal to salvage value".into());
     }
@@ -169,5 +174,10 @@ mod tests {
         }
         let err = codcel_amor_degrc(-1.0, d(2024, 1, 1), d(2024, 12, 31), 0.0, 1, 0.15, None).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+        // =AMORDEGRC(2400, DATE(2024,1,1), DATE(2024,12,31), 300, 1, 0.5) is #NUM! in Excel
+        let err = codcel_amor_degrc(2400.0, d(2024, 1, 1), d(2024, 12, 31), 300.0, 1, 0.5, None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+        // =AMORDEGRC(2400, DATE(2024,1,1), DATE(2024,12,31), 300, 1, 0.49) is 318 in Excel
+        assert_eq!(codcel_amor_degrc(2400.0, d(2024, 1, 1), d(2024, 12, 31), 300.0, 1, 0.49, None).unwrap(), 318);
     }
 }

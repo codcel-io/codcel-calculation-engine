@@ -24,12 +24,13 @@ pub fn codcel_crit_binom(
         return Err("#NUM! CRITBINOM: Number of trials must be non-negative".into());
     }
 
-    if !(0.0..=1.0).contains(&probability) {
-        return Err("#NUM! CRITBINOM: Probability must be between 0 and 1".into());
+    // Excel excludes both ends of each: CRITBINOM(10, 0, 0.75) and CRITBINOM(10, 0.5, 1) are #NUM!.
+    if !(probability > 0.0 && probability < 1.0) {
+        return Err("#NUM! CRITBINOM: Probability must be greater than 0 and less than 1".into());
     }
 
-    if !(0.0..=1.0).contains(&alpha) {
-        return Err("#NUM! CRITBINOM: Alpha must be between 0 and 1".into());
+    if !(alpha > 0.0 && alpha < 1.0) {
+        return Err("#NUM! CRITBINOM: Alpha must be greater than 0 and less than 1".into());
     }
 
     let binomial = statrs::distribution::Binomial::new(probability, trials as u64)
@@ -126,20 +127,16 @@ mod tests {
 
     #[test]
     fn test_crit_binom_alpha_zero() {
-        // =CRITBINOM(10, 0.5, 0) in US format
-        // =CRITBINOM(10; 0,5; 0) in German format
-        let result = codcel_crit_binom(10, 0.5, 0.0).unwrap();
-        println!("{result}");
-        assert_eq!(result, 0);
+        // =CRITBINOM(10, 0.5, 0) is #NUM! in Excel
+        let err = codcel_crit_binom(10, 0.5, 0.0).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
     }
 
     #[test]
     fn test_crit_binom_alpha_one() {
-        // =CRITBINOM(10, 0.5, 1) in US format
-        // =CRITBINOM(10; 0,5; 1) in German format
-        let result = codcel_crit_binom(10, 0.5, 1.0).unwrap();
-        println!("{result}");
-        assert_eq!(result, 10);
+        // =CRITBINOM(10, 0.5, 1) is #NUM! in Excel
+        let err = codcel_crit_binom(10, 0.5, 1.0).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
     }
 
     #[test]
@@ -176,5 +173,18 @@ mod tests {
         use crate::excel_error::ExcelError;
         let err = codcel_crit_binom(-1, 0.5, 0.5).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+    }
+
+    #[test]
+    fn excel_excludes_0_and_1() {
+        // =CRITBINOM(10, 0, 0.75), (10, 1, 0.75), (10, 0.5, 0) and (10, 0.5, 1) are #NUM! in Excel
+        let err = codcel_crit_binom(10, 0.0, 0.75).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        let err = codcel_crit_binom(10, 1.0, 0.75).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        let err = codcel_crit_binom(10, 0.5, 0.0).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        let err = codcel_crit_binom(10, 0.5, 1.0).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
     }
 }

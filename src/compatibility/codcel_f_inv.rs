@@ -15,9 +15,13 @@ use std::error::Error;
 ///
 /// Returns an error when `p` is outside `(0, 1)` or degrees of freedom are not positive.
 pub fn codcel_f_inv(p: f64, d1: f64, d2: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
+    // Excel truncates the degrees of freedom first: 0.5 is 0, #NUM!.
+    let d1 = d1.trunc();
+    let d2 = d2.trunc();
     crate::maths::check_values::check_distribution_parameters("FINV", &[d1, d2])?;
-    if !(0.0 < p && p < 1.0) {
-        return Err("#NUM! FINV: Probability (p) must be between 0 and 1".into());
+    // A right-tail probability of 1 is the left end, 0: FINV(1, 3, 4) is 0 in Excel.
+    if !(0.0 < p && p <= 1.0) {
+        return Err("#NUM! FINV: Probability (p) must be greater than 0 and at most 1".into());
     }
     if d1 <= 0.0 {
         return Err(
@@ -123,9 +127,8 @@ mod tests {
 
     #[test]
     fn test_f_inv_p_one() {
-        // p = 1 should return an error
-        let result = codcel_f_inv(1.0, 3.0, 5.0);
-        assert!(result.is_err());
+        // =FINV(1, 3, 5) is 0 in Excel
+        assert_eq!(codcel_f_inv(1.0, 3.0, 5.0).unwrap(), 0.0);
     }
 
     #[test]
@@ -177,5 +180,15 @@ mod tests {
         use crate::excel_error::ExcelError;
         let err = codcel_f_inv(0.0, 0.0, 0.0).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+    }
+
+    #[test]
+    fn excel_truncates_df_and_allows_a_probability_of_1() {
+        // =FINV(0.5, 0.5, 4) and =FINV(0.5, 3, 0.5) are #NUM! in Excel; =FINV(1, 3, 4) is 0
+        let err = codcel_f_inv(0.5, 0.5, 4.0).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        let err = codcel_f_inv(0.5, 3.0, 0.5).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(codcel_f_inv(1.0, 3.0, 4.0).unwrap(), 0.0);
     }
 }

@@ -170,6 +170,8 @@ pub(crate) fn collect_numeric_column(
     matched_rows
         .iter()
         .filter_map(|&i| data_rows.get(i).and_then(|row| row.get(field_idx)))
+        // A blank cell is no number (it would read as 0).
+        .filter(|cell| !matches!(cell, Value::None))
         .filter_map(|cell| cell.f64(value_format).ok())
         .collect()
 }

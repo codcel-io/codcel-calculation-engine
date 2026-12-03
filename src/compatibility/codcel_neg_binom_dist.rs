@@ -28,8 +28,9 @@ pub fn codcel_neg_binom_dist(
         return Err("#NUM! NEGBINOMDIST: Successes cannot be negative.".into());
     }
 
-    if !(0.0..=1.0).contains(&probability) {
-        return Err("#NUM! NEGBINOMDIST: Probability must be between 0 and 1, inclusive.".into());
+    // Excel excludes both ends: NEGBINOMDIST(10, 5, 0) and NEGBINOMDIST(10, 5, 1) are #NUM!.
+    if !(probability > 0.0 && probability < 1.0) {
+        return Err("#NUM! NEGBINOMDIST: Probability must be greater than 0 and less than 1.".into());
     }
 
     // Delegate to the PMF calculation
@@ -69,11 +70,9 @@ mod tests {
 
     #[test]
     fn test_neg_binom_dist_probability_one() {
-        // =NEGBINOMDIST(0, 5, 1) in US format
-        // =NEGBINOMDIST(0; 5; 1) in German format
-        let result = codcel_neg_binom_dist(0, 5, 1.0).unwrap();
-        println!("{result}");
-        assert_eq!(result, 1.0);
+        // =NEGBINOMDIST(0, 5, 1) is #NUM! in Excel
+        let err = codcel_neg_binom_dist(0, 5, 1.0).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
     }
 
     #[test]
@@ -105,5 +104,14 @@ mod tests {
         use crate::excel_error::ExcelError;
         let err = codcel_neg_binom_dist(-1, 1, 0.5).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+    }
+
+    #[test]
+    fn excel_excludes_probabilities_0_and_1() {
+        // =NEGBINOMDIST(10, 5, 0) and =NEGBINOMDIST(10, 5, 1) are #NUM! in Excel
+        let err = codcel_neg_binom_dist(10, 5, 0.0).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        let err = codcel_neg_binom_dist(10, 5, 1.0).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
     }
 }

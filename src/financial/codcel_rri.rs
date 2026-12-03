@@ -20,9 +20,10 @@ pub fn codcel_rri(nper: f64, pv: f64, fv: f64) -> Result<f64, Box<dyn Error + Se
     if nper <= 0.0 {
         return Err("#NUM! RRI: The number of periods (nper) must be greater than zero.".into());
     }
-    if pv <= 0.0 || fv <= 0.0 {
+    // Excel: a future value of 0 is a rate of -1 (=RRI(10, 100, 0) is -1).
+    if pv <= 0.0 || fv < 0.0 {
         return Err(
-            "#NUM! RRI: Both present value (pv) and future value (fv) must be greater than zero.".into(),
+            "#NUM! RRI: The present value (pv) must be greater than zero and the future value (fv) not negative.".into(),
         );
     }
 
@@ -50,6 +51,14 @@ pub fn codcel_rri_vec(inputs: Vec<f64>) -> Result<f64, Box<dyn Error + Send + Sy
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_future_value_of_zero_is_a_rate_of_minus_one() {
+        // =RRI(10, 100, 0) is -1 in Excel
+        assert_eq!(super::codcel_rri(10.0, 100.0, 0.0).unwrap(), -1.0);
+        // =RRI(10, 100, -1) is #NUM! in Excel
+        assert!(super::codcel_rri(10.0, 100.0, -1.0).is_err());
+    }
+
     use super::*;
 
     #[test]
@@ -77,8 +86,8 @@ mod tests {
         let result = codcel_rri(10.0, 0.0, 2000.0);
         assert!(result.is_err());
 
-        // Test with zero fv
-        let result = codcel_rri(10.0, 1000.0, 0.0);
+        // Test with negative fv (a zero one is -1 in Excel)
+        let result = codcel_rri(10.0, 1000.0, -1.0);
         assert!(result.is_err());
 
         // Test vector with wrong number of parameters

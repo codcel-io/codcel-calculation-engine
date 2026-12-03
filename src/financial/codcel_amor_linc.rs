@@ -36,6 +36,10 @@ pub fn codcel_amor_linc(
     if salvage < 0.0 {
         return Err("#NUM! AMORLINC: Salvage value cannot be negative".into());
     }
+    // =AMORLINC(0.5, DATE(2024,1,1), DATE(2024,12,31), 300, 1, 0.15) is #NUM! in Excel.
+    if salvage > cost {
+        return Err("#NUM! AMORLINC: Salvage value cannot be greater than the cost".into());
+    }
     if rate <= 0.0 {
         return Err("#NUM! AMORLINC: Rate must be positive".into());
     }
@@ -78,23 +82,24 @@ pub fn codcel_amor_linc(
         _ => unreachable!(),
     };
 
-    // Calculate depreciation
-    let total_depreciation = cost - salvage;
-    let life_in_years = (1.0 / rate) as i32;
+    // Excel: the first period depreciates cost × rate for its fraction of a year, each later
+    // one cost × rate, until the last one takes what is left above the salvage.
+    // =AMORLINC(2400, DATE(2024,1,1), DATE(2024,12,31), 300, 0, 0.15) is 360 and
+    // =AMORLINC(2400, DATE(2024,1,1), DATE(2024,12,31), 300, 1, 0.5) is 2100 − 1200 = 900.
+    let one_rate = cost * rate;
+    let cost_delta = cost - salvage;
+    let first_rate = (days_in_first_period as f64 / days_in_year as f64) * rate * cost;
+    let full_periods = ((cost_delta - first_rate) / one_rate).trunc();
+    let period = period as f64;
 
-    if period == 0 {
-        // First period depreciation (partial year)
-        let first_year_depreciation =
-            total_depreciation * rate * (days_in_first_period as f64 / days_in_year as f64);
-        Ok(first_year_depreciation)
-    } else if period > life_in_years {
-        // No depreciation after end of life
-        Ok(0.0)
+    if period == 0.0 {
+        Ok(first_rate.min(cost_delta))
+    } else if period <= full_periods {
+        Ok(one_rate)
+    } else if period == full_periods + 1.0 {
+        Ok((cost_delta - one_rate * full_periods - first_rate).max(0.0))
     } else {
-        // Regular period depreciation
-        // Fixed: Use cost instead of total_depreciation when calculating the annual depreciation
-        let annual_depreciation = cost * rate;
-        Ok(annual_depreciation)
+        Ok(0.0)
     }
 }
 
@@ -129,9 +134,9 @@ mod tests {
         )
         .unwrap();
 
-        // Total depreciation: 2400 - 300 = 2100
-        // First period depreciation: 2100 * 0.2 * (360/360) = 420
-        assert!((result - 420.0).abs() < 0.01);
+        // First period depreciation: 2400 * 0.2 * (360/360) = 480
+        // (=AMORLINC(2400, DATE(2024,1,1), DATE(2024,12,31), 300, 0, 0.15) is 360 in Excel)
+        assert!((result - 480.0).abs() < 0.01);
     }
 
     #[test]
@@ -205,5 +210,27 @@ mod tests {
         }
         let err = codcel_amor_linc(0.0, d(2024, 1, 1), d(2024, 12, 31), 0.0, 1, 0.15, None).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+        // =AMORLINC(0.5, DATE(2024,1,1), DATE(2024,12,31), 300, 1, 0.15) is #NUM! in Excel
+        let err = codcel_amor_linc(0.5, d(2024, 1, 1), d(2024, 12, 31), 300.0, 1, 0.15, None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+    }
+
+    #[test]
+    fn matches_excel() {
+        fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
+            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+        }
+        // =AMORLINC(2400, DATE(2024,1,1), DATE(2024,12,31), 300, 0, 0.15) is 360 in Excel
+        assert_eq!(codcel_amor_linc(2400.0, d(2024, 1, 1), d(2024, 12, 31), 300.0, 0, 0.15, None).unwrap(), 360.0);
+        // =AMORLINC(2400, DATE(2024,1,1), DATE(2024,12,31), 300, 1, 0.5) is 900 in Excel
+        assert_eq!(codcel_amor_linc(2400.0, d(2024, 1, 1), d(2024, 12, 31), 300.0, 1, 0.5, None).unwrap(), 900.0);
+        // =AMORLINC(2400, DATE(2024,1,1), DATE(2024,12,31), 300, 1, 0.15) is 360 in Excel
+        assert_eq!(codcel_amor_linc(2400.0, d(2024, 1, 1), d(2024, 12, 31), 300.0, 1, 0.15, None).unwrap(), 360.0);
+        // =AMORLINC(2400, DATE(2008,8,19), DATE(2008,12,31), 300, 0, 0.15, 1) is 131.803278688525
+        // and period 6 is 168.196721311475 (the rest), period 7 0 in Excel
+        let r = |p| codcel_amor_linc(2400.0, d(2008, 8, 19), d(2008, 12, 31), 300.0, p, 0.15, Some(1)).unwrap();
+        assert!((r(0) - 131.803278688525).abs() < 1e-9);
+        assert!((r(6) - 168.196721311475).abs() < 1e-9);
+        assert_eq!(r(7), 0.0);
     }
 }

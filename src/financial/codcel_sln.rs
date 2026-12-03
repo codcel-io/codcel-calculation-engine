@@ -16,15 +16,10 @@ use std::error::Error;
 /// # Returns
 /// The depreciation allowance for a single period.
 pub fn codcel_sln(cost: f64, salvage: f64, life: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
-    // Validate inputs
-    if life <= 0.0 {
-        return Err("#DIV/0! SLN: The useful life (life) must be greater than zero.".into());
-    }
-    if cost < 0.0 || salvage < 0.0 {
-        return Err("SLN: Both cost and salvage must be non-negative.".into());
-    }
-    if salvage > cost {
-        return Err("SLN: Salvage value cannot be greater than the initial cost.".into());
+    // Excel only rejects a life of 0 (#DIV/0!): a negative or fractional life, a negative
+    // cost or salvage, and a salvage above the cost are all calculated.
+    if life == 0.0 {
+        return Err("#DIV/0! SLN: The useful life (life) must not be zero.".into());
     }
 
     // Straight-line depreciation formula: SLN = (cost - salvage) / life
@@ -68,23 +63,19 @@ mod tests {
     }
 
     #[test]
+    fn excel_calculates_negative_and_out_of_order_inputs() {
+        // =SLN(-1, 1000, 5) is -200.2 in Excel
+        assert_eq!(codcel_sln(-1.0, 1000.0, 5.0).unwrap(), -200.2);
+        // =SLN(0, 1000, 5) is -200 in Excel
+        assert_eq!(codcel_sln(0.0, 1000.0, 5.0).unwrap(), -200.0);
+        // =SLN(10000, -1, 5) is 2000.2 in Excel
+        assert_eq!(codcel_sln(10000.0, -1.0, 5.0).unwrap(), 2000.2);
+        // =SLN(10000, 1000, -1) is -9000 in Excel
+        assert_eq!(codcel_sln(10000.0, 1000.0, -1.0).unwrap(), -9000.0);
+    }
+
+    #[test]
     fn test_sln_error_cases() {
-        // Test with negative life
-        let result = codcel_sln(10000.0, 1000.0, -10.0);
-        assert!(result.is_err());
-
-        // Test with negative cost
-        let result = codcel_sln(-10000.0, 1000.0, 10.0);
-        assert!(result.is_err());
-
-        // Test with negative salvage
-        let result = codcel_sln(10000.0, -1000.0, 10.0);
-        assert!(result.is_err());
-
-        // Test with salvage > cost
-        let result = codcel_sln(1000.0, 10000.0, 10.0);
-        assert!(result.is_err());
-
         // Test vector with wrong number of parameters
         let result = codcel_sln_vec(vec![10000.0, 1000.0]);
         assert!(result.is_err());

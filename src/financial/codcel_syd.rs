@@ -32,11 +32,9 @@ pub fn codcel_syd(
                 .into(),
         );
     }
-    if cost < 0.0 || salvage < 0.0 {
-        return Err("SYD: Both cost and salvage must be non-negative.".into());
-    }
-    if salvage > cost {
-        return Err("SYD: Salvage value cannot be greater than the initial cost.".into());
+    // Excel rejects a negative salvage, but calculates any cost (even below the salvage).
+    if salvage < 0.0 {
+        return Err("#NUM! SYD: The salvage must be non-negative.".into());
     }
 
     // Sum of years formula
@@ -101,21 +99,24 @@ mod tests {
         let result = codcel_syd(10000.0, 1000.0, 10.0, 0.0);
         assert!(result.is_err());
 
-        // Test with negative cost
-        let result = codcel_syd(-10000.0, 1000.0, 10.0, 1.0);
-        assert!(result.is_err());
-
         // Test with negative salvage
         let result = codcel_syd(10000.0, -1000.0, 10.0, 1.0);
-        assert!(result.is_err());
-
-        // Test with salvage > cost
-        let result = codcel_syd(1000.0, 10000.0, 10.0, 1.0);
         assert!(result.is_err());
 
         // Test vector with wrong number of parameters
         let result = codcel_syd_vec(vec![10000.0, 1000.0, 10.0]);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn excel_calculates_a_cost_below_the_salvage() {
+        // =SYD(-1, 1000, 5, 1) is -333.6666666666667 in Excel
+        assert_eq!(codcel_syd(-1.0, 1000.0, 5.0, 1.0).unwrap(), -333.6666666666667);
+        // =SYD(0, 1000, 5, 1) is -333.3333333333333 in Excel
+        assert_eq!(codcel_syd(0.0, 1000.0, 5.0, 1.0).unwrap(), -333.3333333333333);
+        // =SYD(10000, -1, 5, 1) is #NUM! in Excel
+        let err = codcel_syd(10000.0, -1.0, 5.0, 1.0).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
     }
 
     #[test]

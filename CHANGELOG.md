@@ -49,6 +49,40 @@ SPDX-License-Identifier: MIT OR Apache-2.0
   Z.TEST/ZTEST and FREQUENCY. New `aggregate_args::collect_number_pairs`.
 - `multinomial` returns `Value::F64` (it was an `I32` that overflowed).
 
+### Fixed (found by the Excel-built formula corpus, `codcel-tests/functions/`)
+
+3,188 formulas built in Excel for Windows: 49 still differ, each listed with its
+reason in `codcel-vba-engine/tests/functions.rs` (mostly where Excel is the less
+exact one).
+
+- A blank cell or a left-out argument reads as 0 (`Value::f64`, `i32`,
+  `area_of_*`), FALSE (`bool`) or "" as in Excel; it was `#VALUE!`. DCOUNT and
+  the D-functions still skip blanks. TEXT(blank, "@") is "".
+- Degrees of freedom, trials and similar are truncated before they are checked
+  (CHIDIST(x, 0.5) is `#NUM!`); probability ranges of the inverse
+  distributions follow Excel (CHIINV(1) is 0, GAMMAINV(0) is 0, BETAINV,
+  CRITBINOM/BINOM.INV, NEGBINOMDIST); HYPGEOMDIST of an impossible x is 0.
+- T.INV, T.INV.2T, TINV and CONFIDENCE.T are exact to about 1E-15 (new
+  `statistical/students_t.rs`; statrs was off by 2E-13). WEIBULL keeps small
+  results' digits; NORM.DIST's far tail is exact (Excel's is not).
+- F.TEST/FTEST swapped variances without their degrees of freedom; MODE.SNGL
+  and MODE.MULT are `#N/A` with no repeated value and take the first mode;
+  FORECAST.ETS works from two points.
+- Financial: SLN, SYD, DB, DDB and VDB (fractional periods) follow Excel's
+  rules and closed forms; AMORLINC follows Excel's algorithm; PMT, IPMT, PPMT,
+  CUMIPMT and CUMPRINC compute (1+r)^n with log1p/expm1 and accept fractional
+  periods; a rate of -1 or less is `#NUM!`/`#DIV/0!` as in Excel; RATE runs
+  Newton from the guess and is `#NUM!` when it does not settle; PRICE,
+  ODDFPRICE, ODDLPRICE, XNPV, RRI and MIRR validate as Excel does; ODDLYIELD
+  uses Excel's closed form.
+- BESSELI/BESSELJ with a negative order are `#NUM!`; BASE, PERMUT and MROUND
+  with negative or mismatched-sign arguments are `#NUM!`; FLOOR.MATH ignores
+  the sign of the significance; FLOOR passes an error argument through; MUNIT
+  below 1 is `#VALUE!` (MUNIT(-1) aborted the process); PERMUT and PERMUTATIONA
+  return F64 (they overflowed i32); CHOOSE reads a one-cell index; REPT with a
+  negative count is `#VALUE!`; the .INTL weekend errors follow Excel.
+- Removed `println!`s in IMDIV and ROMAN.
+
 ### Fixed (found by the Excel-built VBA corpus, `codcel-tests/vba/semantics/wsf-*`)
 
 - Error kinds: 632 error messages now start with the error Excel gives

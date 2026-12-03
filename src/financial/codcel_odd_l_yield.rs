@@ -4,8 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
-use crate::financial::codcel_odd_l_price::codcel_odd_l_price;
-use crate::financial::root_finding::solve_rate_numeric;
+use crate::financial::codcel_odd_l_price::odd_l_price_terms;
 use chrono::{DateTime, Utc};
 use std::error::Error;
 
@@ -67,47 +66,32 @@ pub fn codcel_odd_l_yield(
         return Err("#NUM! ODDLYIELD: Basis must be between 0 and 4".into());
     }
 
-    // Helper closure: compute ODDLPRICE at a given yield
-    let price_at_yield = |y: f64| -> Result<f64, Box<dyn Error + Send + Sync>> {
-        codcel_odd_l_price(
-            settlement,
-            maturity,
-            last_interest,
-            rate,
-            y,
-            redemption,
-            frequency,
-            basis,
-        )
-    };
-
-    // Special case: when rate=0 and price=redemption, yield is 0
-    if rate == 0.0 && (price - redemption).abs() < 1e-12 {
-        return Ok(0.0);
-    }
-
-    // Invert the odd-last-period price: find the yield at which the computed price equals
-    // `price`. An inner error surfaces as NaN so the solver rejects that point rather than
-    // aborting the search.
-    let price_delta = |candidate_yield: f64| -> f64 {
-        match price_at_yield(candidate_yield) {
-            Ok(computed) => computed - price,
-            Err(_) => f64::NAN,
-        }
-    };
-
-    // Excel allows negative yields for deeply premium bonds. The solver's bracket search spans
-    // negative rates, so no separate negative starting point is needed.
-    let yield_guess = if rate > 0.0 { rate } else { 0.05 };
-
-    // Prices are quoted per 100 of face value, so the residual scale is the price itself.
-    let scale = price.abs() + redemption.abs();
-
-    solve_rate_numeric(price_delta, yield_guess, scale, "ODDLYIELD")
+    // Excel's ODDLYIELD is the closed form that inverts ODDLPRICE:
+    // ((redemption + Σ DC/NL × coupon) − (price + Σ A/NL × coupon)) / (price + Σ A/NL × coupon)
+    //   × frequency / Σ DSC/NL,
+    // which can be below -1 (=ODDLYIELD(DATE(2024,4,20), DATE(2024,6,15), DATE(2023,12,24),
+    // 0.0375, 99.875, 0.5, 2) is -6.397736640935322 in Excel).
+    let terms = odd_l_price_terms(settlement, maturity, last_interest, rate, redemption, frequency, basis)?;
+    let paid = price + terms.accrued;
+    Ok((terms.paid_at_maturity - paid) / paid * (terms.frequency / terms.discount_periods))
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn closed_form_matches_excel() {
+        use chrono::TimeZone;
+        let d = |y, m, day| Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date");
+        // =ODDLYIELD(DATE(2024,4,20), DATE(2024,6,15), DATE(2023,12,24), 0.0375, 99.875, 0.5, 2)
+        // is -6.397736640935322 in Excel
+        let got = codcel_odd_l_yield(d(2024, 4, 20), d(2024, 6, 15), d(2023, 12, 24), 0.0375, 99.875, 0.5, 2, None).unwrap();
+        assert!((got - -6.397736640935322).abs() <= 1e-14 * 6.4, "{got}");
+        // =ODDLYIELD(DATE(2024,4,20), DATE(2024,6,15), DATE(2023,12,24), 0, 99.875, 100, 2)
+        // is 0.008192058254636477 in Excel
+        let got = codcel_odd_l_yield(d(2024, 4, 20), d(2024, 6, 15), d(2023, 12, 24), 0.0, 99.875, 100.0, 2, None).unwrap();
+        assert!((got - 0.008192058254636477).abs() <= 1e-14 * 0.0082, "{got}");
+    }
+
     use super::*;
     use chrono::TimeZone;
 

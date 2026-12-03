@@ -4,7 +4,6 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
-use statrs::distribution::ContinuousCDF;
 use std::error::Error;
 
 /// Excel-compatible `TINV`/`T.INV.2T` function.
@@ -17,24 +16,20 @@ pub fn codcel_t_inv(
     probability: f64,
     degrees_freedom: f64,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
+    // Excel truncates the degrees of freedom first: 0.5 is 0, #NUM!.
+    let degrees_freedom = degrees_freedom.trunc();
     crate::maths::check_values::check_distribution_parameters("TINV", &[degrees_freedom])?;
-    if probability <= 0.0 || probability >= 1.0 {
-        return Err("#NUM! TINV: Probability must be between 0 and 1 (exclusive).".into());
+    // A two-tailed probability of 1 is the centre, 0: TINV(1, 10) is 0 in Excel.
+    if probability <= 0.0 || probability > 1.0 {
+        return Err("#NUM! TINV: Probability must be greater than 0 and at most 1.".into());
     }
     if degrees_freedom <= 0.0 {
         return Err("#NUM! TINV: Degrees of freedom must be greater than 0.".into());
     }
 
-    // One-tailed probability
-    let one_tailed_p = 1.0 - probability / 2.0;
-
-    // Create a t-distribution with specified degrees of freedom
-    let t_distribution = statrs::distribution::StudentsT::new(0.0, 1.0, degrees_freedom)?;
-
-    // Calculate the inverse cumulative distribution function (inverse CDF or quantile)
-    let t_inv = t_distribution.inverse_cdf(one_tailed_p);
-
-    Ok(t_inv)
+    // The t with P(T > t) = probability / 2, to full precision (statrs' inverse is good to
+    // about 1e-13).
+    crate::statistical::students_t::t_inv_upper(probability / 2.0, degrees_freedom)
 }
 
 /// Convenience wrapper for `TINV` that accepts `[probability, degrees_freedom]`.
@@ -106,10 +101,8 @@ mod tests {
 
     #[test]
     fn test_t_inv_one_probability() {
-        // =TINV(1, 10) in US format
-        // =TINV(1; 10) in German format
-        let result = codcel_t_inv(1.0, 10.0);
-        assert!(result.is_err());
+        // =TINV(1, 10) is 0 in Excel
+        assert_eq!(codcel_t_inv(1.0, 10.0).unwrap(), 0.0);
     }
 
     #[test]
@@ -142,5 +135,13 @@ mod tests {
         use crate::excel_error::ExcelError;
         let err = codcel_t_inv(0.0, 0.0).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+    }
+
+    #[test]
+    fn excel_truncates_df_and_allows_a_probability_of_1() {
+        // =TINV(0.05, 0.5) is #NUM! in Excel; =TINV(1, 10) is 0
+        let err = codcel_t_inv(0.05, 0.5).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(codcel_t_inv(1.0, 10.0).unwrap(), 0.0);
     }
 }

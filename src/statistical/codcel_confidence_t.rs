@@ -4,7 +4,6 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
-use statrs::distribution::ContinuousCDF;
 use std::error::Error;
 
 /// Excel-compatible `CONFIDENCE.T` that returns the confidence interval for a population mean using Student's t-distribution.
@@ -20,7 +19,8 @@ pub fn codcel_confidence_t(
     size: i32,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // Input validation
-    if !(0.0..1.0).contains(&alpha) {
+    // CONFIDENCE.T(0, 2, 50) is #NUM! in Excel, not an infinite interval.
+    if !(alpha > 0.0 && alpha < 1.0) {
         return Err("#NUM! CONFIDENCE.T: Alpha must be in the range (0, 1).".into());
     }
     if standard_deviation <= 0.0 {
@@ -36,12 +36,8 @@ pub fn codcel_confidence_t(
     let degrees_of_freedom = (size - 1) as f64;
 
     // Calculate the t-score for the given alpha and degrees of freedom
-    let t = match statrs::distribution::StudentsT::new(0.0, 1.0, degrees_of_freedom) {
-        Ok(t_dist) => t_dist.inverse_cdf(1.0 - alpha / 2.0),
-        Err(_) => {
-            return Err("#NUM! CONFIDENCE.T: Error creating Student's T distribution.".into())
-        }
-    };
+    let t = crate::statistical::students_t::t_inv_upper(alpha / 2.0, degrees_of_freedom)
+        .map_err(|_| "#NUM! CONFIDENCE.T: Error creating Student's T distribution.")?;
 
     // Calculate the confidence interval width
     let confidence = t * (standard_deviation / crate::portable_math::sqrt(size as f64));
@@ -129,5 +125,17 @@ mod tests {
         // =CONFIDENCE.T(0.05,1,0)
         let err = codcel_confidence_t(0.05, 1.0, 0).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+    }
+
+    #[test]
+    fn excel_values_and_alpha_0() {
+        // =CONFIDENCE.T(0.05, 2, 50) is 0.5683937109914596 in Excel, (0.5, 2, 50)
+        // 0.19220000807300436; =CONFIDENCE.T(0, 2, 50) is #NUM!
+        let result = codcel_confidence_t(0.05, 2.0, 50).unwrap();
+        assert!((result - 0.568_393_710_991_459_6).abs() < 1e-14 * result, "{result}");
+        let result = codcel_confidence_t(0.5, 2.0, 50).unwrap();
+        assert!((result - 0.192_200_008_073_004_36).abs() < 1e-14 * result, "{result}");
+        let err = codcel_confidence_t(0.0, 2.0, 50).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
     }
 }

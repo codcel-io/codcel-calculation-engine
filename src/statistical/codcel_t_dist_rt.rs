@@ -14,11 +14,10 @@ use std::error::Error;
 /// Returns the right-tailed probability (1 - CDF),
 /// or an error when inputs are outside the allowed range.
 pub fn codcel_t_dist_rt(x: f64, degrees_freedom: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
+    // Excel truncates the degrees of freedom first: 0.5 is 0, #NUM!.
+    let degrees_freedom = degrees_freedom.trunc();
     if degrees_freedom <= 0.0 {
         return Err("#NUM! T.DIST.RT: Degrees of freedom must be greater than 0.".into());
-    }
-    if x < 0.0 {
-        return Err("#NUM! T.DIST.RT: x must be non-negative.".into());
     }
 
     // Create a t-distribution
@@ -85,9 +84,9 @@ mod tests {
 
     #[test]
     fn test_t_dist_rt_negative_x() {
-        // Negative x should return an error
-        let result = codcel_t_dist_rt(-1.0, 10.0);
-        assert!(result.is_err());
+        // =T.DIST.RT(-1, 10) is 0.829553433849 in Excel, 1 - T.DIST.RT(1, 10)
+        let result = codcel_t_dist_rt(-1.0, 10.0).unwrap();
+        assert!((result - (1.0 - codcel_t_dist_rt(1.0, 10.0).unwrap())).abs() < 1e-15);
     }
 
     #[test]
@@ -127,5 +126,13 @@ mod tests {
         // =T.DIST.RT(1,0)
         let err = codcel_t_dist_rt(1.0, 0.0).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+    }
+
+    #[test]
+    fn excel_truncates_df_and_takes_a_negative_x() {
+        // =T.DIST.RT(1.5, 0.5) is #NUM! in Excel; =T.DIST.RT(-1, 10) is 0.8295534338489701
+        let err = codcel_t_dist_rt(1.5, 0.5).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert!((codcel_t_dist_rt(-1.0, 10.0).unwrap() - 0.829_553_433_848_970_1).abs() < 1e-14);
     }
 }

@@ -5,7 +5,7 @@
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
 use crate::compensated_sum::CompensatedSum;
-use crate::financial::helpers::ppmt_cum_princ;
+use crate::financial::helpers::principal;
 use std::error::Error;
 
 /// Calculates the cumulative principal paid between start_period and end_period.
@@ -55,7 +55,7 @@ pub fn codcel_cum_princ(
 
     let mut total_principal = CompensatedSum::new();
     for period in start_period..=end_period {
-        total_principal.add(ppmt_cum_princ(rate, period, nper, pv, payment_type));
+        total_principal.add(principal(rate, period as f64, nper as f64, pv, 0.0, payment_type == 1));
     }
 
     Ok(total_principal.total())
@@ -75,5 +75,20 @@ mod tests {
         }
         let err = codcel_cum_princ(0.0, 10, 1000.0, 1, 2, 0).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+        // =CUMPRINC(0.004, 360, 200000, 1, 12, 0.5) is #NUM! in Excel
+        use crate::value::Value;
+        let vf = crate::value_format::ValueFormat::default();
+        let err = crate::financial_base::cum_princ(Value::F64(0.004), Value::F64(360.0), Value::F64(200000.0), Value::F64(1.0), Value::F64(12.0), Value::F64(0.5), &vf).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+    }
+
+    #[test]
+    fn matches_excel() {
+        // =CUMPRINC(0.004, 360, 200000, 1, 12, 0) is -3058.677404964691 in Excel
+        let got = codcel_cum_princ(0.004, 360, 200000.0, 1, 12, 0).unwrap();
+        assert!((got - -3058.677404964691).abs() <= 1e-14 * 3058.7, "{got}");
+        // =CUMPRINC(0.5, 360, 200000, 1, 12, 0) is -1.0421053374546434E-56 in Excel
+        let got = codcel_cum_princ(0.5, 360, 200000.0, 1, 12, 0).unwrap();
+        assert!((got - -1.0421053374546434e-56).abs() <= 1e-14 * 1.0421e-56, "{got}");
     }
 }

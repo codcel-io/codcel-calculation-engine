@@ -39,8 +39,9 @@ pub fn codcel_forecast_ets_stat(
             "#N/A FORECAST.ETS.STAT: values and timeline must have the same length.".into(),
         );
     }
-    if values.len() < 3 {
-        return Err("#NUM! FORECAST.ETS.STAT: at least 3 data points are required.".into());
+    // Two points are enough for Excel (a level and a trend); one is #DIV/0!.
+    if values.len() < 2 {
+        return Err("#DIV/0! FORECAST.ETS.STAT: at least 2 data points are required.".into());
     }
     if !(1..=8).contains(&stat_type) {
         return Err("#NUM! FORECAST.ETS.STAT: stat_type must be between 1 and 8.".into());
@@ -66,7 +67,7 @@ pub fn codcel_forecast_ets_stat(
         preprocess_data(&values, &timeline, data_completion, aggregation, dates)?;
 
     let n = proc_values.len();
-    if n < 3 {
+    if n < 2 {
         return Err("#NUM! FORECAST.ETS.STAT: insufficient data after preprocessing.".into());
     }
 
@@ -640,3 +641,4 @@ mod tests {
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }
+

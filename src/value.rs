@@ -400,8 +400,8 @@ impl Value {
             Value::Bool(value) | Value::OptionBool(Some(value)) => {
                 Some(f64::from(u8::from(*value)))
             }
-            Value::None
-            | Value::OptionF64(None)
+            Value::None => Some(0.0),
+            Value::OptionF64(None)
             | Value::OptionI32(None)
             | Value::OptionBool(None)
             | Value::OptionString(None) => None,
@@ -483,7 +483,8 @@ impl Value {
                 }
                 Err("Cannot convert empty value area to number value".into())
             }
-            Value::None => Err("Cannot convert none to number value".into()),
+            // A blank cell or a left-out argument is 0, as in Excel (=NORMDIST(1,,1,TRUE)).
+            Value::None => Ok(0.0),
             Value::ChronoDateTime(value) => {
                 date_time_to_excel(value, value_format.date_semantics())
             }
@@ -1189,7 +1190,8 @@ impl Value {
                 }
                 Err("Cannot convert empty value area to whole number value".into())
             }
-            Value::None => Err("Cannot convert none to whole number value".into()),
+            // A blank cell or a left-out argument is 0, as in Excel.
+            Value::None => Ok(0),
             Value::ChronoDateTime(value) => integer(
                 date_time_to_excel(value, value_format.date_semantics())?,
                 &value_format.decimal_separator,
@@ -1493,7 +1495,8 @@ impl Value {
                 None => Err("Value cannot be None".into()),
                 Some(value) => coerce_area(value, |val| val.f64(value_format)),
             },
-            Value::None => Err("Value cannot be None".into()),
+            // A blank cell or a left-out argument, as Excel reads it.
+            Value::None => Ok(vec![vec![0.0]]),
             Value::ChronoDateTime(_value) => Ok(vec![vec![self.f64(value_format)?]]),
             Value::OptionChronoDateTime(value) => match value {
                 None => Err("Value cannot be None".into()),
@@ -1612,7 +1615,8 @@ impl Value {
                 None => Err("Value cannot be None".into()),
                 Some(value) => coerce_area(value, |val| val.bool(value_format)),
             },
-            Value::None => Err("Value cannot be None".into()),
+            // A blank cell or a left-out argument, as Excel reads it.
+            Value::None => Ok(vec![vec![false]]),
             Value::ChronoDateTime(_value) => Ok(vec![vec![self.bool(value_format)?]]),
             Value::OptionChronoDateTime(value) => match value {
                 None => Err("Value cannot be None".into()),
@@ -1764,7 +1768,8 @@ impl Value {
                 None => Err("Value cannot be None".into()),
                 Some(value) => coerce_area(value, |val| val.i32(value_format)),
             },
-            Value::None => Err("Value cannot be None".into()),
+            // A blank cell or a left-out argument, as Excel reads it.
+            Value::None => Ok(vec![vec![0]]),
             Value::ChronoDateTime(_value) => Ok(vec![vec![self.i32(value_format)?]]),
             Value::OptionChronoDateTime(value) => match value {
                 None => Err("Value cannot be None".into()),
@@ -2565,7 +2570,8 @@ impl Value {
                 }
                 Err("Cannot convert empty value area to boolean value".into())
             }
-            Value::None => Err("Cannot convert none to boolean value".into()),
+            // A blank cell or a left-out argument is FALSE, as in Excel.
+            Value::None => Ok(false),
             Value::ChronoDateTime(_value) => {
                 Err("Cannot convert date time to boolean value".into())
             }

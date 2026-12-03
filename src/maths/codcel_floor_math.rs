@@ -26,6 +26,8 @@ pub fn codcel_floor_math(
     // Default mode is 0
     let mode = mode.unwrap_or(0);
 
+    // The sign of the significance is ignored (FLOOR.MATH(7.3, -1) is 7 in Excel).
+    let significance = significance.abs();
     let result = if number >= 0.0 {
         // For non-negative numbers, always round down
         (number / significance).floor() * significance

@@ -35,6 +35,31 @@ pub fn codcel_odd_f_price(
     frequency: i32,
     basis: Option<i32>,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
+    // Excel: a negative yield, and a redemption of 0 or below, are #NUM!
+    // (=ODDFPRICE(…, 0.0785, 0.0625, 0, 2) is #NUM! in Excel).
+    if yield_rate < 0.0 {
+        return Err("#NUM! ODDFPRICE: Yield must not be negative".into());
+    }
+    if redemption <= 0.0 {
+        return Err("#NUM! ODDFPRICE: Redemption must be greater than 0".into());
+    }
+    odd_f_price_any_yield(settlement, maturity, issue, first_coupon, rate, yield_rate, redemption, frequency, basis)
+}
+
+/// ODDFPRICE without the checks of the yield and redemption, for ODDFYIELD's solver, which
+/// tries negative yields.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn odd_f_price_any_yield(
+    settlement: DateTime<Utc>,
+    maturity: DateTime<Utc>,
+    issue: DateTime<Utc>,
+    first_coupon: DateTime<Utc>,
+    rate: f64,
+    yield_rate: f64,
+    redemption: f64,
+    frequency: i32,
+    basis: Option<i32>,
+) -> Result<f64, Box<dyn Error + Send + Sync>> {
     let basis = basis.unwrap_or(0);
     // Excel's checks, all #NUM! (a frequency of 0 used to divide by zero).
     if ![1, 2, 4].contains(&frequency) {
@@ -43,8 +68,8 @@ pub fn codcel_odd_f_price(
     if !(0..=4).contains(&basis) {
         return Err("#NUM! ODDFPRICE: Basis must be 0, 1, 2, 3, or 4".into());
     }
-    if rate < 0.0 || yield_rate < 0.0 {
-        return Err("#NUM! ODDFPRICE: Rate and yield must not be negative".into());
+    if rate < 0.0 {
+        return Err("#NUM! ODDFPRICE: Rate must not be negative".into());
     }
     if !(maturity > first_coupon && first_coupon > settlement && settlement > issue) {
         return Err("#NUM! ODDFPRICE: The dates must be issue < settlement < first coupon < maturity".into());
@@ -366,6 +391,21 @@ fn days_30_360_eu(start: DateTime<Utc>, end: DateTime<Utc>) -> f64 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_redemption_of_zero_or_below_is_num() {
+        use crate::excel_error::ExcelError;
+        use chrono::TimeZone;
+        let d = |y, m, day| Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date");
+        // =ODDFPRICE(DATE(2024,11,11), DATE(2036,3,1), DATE(2024,10,15), DATE(2025,3,1), 0.0785,
+        // 0.0625, 0, 2) is #NUM! in Excel (and with -1); with 0.5 it is 63.218091675000316
+        for redemption in [0.0, -1.0] {
+            let err = codcel_odd_f_price(d(2024, 11, 11), d(2036, 3, 1), d(2024, 10, 15), d(2025, 3, 1), 0.0785, 0.0625, redemption, 2, None).unwrap_err();
+            assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+        }
+        let got = codcel_odd_f_price(d(2024, 11, 11), d(2036, 3, 1), d(2024, 10, 15), d(2025, 3, 1), 0.0785, 0.0625, 0.5, 2, None).unwrap();
+        assert!((got - 63.218091675000316).abs() < 1e-12, "{got}");
+    }
+
     use super::*;
 
     #[test]

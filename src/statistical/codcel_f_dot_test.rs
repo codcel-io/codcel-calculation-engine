@@ -18,11 +18,12 @@ pub fn codcel_f_dot_test(
     array1: Vec<f64>,
     array2: Vec<f64>,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
-    if array1.is_empty() {
-        return Err("#DIV/0! F.TEST: array1 must not be empty.".into());
+    // A variance needs two values: F.TEST({1}, {1, 2}) is #DIV/0! in Excel.
+    if array1.len() < 2 {
+        return Err("#DIV/0! F.TEST: array1 must hold at least two numbers.".into());
     }
-    if array2.is_empty() {
-        return Err("#DIV/0! F.TEST: array2 must not be empty.".into());
+    if array2.len() < 2 {
+        return Err("#DIV/0! F.TEST: array2 must hold at least two numbers.".into());
     }
 
     let mean1 = array1.iter().compensated_sum() / array1.len() as f64;
@@ -39,22 +40,22 @@ pub fn codcel_f_dot_test(
         .compensated_sum()
         / (array2.len() - 1) as f64;
 
-    let (larger_variance, smaller_variance) = if variance1 > variance2 {
-        (variance1, variance2)
-    } else {
-        (variance2, variance1)
-    };
+    // A constant data set has no spread to compare: #DIV/0! in Excel.
+    if variance1 == 0.0 || variance2 == 0.0 {
+        return Err("#DIV/0! F.TEST: a data set has zero variance.".into());
+    }
 
     let df1 = array1.len() as f64 - 1.0;
     let df2 = array2.len() as f64 - 1.0;
 
-    let f_statistic = larger_variance / smaller_variance;
+    // F = s1² / s2² has df1 and df2 degrees of freedom, in that order whichever variance is
+    // larger: the two-tailed p-value is twice the smaller tail. The left tail is the right tail
+    // of 1/F, which has the degrees of freedom swapped, so neither tail loses digits to 1 - x.
+    let f_statistic = variance1 / variance2;
+    let right_tail = codcel_f_dist_rt(f_statistic, df1, df2)?;
+    let left_tail = codcel_f_dist_rt(1.0 / f_statistic, df2, df1)?;
 
-    // Calculate the right-tailed F distribution probability
-    let p_value_rt = codcel_f_dist_rt(f_statistic, df1, df2)?;
-
-    // F.TEST returns the two-tailed p-value
-    Ok(2.0 * p_value_rt.min(0.5))
+    Ok(2.0 * right_tail.min(left_tail))
 }
 
 // This function is a placeholder for a vector version of F.TEST
@@ -154,5 +155,20 @@ mod tests {
             ExcelError::Div0,
             "{err}"
         );
+    }
+
+    #[test]
+    fn the_f_statistic_keeps_its_degrees_of_freedom() {
+        // =F.TEST({1,3}, {2,4,6,8,10}) is 0.6442623426015013 in Excel and
+        // =F.TEST({1,2,3,4,5}, {1,3}) 0.8432965103523886
+        let result = codcel_f_dot_test(vec![1.0, 3.0], vec![2.0, 4.0, 6.0, 8.0, 10.0]).unwrap();
+        assert!((result - 0.644_262_342_601_501_3).abs() < 1e-14, "{result}");
+        let result = codcel_f_dot_test(vec![1.0, 2.0, 3.0, 4.0, 5.0], vec![1.0, 3.0]).unwrap();
+        assert!((result - 0.843_296_510_352_388_6).abs() < 1e-14, "{result}");
+        // =F.TEST({1}, {1, 2}) and =F.TEST({1,1,1}, {1,2,3}) are #DIV/0!
+        let err = codcel_f_dot_test(vec![1.0], vec![1.0, 2.0]).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Div0, "{err}");
+        let err = codcel_f_dot_test(vec![1.0, 1.0, 1.0], vec![1.0, 2.0, 3.0]).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Div0, "{err}");
     }
 }

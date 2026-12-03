@@ -39,12 +39,25 @@ pub fn codcel_m_irr(
         }
     }
 
+    // Excel discounts the positive cash flows at the reinvestment rate, so a rate of -1 is
+    // #DIV/0! (=MIRR(T7:T11, 0.1, -1)); a finance rate of -1 only matters for a negative cash
+    // flow after the first (=MIRR(T7:T11, -1, 0.12) is 0.1390332647327417 with only T7 negative).
+    if reinvest_rate == -1.0 {
+        return Err("#DIV/0! MIRR: The reinvestment rate is -1".into());
+    }
+
     // Calculate NPV of negative cash flows at finance rate
-    let npv_negative = negative_flows
-        .iter()
-        .enumerate()
-        .map(|(i, &flow)| flow / (1.0 + finance_rate).powi(i as i32))
-        .compensated_sum();
+    let mut discounted_negative = Vec::new();
+    for (i, &flow) in negative_flows.iter().enumerate() {
+        if flow != 0.0 {
+            let discount = (1.0 + finance_rate).powi(i as i32);
+            if discount == 0.0 {
+                return Err("#DIV/0! MIRR: The finance rate is -1".into());
+            }
+            discounted_negative.push(flow / discount);
+        }
+    }
+    let npv_negative = discounted_negative.into_iter().compensated_sum();
 
     if npv_negative == 0.0 {
         return Err("#DIV/0! MIRR: No negative cash flows found".into());
@@ -74,6 +87,17 @@ mod tests {
     // Expected values below are Excel's own cached results for the formula shown
     // against each case. This is a closed-form function, so the tolerance is tighter
     // than the 1e-6 used for the iterative solvers.
+
+    #[test]
+    fn rates_of_minus_one_match_excel() {
+        let flows = vec![-1000.0, 300.0, 400.0, 500.0, 200.0];
+        // =MIRR(T7:T11, -1, 0.12) is 0.1390332647327417 in Excel
+        let got = codcel_m_irr(flows.clone(), -1.0, 0.12).unwrap();
+        assert!((got - 0.1390332647327417).abs() < 1e-15, "{got}");
+        // =MIRR(T7:T11, 0.1, -1) is #DIV/0! in Excel
+        let err = codcel_m_irr(flows, 0.1, -1.0).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Div0, "{err}");
+    }
 
     #[test]
     fn test_m_irr_mirr_basic_range() {

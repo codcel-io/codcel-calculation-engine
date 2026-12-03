@@ -12,11 +12,8 @@ use crate::area::{
     process_area_float_float_float_float_float_opt_float_opt_bool_to_float,
     process_area_float_float_float_float_opt_float_to_float,
     process_area_float_float_float_float_to_float,
-    process_area_float_float_float_int_opt_int_to_float,
     process_area_float_float_float_opt_float_opt_int_opt_float_to_float,
-    process_area_float_float_float_opt_float_opt_int_to_float,
-    process_area_float_int_float_float_opt_float_opt_int_to_float,
-    process_area_float_int_int_float_opt_float_opt_int_to_float, process_area_float_multi_to_float,
+    process_area_float_float_float_opt_float_opt_float_to_float, process_area_float_multi_to_float,
 };
 use crate::financial::codcel_accr_int::codcel_accr_int;
 use crate::financial::codcel_accr_intm::codcel_accr_intm;
@@ -406,7 +403,8 @@ pub fn cum_i_pmt(
     let pv = pv.f64(value_format)?;
     let start_period = start_period.i32(value_format)?;
     let end_period = end_period.i32(value_format)?;
-    let payment_type = payment_type.i32(value_format)?;
+    // Excel takes only a type of exactly 0 or 1 (=CUMIPMT(0.004, 360, 200000, 1, 12, 0.5) is #NUM!).
+    let payment_type = exact_payment_type(payment_type.f64(value_format)?);
 
     Ok(Value::F64(codcel_cum_i_pmt(
         rate,
@@ -442,7 +440,8 @@ pub fn cum_princ(
     let pv = pv.f64(value_format)?;
     let start_period = start_period.i32(value_format)?;
     let end_period = end_period.i32(value_format)?;
-    let payment_type = payment_type.i32(value_format)?;
+    // Excel takes only a type of exactly 0 or 1 (=CUMIPMT(0.004, 360, 200000, 1, 12, 0.5) is #NUM!).
+    let payment_type = exact_payment_type(payment_type.f64(value_format)?);
 
     Ok(Value::F64(codcel_cum_princ(
         rate,
@@ -471,7 +470,9 @@ pub fn db(
     month: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_float_float_float_int_opt_int_to_float(
+    // Excel truncates the period and the month, but takes a period between 0 and 1 as period 1
+    // (=DB(10000, 1000, 5, 0.5) is 3690 and =DB(10000, 1000, 5, 2.5) period 2's 2328.39).
+    process_area_float_float_float_float_opt_float_to_float(
         cost,
         salvage,
         life,
@@ -479,7 +480,11 @@ pub fn db(
         month,
         value_format,
         "DB",
-        codcel_db,
+        |cost, salvage, life, period, month| {
+            let period = if period > 0.0 { period.trunc().clamp(1.0, i32::MAX as f64) as i32 } else { 0 };
+            let month = month.map(|m| m.trunc().clamp(i32::MIN as f64, i32::MAX as f64) as i32);
+            codcel_db(cost, salvage, life, period, month)
+        },
     )
 }
 
@@ -638,7 +643,7 @@ pub fn fv(
     type_: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_float_float_float_opt_float_opt_int_to_float(
+    process_area_float_float_float_opt_float_opt_float_to_float(
         rate,
         nper,
         pmt,
@@ -646,7 +651,7 @@ pub fn fv(
         type_,
         value_format,
         "FV",
-        codcel_fv,
+        |a, b, c, d, type_| codcel_fv(a, b, c, d, payment_timing(type_)),
     )
 }
 
@@ -715,16 +720,12 @@ pub fn i_pmt(
     type_: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_float_int_int_float_opt_float_opt_int_to_float(
-        rate,
-        per,
-        nper,
-        pv,
-        fv,
-        type_,
+    broadcast_f64(
+        [rate, per, nper, pv],
+        [fv, type_],
         value_format,
         "IPMT",
-        codcel_i_pmt,
+        |[rate, per, nper, pv], [fv, type_]| codcel_i_pmt(rate, per, nper, pv, fv, payment_timing(type_)),
     )
 }
 
@@ -864,7 +865,7 @@ pub fn n_per(
     type_: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_float_float_float_opt_float_opt_int_to_float(
+    process_area_float_float_float_opt_float_opt_float_to_float(
         rate,
         pmt,
         pv,
@@ -872,7 +873,7 @@ pub fn n_per(
         type_,
         value_format,
         "NPER",
-        codcel_n_per,
+        |a, b, c, d, type_| codcel_n_per(a, b, c, d, payment_timing(type_)),
     )
 }
 
@@ -1120,7 +1121,7 @@ pub fn pmt(
     type_: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_float_float_float_opt_float_opt_int_to_float(
+    process_area_float_float_float_opt_float_opt_float_to_float(
         rate,
         nper,
         pv,
@@ -1128,7 +1129,7 @@ pub fn pmt(
         type_,
         value_format,
         "PMT",
-        codcel_pmt,
+        |a, b, c, d, type_| codcel_pmt(a, b, c, d, payment_timing(type_)),
     )
 }
 
@@ -1152,16 +1153,12 @@ pub fn p_pmt(
     type_: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_float_int_float_float_opt_float_opt_int_to_float(
-        rate,
-        per,
-        nper,
-        pv,
-        fv,
-        type_,
+    broadcast_f64(
+        [rate, per, nper, pv],
+        [fv, type_],
         value_format,
         "PPMT",
-        codcel_p_pmt,
+        |[rate, per, nper, pv], [fv, type_]| codcel_p_pmt(rate, per, nper, pv, fv, payment_timing(type_)),
     )
 }
 
@@ -1274,7 +1271,7 @@ pub fn pv(
     type_: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_float_float_float_opt_float_opt_int_to_float(
+    process_area_float_float_float_opt_float_opt_float_to_float(
         rate,
         nper,
         pmt,
@@ -1282,7 +1279,7 @@ pub fn pv(
         type_,
         value_format,
         "PV",
-        codcel_pv,
+        |a, b, c, d, type_| codcel_pv(a, b, c, d, payment_timing(type_)),
     )
 }
 
@@ -1648,6 +1645,61 @@ pub fn yield_mat(
     )?))
 }
 
+/// Excel's payment type: any number but 0 is a payment at the start of each period
+/// (=PMT(0.004, 360, 200000, 0, 0.5) is PMT(0.004, 360, 200000, 0, 1)).
+fn payment_timing(type_: Option<f64>) -> Option<i32> {
+    type_.map(|t| i32::from(t != 0.0))
+}
+
+/// Applies `operation` to each cell of the arguments (all numbers), repeating smaller areas.
+fn broadcast_f64<const N: usize, const M: usize>(
+    required: [Value; N],
+    optional: [Value; M],
+    value_format: &ValueFormat,
+    function_name: &str,
+    operation: impl Fn([f64; N], [Option<f64>; M]) -> Result<f64, Box<dyn Error + Send + Sync>>,
+) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    let mut required_areas = Vec::with_capacity(N);
+    for value in &required {
+        required_areas.push(value.area_of_f64(value_format)?);
+    }
+    let mut optional_areas = Vec::with_capacity(M);
+    for value in &optional {
+        optional_areas.push(value.option_area_of_f64(value_format)?);
+    }
+    let all = required_areas.iter().chain(optional_areas.iter().flatten());
+    let rows = all.clone().map(Vec::len).max().unwrap_or(0);
+    let columns = all.filter_map(|area| area.first().map(Vec::len)).max().unwrap_or(0);
+    let cell = |area: &Vec<Vec<f64>>, i: usize, j: usize| -> Option<f64> {
+        let row = area.get(i % area.len().max(1))?;
+        row.get(j % row.len().max(1)).copied()
+    };
+    let mut result = Vec::with_capacity(rows);
+    for i in 0..rows {
+        let mut row = Vec::with_capacity(columns);
+        for j in 0..columns {
+            let values: [f64; N] = std::array::from_fn(|k| cell(&required_areas[k], i, j).unwrap_or_default());
+            let options: [Option<f64>; M] =
+                std::array::from_fn(|k| optional_areas[k].as_ref().and_then(|area| cell(area, i, j)));
+            let value = operation(values, options).map_err(|e| format!("{function_name}: {e}"))?;
+            row.push(Value::F64(value));
+        }
+        result.push(row);
+    }
+    Ok(Value::AreaValue(result))
+}
+
+/// CUMIPMT's and CUMPRINC's payment type: exactly 0 or 1, anything else (-1) is #NUM!.
+fn exact_payment_type(type_: f64) -> i32 {
+    if type_ == 0.0 {
+        0
+    } else if type_ == 1.0 {
+        1
+    } else {
+        -1
+    }
+}
+
 #[cfg(test)]
 mod npv_argument_tests {
     use super::*;
@@ -1700,3 +1752,4 @@ mod npv_argument_tests {
         assert!(error.to_string().starts_with("#VALUE! NPV:"), "{error}");
     }
 }
+

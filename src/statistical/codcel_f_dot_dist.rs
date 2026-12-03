@@ -21,6 +21,9 @@ pub fn codcel_f_dot_dist(
     df2: f64,
     cumulative: bool,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
+    // Excel truncates the degrees of freedom first: 0.5 is 0, #NUM!.
+    let df1 = df1.trunc();
+    let df2 = df2.trunc();
     // Input validation
     if x < 0.0 {
         return Err("#NUM! F.DIST: x must be non-negative.".into());
@@ -142,5 +145,16 @@ mod tests {
         // =F.DIST(-1,1,1,TRUE)
         let err = codcel_f_dot_dist(-1.0, 1.0, 1.0, true).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+    }
+
+    #[test]
+    fn excel_truncates_the_degrees_of_freedom() {
+        // =F.DIST(2, 0.5, 4, TRUE) and =F.DIST(2, 3, 0.5, TRUE) are #NUM! in Excel, and
+        // =F.DIST(2, 2.5, 4.7, TRUE) is F.DIST(2, 2, 4, TRUE)
+        let err = codcel_f_dot_dist(2.0, 0.5, 4.0, true).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        let err = codcel_f_dot_dist(2.0, 3.0, 0.5, true).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(codcel_f_dot_dist(2.0, 2.5, 4.7, true).unwrap(), codcel_f_dot_dist(2.0, 2.0, 4.0, true).unwrap());
     }
 }

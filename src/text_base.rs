@@ -896,8 +896,16 @@ pub fn text(
     // A range or array: each cell on its own, as Excel does.
     if crate::area::is_array(&value) || crate::area::is_array(&format_string) {
         return crate::area::map_cells(vec![value, format_string], |args| {
-            text(args[0].clone(), args[1].clone(), value_format)
+            // One cell's TEXT, which comes back as a one-cell area: the cell's value is its value.
+            match text(args[0].clone(), args[1].clone(), value_format)? {
+                Value::AreaValue(rows) if rows.len() == 1 && rows[0].len() == 1 => Ok(rows[0][0].clone()),
+                other => Ok(other),
+            }
         });
+    }
+    // A blank with a text format ("@") shows as nothing; with a number format it is 0.
+    if matches!(value, Value::None) && format_string.string(value_format).is_ok_and(|f| f.contains('@')) {
+        return Ok(Value::String(String::new()));
     }
     // Text that isn't a number comes back unchanged (=TEXT("x", "0.00") is "x").
     if let Value::String(text) = &value {

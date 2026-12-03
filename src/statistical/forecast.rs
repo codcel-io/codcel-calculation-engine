@@ -958,6 +958,14 @@ impl EtsModel {
         let first_x = self.timeline[0];
         let last_x = self.timeline[self.n - 1];
 
+        // Without seasonality Excel's forecast is the final level plus the trend times the
+        // steps from the end, for a date inside the timeline too (a negative number of steps):
+        // FORECAST.ETS(0.5, {2,4,6,8,10}, {1,2,3,4,5}) is 1, not the first value.
+        if self.b_eds && target_date < last_x {
+            let steps = (target_date - last_x) / self.step_size;
+            return self.base[self.n - 1] + steps * self.trend[self.n - 1];
+        }
+
         if target_date <= last_x {
             // Within data range: return actual data value
             let offset = target_date - first_x;
@@ -1329,8 +1337,9 @@ pub(super) fn preprocess_data(
     // Compute step in the (possibly converted) timeline
     let step = compute_min_step(&work_timeline)?;
 
-    let (filled_values, filled_timeline) =
+    let (mut filled_values, filled_timeline) =
         fill_missing_data(&agg_values, &work_timeline, step, data_completion);
+    fill_missing_values(&mut filled_values, data_completion)?;
 
     Ok((filled_values, filled_timeline, month_day))
 }
@@ -1421,6 +1430,16 @@ pub(super) fn aggregate_duplicates(pairs: &[(f64, f64)], method: i32) -> (Vec<f6
 }
 
 pub(super) fn aggregate_group(group: &[f64], method: i32) -> f64 {
+    // A missing value (NaN: its cell held no number) takes no part, and a point with only
+    // missing values stays missing, for data completion to fill in.
+    if group.iter().any(|v| v.is_nan()) {
+        let known: Vec<f64> = group.iter().copied().filter(|v| !v.is_nan()).collect();
+        return match method {
+            3 => group.len() as f64,
+            _ if known.is_empty() => f64::NAN,
+            _ => aggregate_group(&known, method),
+        };
+    }
     match method {
         1 => group.iter().sum::<f64>() / group.len() as f64,
         2 | 3 => group.len() as f64,
@@ -1439,6 +1458,37 @@ pub(super) fn aggregate_group(group: &[f64], method: i32) -> f64 {
         7 => group.iter().sum::<f64>(),
         _ => group.iter().sum::<f64>() / group.len() as f64,
     }
+}
+
+/// Fills in the missing values (NaN: a timeline date whose value cell held no number): 0 with
+/// `data_completion` 0, otherwise on the line between the known values either side (the nearest
+/// one at an end). FORECAST.ETS(6, {1,"x",TRUE,,3}, {1,2,3,4,5}) is 3.5 in Excel.
+fn fill_missing_values(values: &mut [f64], data_completion: i32) -> Result<(), Box<dyn Error + Send + Sync>> {
+    if !values.iter().any(|v| v.is_nan()) {
+        return Ok(());
+    }
+    if data_completion == 0 {
+        values.iter_mut().filter(|v| v.is_nan()).for_each(|v| *v = 0.0);
+        return Ok(());
+    }
+    let known: Vec<usize> = (0..values.len()).filter(|&i| !values[i].is_nan()).collect();
+    if known.is_empty() {
+        return Err("#DIV/0! FORECAST.ETS: no values.".into());
+    }
+    for i in 0..values.len() {
+        if !values[i].is_nan() {
+            continue;
+        }
+        let before = known.iter().rev().find(|&&k| k < i).copied();
+        let after = known.iter().find(|&&k| k > i).copied();
+        values[i] = match (before, after) {
+            (Some(b), Some(a)) => values[b] + (values[a] - values[b]) * (i - b) as f64 / (a - b) as f64,
+            (Some(b), None) => values[b],
+            (None, Some(a)) => values[a],
+            (None, None) => unreachable!("a known value exists"),
+        };
+    }
+    Ok(())
 }
 
 fn fill_missing_data(

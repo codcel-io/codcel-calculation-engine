@@ -835,7 +835,12 @@ pub fn im_power(
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let complex = complex.string(value_format)?;
-    let power = power.string(value_format)?;
+    // A blank power is 0 (=IMPOWER("1+i", blank) is "1" in Excel).
+    let power = if power.is_none() {
+        "0".to_string()
+    } else {
+        power.string(value_format)?
+    };
 
     Ok(Value::String(codcel_im_power(
         complex,
@@ -1101,4 +1106,32 @@ pub fn oct_2_hex(
     let places = places.option_i32(value_format)?;
 
     Ok(Value::String(codcel_oct_2_hex(text, places)?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn im_power_blank_power_is_zero() {
+        // =IMPOWER("1+i", blank) is "1" in Excel
+        let f = ValueFormat::default();
+        let r = im_power(Value::String("1+i".into()), Value::None, &f).unwrap();
+        assert_eq!(r, Value::String("1".into()));
+    }
+
+    #[test]
+    fn bessel_negative_order_is_num() {
+        // =BESSELI(2.5, -1) and =BESSELJ(2.5, -1) are #NUM! in Excel
+        let f = ValueFormat::default();
+        for r in [
+            bessel_i(Value::F64(2.5), Value::F64(-1.0), &f),
+            bessel_j(Value::F64(2.5), Value::F64(-1.0), &f),
+        ] {
+            assert_eq!(
+                crate::excel_error::ExcelError::from_err(r.unwrap_err().as_ref()),
+                crate::excel_error::ExcelError::Num
+            );
+        }
+    }
 }

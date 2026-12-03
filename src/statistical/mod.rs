@@ -116,3 +116,4 @@ pub(crate) mod neg_binom_pmf;
 pub(crate) mod order_statistic;
 pub(crate) mod poisson_probability;
 pub(crate) mod standard_normal;
+pub(crate) mod students_t;

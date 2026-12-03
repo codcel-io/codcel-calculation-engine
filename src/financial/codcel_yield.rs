@@ -4,7 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
-use super::codcel_price::codcel_price;
+use super::codcel_price::price_any_yield;
 use crate::financial::root_finding::solve_rate_numeric;
 use chrono::{DateTime, Utc};
 use std::error::Error;
@@ -61,7 +61,7 @@ pub fn codcel_yield(
     // PRICE is fallible, so an inner error surfaces as NaN and the solver rejects that point
     // rather than aborting the whole search.
     let price_delta = |candidate_yield: f64| -> f64 {
-        match codcel_price(
+        match price_any_yield(
             settlement,
             maturity,
             rate,

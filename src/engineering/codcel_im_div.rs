@@ -17,8 +17,6 @@ pub fn codcel_im_div(
     decimal_separator: &str,
     use_excel_rounding: bool,
 ) -> Result<String, Box<dyn Error + Send + Sync>> {
-    println!("numerator {numerator:?}, denominator {denominator:?}");
-
     // Remove all whitespace from inputs
     let numerator = numerator.replace(" ", "");
     let denominator = denominator.replace(" ", "");

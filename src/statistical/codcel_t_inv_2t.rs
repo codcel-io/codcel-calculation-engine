@@ -4,7 +4,6 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
-use statrs::distribution::ContinuousCDF;
 use std::error::Error;
 
 /// Excel-compatible `T.INV.2T` that returns the inverse of the two-tailed Student's t-distribution.
@@ -17,24 +16,20 @@ pub fn codcel_t_inv_2t(
     probability: f64,
     degrees_freedom: f64,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
+    // Excel truncates the degrees of freedom first: 0.5 is 0, #NUM!.
+    let degrees_freedom = degrees_freedom.trunc();
     crate::maths::check_values::check_distribution_parameters("T.INV.2T", &[degrees_freedom])?;
-    if probability <= 0.0 || probability >= 1.0 {
-        return Err("#NUM! T.INV.2T: Probability must be between 0 and 1 (exclusive).".into());
+    // A two-tailed probability of 1 is the centre, 0: T.INV.2T(1, 10) is 0 in Excel.
+    if probability <= 0.0 || probability > 1.0 {
+        return Err("#NUM! T.INV.2T: Probability must be greater than 0 and at most 1.".into());
     }
     if degrees_freedom <= 0.0 {
         return Err("#NUM! T.INV.2T: Degrees of freedom must be greater than 0.".into());
     }
 
-    // For two-tailed, split the probability into one tail
-    let one_tailed_p = 1.0 - probability / 2.0;
-
-    // Create a t-distribution with specified degrees of freedom
-    let t_distribution = statrs::distribution::StudentsT::new(0.0, 1.0, degrees_freedom)?;
-
-    // Calculate the inverse cumulative distribution function (inverse CDF or quantile)
-    let t_inv = t_distribution.inverse_cdf(one_tailed_p);
-
-    Ok(t_inv)
+    // The t with P(T > t) = probability / 2, to full precision (statrs' inverse is good to
+    // about 1e-13).
+    crate::statistical::students_t::t_inv_upper(probability / 2.0, degrees_freedom)
 }
 
 pub fn codcel_t_inv_2t_vec(inputs: Vec<f64>) -> Result<f64, Box<dyn Error + Send + Sync>> {
@@ -103,9 +98,9 @@ mod tests {
 
     #[test]
     fn test_t_inv_2t_invalid_probability_one() {
-        // Probability of 1 should return an error
-        let result = codcel_t_inv_2t(1.0, 10.0);
-        assert!(result.is_err());
+        // =T.INV.2T(1, 10) is 0 in Excel; a probability above 1 is #NUM!
+        assert_eq!(codcel_t_inv_2t(1.0, 10.0).unwrap(), 0.0);
+        assert!(codcel_t_inv_2t(1.1, 10.0).is_err());
     }
 
     #[test]
@@ -128,5 +123,15 @@ mod tests {
         // =T.INV.2T(0,1)
         let err = codcel_t_inv_2t(0.0, 1.0).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+    }
+
+    #[test]
+    fn excel_truncates_df_and_allows_a_probability_of_1() {
+        // =T.INV.2T(0.5, 0.5) is #NUM! in Excel; =T.INV.2T(1, 10) is 0
+        let err = codcel_t_inv_2t(0.5, 0.5).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(codcel_t_inv_2t(1.0, 10.0).unwrap(), 0.0);
+        // =T.INV.2T(0.05, 49) is 2.0095752371292397 (mpmath)
+        assert!((codcel_t_inv_2t(0.05, 49.0).unwrap() - 2.009_575_237_129_239_7).abs() < 4e-15);
     }
 }

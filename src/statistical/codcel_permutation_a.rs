@@ -12,16 +12,20 @@ use std::error::Error;
 ///
 /// Returns n^k (permutations with repetition allowed),
 /// or an error when n or k is negative.
-pub fn codcel_permutation_a(n: i32, k: i32) -> Result<i32, Box<dyn Error + Send + Sync>> {
+pub fn codcel_permutation_a(n: i32, k: i32) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if n < 0 || k < 0 {
         return Err("#NUM! PERMUTATIONA: n and k must be non-negative.".into());
     }
 
-    // n^k
-    Ok(n.pow(k as u32))
+    // n^k in f64 (an i32 power overflowed: PERMUTATIONA(10, 10) is 10000000000).
+    let result = f64::from(n).powi(k);
+    if !result.is_finite() {
+        return Err("#NUM! PERMUTATIONA: The result is too large.".into());
+    }
+    Ok(result)
 }
 
-pub fn codcel_permutation_a_vec(inputs: Vec<i32>) -> Result<i32, Box<dyn Error + Send + Sync>> {
+pub fn codcel_permutation_a_vec(inputs: Vec<i32>) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if inputs.len() != 2 {
         return Err("PERMUTATIONA: Must have 2 parameters.".into());
     }
@@ -38,7 +42,7 @@ mod tests {
         // =PERMUTATIONA(3, 2) in US format
         // =PERMUTATIONA(3; 2) in German format
         let result = codcel_permutation_a(3, 2).unwrap();
-        assert_eq!(result, 9);
+        assert_eq!(result, 9.0);
     }
 
     #[test]
@@ -46,7 +50,7 @@ mod tests {
         // =PERMUTATIONA(5, 0) in US format
         // =PERMUTATIONA(5; 0) in German format
         let result = codcel_permutation_a(5, 0).unwrap();
-        assert_eq!(result, 1);
+        assert_eq!(result, 1.0);
     }
 
     #[test]
@@ -54,7 +58,7 @@ mod tests {
         // =PERMUTATIONA(0, 3) in US format
         // =PERMUTATIONA(0; 3) in German format
         let result = codcel_permutation_a(0, 3).unwrap();
-        assert_eq!(result, 0);
+        assert_eq!(result, 0.0);
     }
 
     #[test]
@@ -62,7 +66,7 @@ mod tests {
         // =PERMUTATIONA(0, 0) in US format
         // =PERMUTATIONA(0; 0) in German format
         let result = codcel_permutation_a(0, 0).unwrap();
-        assert_eq!(result, 1);
+        assert_eq!(result, 1.0);
     }
 
     #[test]
@@ -70,7 +74,7 @@ mod tests {
         // =PERMUTATIONA(10, 3) in US format
         // =PERMUTATIONA(10; 3) in German format
         let result = codcel_permutation_a(10, 3).unwrap();
-        assert_eq!(result, 1000);
+        assert_eq!(result, 1000.0);
     }
 
     #[test]
@@ -92,7 +96,7 @@ mod tests {
         // Test the vector version with valid inputs
         let inputs = vec![3, 2];
         let result = codcel_permutation_a_vec(inputs).unwrap();
-        assert_eq!(result, 9);
+        assert_eq!(result, 9.0);
     }
 
     #[test]

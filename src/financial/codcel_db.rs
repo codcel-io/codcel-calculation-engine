@@ -26,7 +26,7 @@ pub fn codcel_db(
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     let m = month.unwrap_or(12);
 
-    if cost <= 0.0 || salvage < 0.0 || life <= 0.0 || period < 1 {
+    if cost < 0.0 || salvage < 0.0 || life <= 0.0 || period < 1 {
         return Err("#NUM! DB: Invalid input parameters".into());
     }
     if !(1..=12).contains(&m) {
@@ -36,6 +36,11 @@ pub fn codcel_db(
     let max_period = if m < 12 { life as i32 + 1 } else { life as i32 };
     if period > max_period {
         return Err("#NUM! DB: Invalid input parameters".into());
+    }
+
+    // Excel: an asset that cost nothing depreciates by nothing (=DB(0, 1000, 5, 1) is 0).
+    if cost == 0.0 {
+        return Ok(0.0);
     }
 
     let rate =
@@ -74,5 +79,26 @@ mod tests {
         }
         let err = codcel_db(1000.0, 100.0, 5.0, 1, Some(13)).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+    }
+
+    #[test]
+    fn excel_depreciates_a_cost_of_zero_or_below_the_salvage() {
+        // =DB(0, 1000, 5, 1) is 0 in Excel
+        assert_eq!(codcel_db(0.0, 1000.0, 5.0, 1, None).unwrap(), 0.0);
+        // =DB(0.5, 1000, 5, 1) is -1.7865 in Excel
+        assert!((codcel_db(0.5, 1000.0, 5.0, 1, None).unwrap() - -1.7865).abs() < 1e-12);
+    }
+
+    #[test]
+    fn a_fractional_period_is_truncated_to_at_least_1() {
+        use crate::value::Value;
+        use crate::value_format::ValueFormat;
+        let vf = ValueFormat::default();
+        // =DB(10000, 1000, 5, 0.5) is 3690 in Excel
+        let v = crate::financial_base::db(Value::F64(10000.0), Value::F64(1000.0), Value::F64(5.0), Value::F64(0.5), Value::None, &vf).unwrap();
+        assert_eq!(v.f64(&vf).unwrap(), 3690.0);
+        // =DB(10000, 1000, 5, 2.5) is 2328.39 in Excel
+        let v = crate::financial_base::db(Value::F64(10000.0), Value::F64(1000.0), Value::F64(5.0), Value::F64(2.5), Value::None, &vf).unwrap();
+        assert!((v.f64(&vf).unwrap() - 2328.39).abs() < 1e-9);
     }
 }

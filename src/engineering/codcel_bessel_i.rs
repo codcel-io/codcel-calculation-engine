@@ -10,12 +10,16 @@ use std::error::Error;
 
 /// Excel-compatible `BESSELI` that returns the modified Bessel function of the first kind I_n(x).
 /// - `x`: the value at which to evaluate the function.
-/// - `n`: the order of the Bessel function (negative orders are mirrored to `|n|`).
+/// - `n`: the order of the Bessel function (must be non-negative; a negative order is #NUM! as in Excel).
 ///   Returns I_n(x), or an error when input is NaN or computation overflows.
 pub fn codcel_bessel_i(x: f64, n: i32) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // Handle invalid input
     if x.is_nan() {
         return Err("Input x is NaN".into());
+    }
+    // Excel: a negative order is #NUM! (it does not use the I_{-n}/J_{-n} symmetry).
+    if n < 0 {
+        return Err("#NUM! BESSELI: n must be non-negative".into());
     }
 
     // Special case for x = 0
@@ -23,8 +27,7 @@ pub fn codcel_bessel_i(x: f64, n: i32) -> Result<f64, Box<dyn Error + Send + Syn
         return if n == 0 { Ok(1.0) } else { Ok(0.0) };
     }
 
-    // For negative orders, use the relation I_{-n}(x) = I_n(x)
-    let n_abs = n.abs();
+    let n_abs = n;
 
     // Initialize variables for series calculation
     let mut sum = CompensatedSum::new();
@@ -94,11 +97,9 @@ mod tests {
 
     #[test]
     fn test_bessel_i_negative_order() {
-        // =BESSELI(1, -1) in US format
-        // =BESSELI(1; -1) in German format
-        let result = codcel_bessel_i(1.0, -1).unwrap();
-        println!("{result}");
-        assert!((result - 0.5651591039924851).abs() < 0.0001);
+        // =BESSELI(2.5, -1) is #NUM! in Excel
+        let err = codcel_bessel_i(2.5, -1).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num);
     }
 
     #[test]

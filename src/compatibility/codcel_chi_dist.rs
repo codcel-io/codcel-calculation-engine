@@ -14,6 +14,8 @@ use std::error::Error;
 ///
 /// Returns an error on negative `x` or non-positive degrees of freedom.
 pub fn codcel_chi_dist(x: f64, df: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
+    // Excel truncates the degrees of freedom first: 0.5 is 0, #NUM!.
+    let df = df.trunc();
     if x < 0.0 {
         return Err("#NUM! CHIDIST: Chi-squared value (x) must be non-negative".into());
     }
@@ -137,5 +139,13 @@ mod tests {
         use crate::excel_error::ExcelError;
         let err = codcel_chi_dist(0.0, 0.0).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+    }
+
+    #[test]
+    fn excel_truncates_the_degrees_of_freedom() {
+        // =CHIDIST(2, 0.5) is #NUM! in Excel, and =CHIDIST(2, 2.5) is CHIDIST(2, 2)
+        let err = codcel_chi_dist(2.0, 0.5).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(codcel_chi_dist(2.0, 2.5).unwrap(), codcel_chi_dist(2.0, 2.0).unwrap());
     }
 }

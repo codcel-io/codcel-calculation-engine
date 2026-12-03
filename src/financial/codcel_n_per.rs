@@ -24,6 +24,10 @@ pub fn codcel_n_per(
     fv: Option<f64>,
     type_: Option<i32>,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
+    // =NPER(-1, -1000, 100000) is #NUM! in Excel.
+    if rate <= -1.0 {
+        return Err("#NUM! NPER: Rate must be greater than -1".into());
+    }
     if rate == 0.0 {
         // When rate is 0, use simple division formula; NPER(0, 0, …) is #DIV/0! in Excel.
         if pmt == 0.0 {
@@ -68,6 +72,13 @@ pub fn codcel_n_per(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_rate_of_minus_one_is_num() {
+        // =NPER(-1, -1000, 100000) is #NUM! in Excel
+        let err = super::codcel_n_per(-1.0, -1000.0, 100000.0, None, None).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+    }
+
     use super::*;
 
     #[test]

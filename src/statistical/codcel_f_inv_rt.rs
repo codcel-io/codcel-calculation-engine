@@ -15,10 +15,14 @@ use std::error::Error;
 /// Returns the value x such that F.DIST.RT(x, df1, df2) = p,
 /// or an error when inputs are outside the allowed range.
 pub fn codcel_f_inv_rt(p: f64, df1: f64, df2: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
+    // Excel truncates the degrees of freedom first: 0.5 is 0, #NUM!.
+    let df1 = df1.trunc();
+    let df2 = df2.trunc();
     crate::maths::check_values::check_distribution_parameters("F.INV.RT", &[df1, df2])?;
     // Input validation
-    if p <= 0.0 || p >= 1.0 {
-        return Err("#NUM! F.INV.RT: p must be in the range (0, 1).".into());
+    // A right-tail probability of 1 is the left end, 0: F.INV.RT(1, 3, 4) is 0 in Excel.
+    if !(p > 0.0 && p <= 1.0) {
+        return Err("#NUM! F.INV.RT: p must be in the range (0, 1].".into());
     }
     if df1 <= 0.0 {
         return Err(
@@ -105,9 +109,9 @@ mod tests {
 
     #[test]
     fn test_f_inv_rt_invalid_p_high() {
-        // p >= 1 should return an error
-        let result = codcel_f_inv_rt(1.0, 5.0, 10.0);
-        assert!(result.is_err());
+        // =F.INV.RT(1, 5, 10) is 0 in Excel; p > 1 is #NUM!
+        assert_eq!(codcel_f_inv_rt(1.0, 5.0, 10.0).unwrap(), 0.0);
+        assert!(codcel_f_inv_rt(1.1, 5.0, 10.0).is_err());
     }
 
     #[test]
@@ -147,5 +151,15 @@ mod tests {
         // =F.INV.RT(0,1,1)
         let err = codcel_f_inv_rt(0.0, 1.0, 1.0).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+    }
+
+    #[test]
+    fn excel_truncates_df_and_allows_a_probability_of_1() {
+        // =F.INV.RT(0.5, 0.5, 4) and =F.INV.RT(0.5, 3, 0.5) are #NUM! in Excel; =F.INV.RT(1, 3, 4) is 0
+        let err = codcel_f_inv_rt(0.5, 0.5, 4.0).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        let err = codcel_f_inv_rt(0.5, 3.0, 0.5).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(codcel_f_inv_rt(1.0, 3.0, 4.0).unwrap(), 0.0);
     }
 }

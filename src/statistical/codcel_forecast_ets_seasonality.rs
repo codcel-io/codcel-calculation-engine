@@ -30,8 +30,9 @@ pub fn codcel_forecast_ets_seasonality(
             "#N/A FORECAST.ETS.SEASONALITY: values and timeline must have the same length.".into(),
         );
     }
-    if values.len() < 3 {
-        return Err("#NUM! FORECAST.ETS.SEASONALITY: at least 3 data points are required.".into());
+    // Two points are enough for Excel (a level and a trend); one is #DIV/0!.
+    if values.len() < 2 {
+        return Err("#DIV/0! FORECAST.ETS.SEASONALITY: at least 2 data points are required.".into());
     }
 
     let data_completion = data_completion.unwrap_or(1);
@@ -47,7 +48,7 @@ pub fn codcel_forecast_ets_seasonality(
     let (proc_values, _proc_timeline, _month_day) =
         preprocess_data(&values, &timeline, data_completion, aggregation, dates)?;
 
-    if proc_values.len() < 3 {
+    if proc_values.len() < 2 {
         return Err(
             "#NUM! FORECAST.ETS.SEASONALITY: insufficient data after preprocessing.".into(),
         );

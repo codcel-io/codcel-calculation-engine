@@ -14,9 +14,12 @@ use std::error::Error;
 ///
 /// Returns an error when `p` is outside `[0, 1]` or `df` is not positive.
 pub fn codcel_chi_inv(p: f64, df: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
+    // Excel truncates the degrees of freedom first: 0.5 is 0, #NUM!.
+    let df = df.trunc();
     crate::maths::check_values::check_distribution_parameters("CHIINV", &[df])?;
-    if !(0.0..=1.0).contains(&p) {
-        return Err("#NUM! CHIINV: Probability (p) must be between 0 and 1".into());
+    // A right-tail probability of 0 would be an infinite statistic: #NUM! in Excel.
+    if !(p > 0.0 && p <= 1.0) {
+        return Err("#NUM! CHIINV: Probability (p) must be greater than 0 and at most 1".into());
     }
     if df <= 0.0 {
         return Err("#NUM! CHIINV: Degrees of freedom (df) must be greater than 0".into());
@@ -89,12 +92,9 @@ mod tests {
 
     #[test]
     fn test_chi_inv_p_zero() {
-        // =CHIINV(0, 3) in US format
-        // =CHIINV(0; 3) in German format
-        let result = codcel_chi_inv(0.0, 3.0).unwrap();
-        println!("{result}");
-        // This should be infinity, but we'll check for a very large value
-        assert!(result > 1e10);
+        // =CHIINV(0, 3) is #NUM! in Excel
+        let err = codcel_chi_inv(0.0, 3.0).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
     }
 
     #[test]
@@ -152,5 +152,15 @@ mod tests {
         use crate::excel_error::ExcelError;
         let err = codcel_chi_inv(0.0, 0.0).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+    }
+
+    #[test]
+    fn excel_truncates_df_and_needs_a_probability_above_0() {
+        // =CHIINV(0.5, 0.5) and =CHIINV(0, 3) are #NUM! in Excel; =CHIINV(1, 3) is 0
+        let err = codcel_chi_inv(0.5, 0.5).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        let err = codcel_chi_inv(0.0, 3.0).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(codcel_chi_inv(1.0, 3.0).unwrap(), 0.0);
     }
 }

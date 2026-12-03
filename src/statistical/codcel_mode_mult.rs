@@ -45,6 +45,11 @@ pub fn codcel_mode_mult(numbers: Vec<f64>) -> Result<Vec<f64>, Box<dyn Error + S
         .max()
         .ok_or("#N/A MODE.MULT: Failed to calculate mode")?;
 
+    // No value repeats: no mode, #N/A in Excel (MODE.MULT(1, 2, 3)).
+    if max_frequency < 2 {
+        return Err("#N/A MODE.MULT: No value occurs more than once".into());
+    }
+
     // Collect all values with the maximum frequency, preserving first-appearance order
     let mut modes: Vec<(f64, usize)> = frequency_map
         .into_iter()
@@ -93,10 +98,10 @@ mod tests {
     fn test_mode_mult_all_different() {
         // =MODE.MULT({1,2,3,4,5}) in US format
         // =MODE.MULT({1;2;3;4;5}) in German format
-        // When all values occur once, all values are modes
+        // is #N/A in Excel: no value repeats
         let values = vec![1.0, 2.0, 3.0, 4.0, 5.0];
-        let result = codcel_mode_mult(values).unwrap();
-        assert_eq!(result, vec![1.0, 2.0, 3.0, 4.0, 5.0]); // first-appearance order
+        let err = codcel_mode_mult(values).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Na);
     }
 
     #[test]
@@ -121,9 +126,8 @@ mod tests {
     fn test_mode_mult_single_value() {
         // =MODE.MULT({42}) in US format
         // =MODE.MULT({42}) in German format
-        let values = vec![42.0];
-        let result = codcel_mode_mult(values).unwrap();
-        assert_eq!(result, vec![42.0]);
+        // is #N/A in Excel: no value repeats
+        assert!(codcel_mode_mult(vec![42.0]).is_err());
     }
 
     #[test]

@@ -31,9 +31,9 @@ pub fn codcel_weibull_dist(
     }
 
     if cumulative {
-        // Cumulative distribution function
-        let cumulative_result =
-            1.0 - crate::portable_math::exp(-crate::portable_math::powf(x / beta, alpha));
+        // Cumulative distribution function, 1 - exp(-(x/beta)^alpha), with expm1 so a small
+        // result keeps its digits (1 - exp(..) loses them): WEIBULL.DIST(0.5, 3, 4, TRUE).
+        let cumulative_result = -libm::expm1(-crate::portable_math::powf(x / beta, alpha));
         Ok(cumulative_result)
     } else {
         // Probability density function
@@ -179,5 +179,12 @@ mod tests {
         // =WEIBULL.DIST(-1,1,1,TRUE)
         let err = codcel_weibull_dist(-1.0, 1.0, 1.0, true).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+    }
+
+    #[test]
+    fn a_small_cumulative_result_keeps_its_digits() {
+        // =WEIBULL.DIST(0.5, 3, 4, TRUE) is 0.0019512188925245291 in Excel
+        let result = codcel_weibull_dist(0.5, 3.0, 4.0, true).unwrap();
+        assert!((result - 0.001_951_218_892_524_529_1).abs() < 1e-14 * result, "{result}");
     }
 }
