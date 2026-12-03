@@ -20,11 +20,11 @@ pub fn codcel_quartile_exc(
     let mut values = values;
 
     if values.is_empty() {
-        return Err("QUARTILE.EXC: Values array must not be empty.".into());
+        return Err("#NUM! QUARTILE.EXC: Values array must not be empty.".into());
     }
 
     if !(1..=3).contains(&quart) {
-        return Err("QUARTILE.EXC: Quart must be between 1 and 3.".into());
+        return Err("#NUM! QUARTILE.EXC: Quart must be between 1 and 3.".into());
     }
 
     // Sort the values in ascending order
@@ -41,7 +41,7 @@ pub fn codcel_quartile_exc(
     let pos = quart as f64 * (n + 1.0) / 4.0;
 
     if pos < 1.0 || pos > n {
-        return Err("QUARTILE.EXC: Quartile position is out of range.".into());
+        return Err("#NUM! QUARTILE.EXC: Quartile position is out of range.".into());
     }
 
     let lower_index = pos.floor() as usize - 1;
@@ -133,5 +133,13 @@ mod tests {
         let values = vec![1.0, 2.0];
         let result = codcel_quartile_exc(values, 3);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_quartile_exc_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =QUARTILE.EXC({1;2;3},0)
+        let err = codcel_quartile_exc(vec![1.0, 2.0, 3.0], 0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

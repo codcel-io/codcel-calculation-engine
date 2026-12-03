@@ -22,7 +22,7 @@ pub fn codcel_norm_dist(
     cumulative: bool,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if std_dev <= 0.0 {
-        return Err("NORMDIST: Standard deviation must be greater than 0.".into());
+        return Err("#NUM! NORMDIST: Standard deviation must be greater than 0.".into());
     }
 
     let z = (x - mean) / std_dev;
@@ -137,5 +137,12 @@ mod tests {
         // =NORMDIST(1; 0; 0; TRUE) in German format
         let result = codcel_norm_dist(1.0, 0.0, 0.0, true);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_norm_dist(0.0, 0.0, 0.0, false).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

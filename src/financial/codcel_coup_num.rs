@@ -30,16 +30,16 @@ pub fn codcel_coup_num(
 
     // Validation checks remain the same
     if settlement_date >= maturity_date {
-        return Err("COUPNUM: Settlement date must be before maturity date".into());
+        return Err("#NUM! COUPNUM: Settlement date must be before maturity date".into());
     }
     if ![1, 2, 4].contains(&frequency) {
         return Err(
-            "COUPNUM: Frequency must be 1 (annual), 2 (semi-annual), or 4 (quarterly)".into(),
+            "#NUM! COUPNUM: Frequency must be 1 (annual), 2 (semi-annual), or 4 (quarterly)".into(),
         );
     }
     let basis = basis.unwrap_or(0);
     if !(0..=4).contains(&basis) {
-        return Err("COUPNUM: Basis must be between 0 and 4".into());
+        return Err("#NUM! COUPNUM: Basis must be between 0 and 4".into());
     }
 
     let months_between = 12 / frequency;
@@ -96,5 +96,17 @@ mod tests {
         // Coupons on: 2021-05-15, 2021-11-15, 2022-05-15, 2022-11-15, 2023-05-15
         // Total: 5 coupons
         assert_eq!(result, 5);
+    }
+
+    #[test]
+    fn invalid_input_returns_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        #[allow(dead_code)]
+        fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
+            use chrono::TimeZone;
+            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+        }
+        let err = codcel_coup_num(d(2030, 1, 1), d(2024, 1, 1), 2, None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

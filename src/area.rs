@@ -124,6 +124,24 @@ where
     U: 'static,
     F: Fn(Vec<T>) -> Result<U, Box<dyn Error + Send + Sync>>,
 {
+    // Given a range, each cell gets its own result or error, as in Excel
+    // (`=GAUSS(A1:A3)` with text in A2 is #VALUE! only in the second cell).
+    if inputs.iter().any(is_array) {
+        return map_cells(inputs, |args| {
+            let values = args
+                .iter()
+                .map(|arg| {
+                    converter(arg, value_format)
+                        .map(|area| area.into_iter().flatten().next().unwrap_or_else(|| default.clone()))
+                        .map_err(|e| -> Box<dyn Error + Send + Sync> { format!("{function_name}: {e}").into() })
+                })
+                .collect::<Result<Vec<T>, _>>()?;
+            operation(values)
+                .map(result_mapper)
+                .map_err(|e| format!("{function_name}: {e}").into())
+        });
+    }
+
     // Convert all inputs to areas of T
     let areas: Vec<Vec<Vec<T>>> = inputs
         .iter()
@@ -2840,6 +2858,15 @@ where
     ExtractFn: Fn(&Value, &ValueFormat) -> Result<T, Box<dyn Error + Send + Sync>>,
     ConvertFn: Fn(U) -> Value,
 {
+    // Given a range, each cell gets its own result or error, as in Excel
+    // (`=SINH(A1:A3)` with text in A2 is #VALUE! only in the second cell).
+    if is_array(&area) {
+        return map_cells(vec![area], |args| {
+            let input = extract_fn(&args[0], value_format).map_err(|e| format!("{function_name}: {e}"))?;
+            Ok(convert_fn(operation(input)?))
+        });
+    }
+
     // Extract the 2D array of values
     let values = area.into_area_of_value()?;
 

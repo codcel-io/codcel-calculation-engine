@@ -21,13 +21,15 @@ pub fn codcel_confidence_t(
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // Input validation
     if !(0.0..1.0).contains(&alpha) {
-        return Err("CONFIDENCE.T: Alpha must be in the range (0, 1).".into());
+        return Err("#NUM! CONFIDENCE.T: Alpha must be in the range (0, 1).".into());
     }
     if standard_deviation <= 0.0 {
-        return Err("CONFIDENCE.T: Standard deviation must be greater than 0.".into());
+        return Err("#NUM! CONFIDENCE.T: Standard deviation must be greater than 0.".into());
     }
     if size <= 1 {
-        return Err("CONFIDENCE.T: Sample size must be greater than 1.".into());
+        // Excel: size = 1 gives #DIV/0!, size < 1 gives #NUM!.
+        let kind = if size == 1 { "#DIV/0!" } else { "#NUM!" };
+        return Err(format!("{kind} CONFIDENCE.T: Sample size must be greater than 1.").into());
     }
 
     // Degrees of freedom
@@ -36,7 +38,9 @@ pub fn codcel_confidence_t(
     // Calculate the t-score for the given alpha and degrees of freedom
     let t = match statrs::distribution::StudentsT::new(0.0, 1.0, degrees_of_freedom) {
         Ok(t_dist) => t_dist.inverse_cdf(1.0 - alpha / 2.0),
-        Err(_) => return Err("CONFIDENCE.T: Error creating Student's T distribution.".into()),
+        Err(_) => {
+            return Err("#NUM! CONFIDENCE.T: Error creating Student's T distribution.".into())
+        }
     };
 
     // Calculate the confidence interval width
@@ -110,5 +114,20 @@ mod tests {
         // Sample size <= 1
         let result = codcel_confidence_t(0.05, 2.5, 1);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_confidence_t_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =CONFIDENCE.T(0.05,1,1)
+        let err = codcel_confidence_t(0.05, 1.0, 1).unwrap_err();
+        assert_eq!(
+            ExcelError::from_err(err.as_ref()),
+            ExcelError::Div0,
+            "{err}"
+        );
+        // =CONFIDENCE.T(0.05,1,0)
+        let err = codcel_confidence_t(0.05, 1.0, 0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

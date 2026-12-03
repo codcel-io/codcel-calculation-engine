@@ -240,6 +240,71 @@ pub(crate) fn collect_numbers_in_ref(array: &Value, policy: &ArgPolicy, value_fo
     Ok(numbers)
 }
 
+/// The cells of `value`, nested lists and areas read cell by cell, in order.
+fn cells_of<'a>(value: &'a Value, cells: &mut Vec<&'a Value>) {
+    match value {
+        Value::VecValue(list) | Value::OptionVecValue(Some(list)) => list.iter().for_each(|cell| cells_of(cell, cells)),
+        Value::AreaValue(rows) | Value::OptionAreaValue(Some(rows)) => rows.iter().flatten().for_each(|cell| cells_of(cell, cells)),
+        Value::OptionVecValue(None) | Value::OptionAreaValue(None) => {}
+        cell => cells.push(cell),
+    }
+}
+
+/// The number one position of a paired argument contributes: a reference's cell is read as
+/// [`ref_cell`] reads it, a value given directly as [`scalar_arg`] does.
+fn paired_cell(
+    cell: &Value,
+    from_reference: bool,
+    policy: &ArgPolicy,
+    argument: usize,
+    position: usize,
+    value_format: &ValueFormat,
+) -> Result<Option<f64>> {
+    if from_reference {
+        ref_cell(cell, policy, argument, position, value_format)
+    } else {
+        scalar_arg(cell, policy, argument, value_format)
+    }
+}
+
+/// The numbers of two array arguments read position by position (CORREL, SLOPE, COVAR,
+/// SUMXMY2, PROB, CHITEST, ...), as Excel reads them: a position counts only when both cells
+/// hold a number, so text, logical values and blanks in either drop the pair. Arrays with
+/// different numbers of cells are `#N/A`; an error value in either is the result; text in a
+/// reference is the strict error when strict. The arguments are numbered
+/// `policy.first_argument` and the one after.
+pub(crate) fn collect_number_pairs(
+    x: &Value,
+    y: &Value,
+    policy: &ArgPolicy,
+    value_format: &ValueFormat,
+) -> Result<(Vec<f64>, Vec<f64>)> {
+    let (mut x_cells, mut y_cells) = (Vec::new(), Vec::new());
+    cells_of(x, &mut x_cells);
+    cells_of(y, &mut y_cells);
+    if x_cells.len() != y_cells.len() {
+        return Err(format!(
+            "#N/A {}: the arrays have different numbers of cells ({} and {})",
+            policy.name,
+            x_cells.len(),
+            y_cells.len()
+        )
+        .into());
+    }
+    let (x_reference, y_reference) = (is_reference(x), is_reference(y));
+    let (first, second) = (policy.first_argument, policy.first_argument + 1);
+    let mut pairs = (Vec::with_capacity(x_cells.len()), Vec::with_capacity(y_cells.len()));
+    for (index, (x_cell, y_cell)) in x_cells.into_iter().zip(y_cells).enumerate() {
+        let x_number = paired_cell(x_cell, x_reference, policy, first, index + 1, value_format)?;
+        let y_number = paired_cell(y_cell, y_reference, policy, second, index + 1, value_format)?;
+        if let (Some(x_number), Some(y_number)) = (x_number, y_number) {
+            pairs.0.push(x_number);
+            pairs.1.push(y_number);
+        }
+    }
+    Ok(pairs)
+}
+
 /// The numbers of one SUMPRODUCT operand, position for position: text, logical values and
 /// blanks are 0, as Excel reads them (text is an error when strict), and an error value is the
 /// result.
@@ -453,6 +518,55 @@ mod tests {
         )
         .unwrap();
         assert_eq!((count, seen), (2, vec![true, false]));
+    }
+
+    /// Excel: with W = {1, "x", TRUE, blank, 3} as both arrays, CORREL reads the pairs (1, 1)
+    /// and (3, 3).
+    #[test]
+    fn pairs_keep_only_positions_where_both_cells_are_numbers() {
+        let w = range(vec![Value::F64(1.0), text("x"), Value::Bool(true), Value::None, Value::F64(3.0)]);
+        let v = range(vec![Value::F64(5.0), Value::F64(6.0), Value::F64(7.0), Value::F64(8.0), text("")]);
+        let (x, y) = collect_number_pairs(&w, &w, &ArgPolicy::new("CORREL", false), &fmt()).unwrap();
+        assert_eq!((x, y), (vec![1.0, 3.0], vec![1.0, 3.0]));
+        let (x, y) = collect_number_pairs(&w, &v, &ArgPolicy::new("CORREL", false), &fmt()).unwrap();
+        assert_eq!((x, y), (vec![1.0], vec![5.0]));
+        // An area and a list of the same size pair cell by cell, row by row.
+        let area = Value::AreaValue(vec![vec![Value::F64(1.0), Value::F64(2.0)], vec![text("a"), Value::F64(4.0)]]);
+        let list = range(vec![Value::F64(10.0), Value::None, Value::F64(30.0), Value::F64(40.0)]);
+        let (x, y) = collect_number_pairs(&area, &list, &ArgPolicy::new("SLOPE", false), &fmt()).unwrap();
+        assert_eq!((x, y), (vec![1.0, 4.0], vec![10.0, 40.0]));
+    }
+
+    #[test]
+    fn pairs_of_different_sizes_are_na() {
+        let error = collect_number_pairs(
+            &range(vec![Value::F64(1.0), Value::F64(2.0)]),
+            &range(vec![Value::F64(1.0)]),
+            &ArgPolicy::new("CORREL", false),
+            &fmt(),
+        )
+        .unwrap_err();
+        assert_eq!(ExcelError::from_err(error.as_ref()), ExcelError::Na);
+    }
+
+    #[test]
+    fn pairs_propagate_errors_and_make_text_the_strict_error() {
+        for strict in [false, true] {
+            let policy = ArgPolicy::new("CORREL", strict);
+            let x = range(vec![Value::F64(1.0), Value::None]);
+            let y = range(vec![Value::F64(1.0), Value::Error(ExcelError::Div0)]);
+            let error = collect_number_pairs(&x, &y, &policy, &fmt()).unwrap_err();
+            assert_eq!(ExcelError::from_err(error.as_ref()), ExcelError::Div0);
+        }
+        let x = range(vec![Value::F64(1.0), Value::F64(2.0)]);
+        let y = range(vec![Value::F64(1.0), text("x")]);
+        let error = collect_number_pairs(&x, &y, &ArgPolicy::new("FORECAST", true).numbered_from(2), &fmt()).unwrap_err();
+        assert_eq!(ExcelError::from_err(error.as_ref()), ExcelError::Value);
+        assert!(error.to_string().contains("FORECAST: argument 3, cell 2 is the text \"x\""), "{error}");
+        // Blanks, empty text and logical values are skipped when strict too.
+        let y = range(vec![Value::Bool(false), text("")]);
+        let (x, y) = collect_number_pairs(&x, &y, &ArgPolicy::new("CORREL", true), &fmt()).unwrap();
+        assert!(x.is_empty() && y.is_empty());
     }
 
     #[test]

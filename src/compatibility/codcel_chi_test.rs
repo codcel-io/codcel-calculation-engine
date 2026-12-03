@@ -23,7 +23,7 @@ pub fn codcel_chi_test(
     cols: usize,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if observed.len() != expected.len() {
-        return Err("CHITEST: Observed and expected arrays must have the same length".into());
+        return Err("#N/A CHITEST: Observed and expected arrays must have the same length".into());
     }
 
     if observed.is_empty() {
@@ -34,17 +34,19 @@ pub fn codcel_chi_test(
 
     for (o, e) in observed.iter().zip(expected.iter()) {
         if *e <= 0.0 {
-            return Err("CHITEST: Expected values must be greater than 0".into());
+            let kind = if *e == 0.0 { "#DIV/0!" } else { "#NUM!" };
+            return Err(format!("{kind} CHITEST: Expected values must be greater than 0").into());
         }
         chi_squared.add((*o - *e).powi(2) / *e);
     }
 
     // For 2D contingency tables (both dims > 1): df = (rows-1) * (cols-1)
-    // For 1D arrays (either dim is 1): df = total_elements - 1
+    // For 1D arrays (either dim is 1): df = the range's cells - 1, from its shape, as the
+    // positions skipped for holding no number still count.
     let df = if rows > 1 && cols > 1 {
         ((rows - 1) * (cols - 1)) as f64
     } else {
-        (observed.len() - 1) as f64
+        ((rows * cols).max(observed.len()) - 1) as f64
     };
 
     codcel_chi_dist(chi_squared.total(), df)
@@ -143,5 +145,14 @@ mod tests {
         let expected = vec![9.0, 0.0, 10.0, 10.0];
         let result = codcel_chi_test(observed, expected, 1, 4);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_chi_test(vec![1.0, 2.0], vec![1.0], 2, 1).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Na, "{err}");
+        let err = codcel_chi_test(vec![1.0, 2.0], vec![1.0, 0.0], 2, 1).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Div0, "{err}");
     }
 }

@@ -21,13 +21,13 @@ pub fn codcel_p_duration(
     future_value: f64,
 ) -> Result<f64, Box<dyn std::error::Error + Send + Sync>> {
     if rate <= 0.0 {
-        return Err("PDURATION: Rate should be greater than 0.".into());
+        return Err("#NUM! PDURATION: Rate should be greater than 0.".into());
     }
     if present_value <= 0.0 {
-        return Err("PDURATION: Present value should be greater than 0.".into());
+        return Err("#NUM! PDURATION: Present value should be greater than 0.".into());
     }
     if future_value <= 0.0 {
-        return Err("PDURATION: Future value should be greater than 0.".into());
+        return Err("#NUM! PDURATION: Future value should be greater than 0.".into());
     }
 
     let periods = crate::portable_math::ln(future_value / present_value)
@@ -83,5 +83,17 @@ mod tests {
 
         // Must have 3 parameters
         assert!(codcel_p_duration_vec(vec![0.05, 1000.0]).is_err());
+    }
+
+    #[test]
+    fn invalid_input_returns_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        #[allow(dead_code)]
+        fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
+            use chrono::TimeZone;
+            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+        }
+        let err = codcel_p_duration(0.0, 100.0, 200.0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

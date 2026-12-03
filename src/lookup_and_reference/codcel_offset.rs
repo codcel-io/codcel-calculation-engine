@@ -50,7 +50,7 @@ pub fn codcel_offset(
     let result_height = match height {
         Some(h) => {
             if h <= 0 {
-                return Err("OFFSET: Height must be greater than zero".into());
+                return Err("#REF! OFFSET: Height must be greater than zero".into());
             }
             h
         }
@@ -60,7 +60,7 @@ pub fn codcel_offset(
     let result_width = match width {
         Some(w) => {
             if w <= 0 {
-                return Err("OFFSET: Width must be greater than zero".into());
+                return Err("#REF! OFFSET: Width must be greater than zero".into());
             }
             w
         }
@@ -71,16 +71,16 @@ pub fn codcel_offset(
     let start_col = ref_col + cols;
 
     if start_row < 0 {
-        return Err("OFFSET: Row offset would move before the start of the array".into());
+        return Err("#REF! OFFSET: Row offset would move before the start of the array".into());
     }
     if start_col < 0 {
-        return Err("OFFSET: Column offset would move before the start of the array".into());
+        return Err("#REF! OFFSET: Column offset would move before the start of the array".into());
     }
     if start_row + result_height > total_rows {
-        return Err("OFFSET: Result range exceeds array row dimensions".into());
+        return Err("#REF! OFFSET: Result range exceeds array row dimensions".into());
     }
     if start_col + result_width > total_cols {
-        return Err("OFFSET: Result range exceeds array column dimensions".into());
+        return Err("#REF! OFFSET: Result range exceeds array column dimensions".into());
     }
 
     let sr = start_row as usize;
@@ -404,5 +404,11 @@ mod tests {
         assert_eq!(i(&result[0][1]), 11);
         assert_eq!(i(&result[1][0]), 14);
         assert_eq!(i(&result[1][1]), 15);
+    }
+
+    #[test]
+    fn offset_error_kind() {
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_offset(vec![vec![Value::I32(1)]], -1, 0, None, None, 0, 0).unwrap_err().as_ref()), crate::excel_error::ExcelError::Ref);
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_offset(vec![vec![Value::I32(1)]], 0, 0, Some(2), None, 0, 0).unwrap_err().as_ref()), crate::excel_error::ExcelError::Ref);
     }
 }

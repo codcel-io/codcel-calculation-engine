@@ -49,7 +49,7 @@ pub fn codcel_torow(
     }
 
     if result.is_empty() {
-        return Err("TOROW: All values were filtered out".into());
+        return Err("#CALC! TOROW: All values were filtered out".into());
     }
 
     // Return as single row (all elements in one row)
@@ -154,5 +154,10 @@ mod tests {
     fn torow_empty_error() {
         let err = codcel_torow(vec![], None, None).unwrap_err();
         assert!(err.to_string().contains("empty"));
+    }
+
+    #[test]
+    fn torow_error_kind() {
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_torow(vec![vec![Value::None]], Some(1), None).unwrap_err().as_ref()), crate::excel_error::ExcelError::Calc);
     }
 }

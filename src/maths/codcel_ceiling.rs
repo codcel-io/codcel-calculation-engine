@@ -14,12 +14,13 @@ use std::error::Error;
 /// Returns the rounded value or an error when significance is zero or signs conflict.
 pub fn codcel_ceiling(number: f64, significance: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
     check_value_f64("CEILING", number)?;
+    // Excel returns 0 for a significance of 0 (=CEILING(2.5, 0) is 0).
     if significance == 0.0 {
-        return Err("CEILING: Significance cannot be zero.".into());
+        return Ok(0.0);
     }
 
     if number > 0.0 && significance < 0.0 {
-        return Err(format!("CEILING: Number {number:} and significance {significance:} should have the same sign or one of them should be zero.").into());
+        return Err(format!("#NUM! CEILING: Number {number:} and significance {significance:} should have the same sign or one of them should be zero.").into());
     }
 
     let result = (number / significance).ceil() * significance;
@@ -91,9 +92,14 @@ mod tests {
 
     #[test]
     fn test_ceiling_zero_significance() {
-        // =CEILING(2.5, 0) in US format - should return an error
-        // =CEILING(2,5; 0) in German format - should return an error
-        let result = codcel_ceiling(2.5, 0.0);
-        assert!(result.is_err());
+        // =CEILING(2.5, 0) is 0 in Excel.
+        assert_eq!(codcel_ceiling(2.5, 0.0).unwrap(), 0.0);
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_ceiling(5.0, -1.0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

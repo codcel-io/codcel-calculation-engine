@@ -15,10 +15,10 @@ pub fn codcel_quartile(
     quart: i32,
 ) -> Result<f64, Box<dyn std::error::Error + Send + Sync>> {
     if array.is_empty() {
-        return Err("QUARTILE: Array cannot be empty".into());
+        return Err("#NUM! QUARTILE: Array cannot be empty".into());
     }
     if !(0..=4).contains(&quart) {
-        return Err("QUARTILE: Quart must be between 0 (minimum) and 4 (maximum)".into());
+        return Err("#NUM! QUARTILE: Quart must be between 0 (minimum) and 4 (maximum)".into());
     }
 
     let mut sorted_array = array.clone();
@@ -141,5 +141,12 @@ mod tests {
         // =QUARTILE({1;2;3;4;5}; 5) in German format
         let result = codcel_quartile(vec![1.0, 2.0, 3.0, 4.0, 5.0], 5);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_quartile(vec![1.0, 2.0], 5).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

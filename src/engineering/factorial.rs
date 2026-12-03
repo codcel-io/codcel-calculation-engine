@@ -9,7 +9,7 @@ use std::error::Error;
 /// Computes factorial of a number
 pub(crate) fn factorial(n: u64) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if n > 170 {
-        return Err("Factorial would overflow f64".into());
+        return Err("#NUM! Factorial would overflow f64".into());
     }
 
     let mut result: f64 = 1.0;

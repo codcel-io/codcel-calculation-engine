@@ -14,7 +14,7 @@ use std::error::Error;
 /// or an error when the data is empty.
 pub fn codcel_var_dot_p(data: Vec<f64>) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if data.is_empty() {
-        return Err("VAR.P: Data set cannot be empty.".into());
+        return Err("#DIV/0! VAR.P: Data set cannot be empty.".into());
     }
 
     let mean = data.iter().compensated_sum() / data.len() as f64;
@@ -100,5 +100,17 @@ mod tests {
         let result = codcel_var_p(data).unwrap();
         println!("{result}");
         assert!((result - 2.0).abs() < 0.0001);
+    }
+
+    #[test]
+    fn test_var_dot_p_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =VAR.P of an empty range
+        let err = codcel_var_dot_p(vec![]).unwrap_err();
+        assert_eq!(
+            ExcelError::from_err(err.as_ref()),
+            ExcelError::Div0,
+            "{err}"
+        );
     }
 }

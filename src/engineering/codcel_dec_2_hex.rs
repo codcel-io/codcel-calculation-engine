@@ -20,7 +20,7 @@ pub fn codcel_dec_2_hex(
     const MAX_NUMBER: i64 = (1i64 << 39) - 1;
 
     if !(MIN_NUMBER..=MAX_NUMBER).contains(&number) {
-        return Err("DEC2HEX: Decimal number must be between -2^39 and 2^39-1".into());
+        return Err("#NUM! DEC2HEX: Decimal number must be between -2^39 and 2^39-1".into());
     }
 
     // Convert to hexadecimal representation
@@ -34,7 +34,7 @@ pub fn codcel_dec_2_hex(
     // Apply zero-padding if 'places' is specified
     let result = if let Some(p) = places {
         if hex.len() > p as usize {
-            return Err("DEC2HEX: Number exceeds specified places length".into());
+            return Err("#NUM! DEC2HEX: Number exceeds specified places length".into());
         }
         format!("{:0>width$}", hex, width = p as usize)
     } else {
@@ -99,5 +99,11 @@ mod tests {
         // =DEC2HEX(255; 1) in German format
         let result = codcel_dec_2_hex(255, Some(1));
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn dec_2_hex_error_kind() {
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_dec_2_hex(1i64 << 40, None).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_dec_2_hex(256, Some(1)).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
     }
 }

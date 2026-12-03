@@ -31,7 +31,7 @@ pub fn codcel_m_inverse(
                 .collect();
             Ok(inverse_vec)
         }
-        None => Err("MINVERSE: Matrix is singular and cannot be inverted".into()),
+        None => Err("#NUM! MINVERSE: Matrix is singular and cannot be inverted".into()),
     }
 }
 
@@ -143,5 +143,12 @@ mod tests {
         let matrix: Vec<Vec<f64>> = vec![];
         let result = codcel_m_inverse(matrix);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_m_inverse(vec![vec![1.0, 2.0], vec![2.0, 4.0]]).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

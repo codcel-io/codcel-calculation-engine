@@ -17,12 +17,12 @@ pub fn codcel_oct_2_bin(
     let octal = octal.trim();
 
     if octal.is_empty() || !octal.chars().all(|c| c.is_digit(8)) {
-        return Err("OCT2BIN: Invalid octal number format".into());
+        return Err("#NUM! OCT2BIN: Invalid octal number format".into());
     }
 
     // Parse as unsigned
     let value =
-        u64::from_str_radix(octal, 8).map_err(|_| "OCT2BIN: Failed to parse octal number")?;
+        u64::from_str_radix(octal, 8).map_err(|_| "#NUM! OCT2BIN: Failed to parse octal number")?;
 
     // Apply 30-bit two's complement to get signed value
     const TWO_POW_29: u64 = 1u64 << 29;
@@ -35,7 +35,7 @@ pub fn codcel_oct_2_bin(
 
     // Check range for binary output: must be -512 to 511
     if !(-512..=511).contains(&signed_value) {
-        return Err("OCT2BIN: Number out of range for binary conversion".into());
+        return Err("#NUM! OCT2BIN: Number out of range for binary conversion".into());
     }
 
     // Convert to 10-bit two's complement binary
@@ -48,7 +48,7 @@ pub fn codcel_oct_2_bin(
     // Handle optional digit padding
     if let Some(digits) = places {
         if digits <= 0 || digits > 10 {
-            return Err("OCT2BIN: Places must be between 1 and 10".into());
+            return Err("#NUM! OCT2BIN: Places must be between 1 and 10".into());
         }
         let digits = digits as usize;
         let padded = format!("{binary:0>digits$}");
@@ -88,5 +88,10 @@ mod tests {
     #[test]
     fn test_oct_2_bin_invalid() {
         assert!(codcel_oct_2_bin("9".to_string(), None).is_err());
+    }
+
+    #[test]
+    fn oct_2_bin_error_kind() {
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_oct_2_bin("8".to_string(), None).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
     }
 }

@@ -24,7 +24,7 @@ pub fn codcel_wrapcols(
         return Err("WRAPCOLS: Array cannot be empty".into());
     }
     if wrap_count <= 0 {
-        return Err("WRAPCOLS: wrap_count must be a positive integer".into());
+        return Err("#NUM! WRAPCOLS: wrap_count must be a positive integer".into());
     }
 
     let flat: Vec<Value> = array.into_iter().flat_map(|row| row.into_iter()).collect();
@@ -193,5 +193,10 @@ mod tests {
     fn wrapcols_empty_error() {
         let err = codcel_wrapcols(vec![], 3, None).unwrap_err();
         assert!(err.to_string().contains("empty"));
+    }
+
+    #[test]
+    fn wrapcols_error_kind() {
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_wrapcols(vec![vec![Value::I32(1)]], 0, None).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
     }
 }

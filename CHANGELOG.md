@@ -41,7 +41,49 @@ SPDX-License-Identifier: MIT OR Apache-2.0
   matching row (or column, for a lookup along a row), as in Excel.
 - `MATCH` with match type 0 compares as Excel's lookups do: `2` matches `2.0`
   whatever the storage type, and text ignores case.
+- Paired and range-reading statistics take `strict_type_conversion` and skip
+  text, TRUE and blanks in a range as Excel does (a pair is kept only when both
+  cells are numbers): CORREL, PEARSON, RSQ, SLOPE, INTERCEPT, STEYX, COVAR,
+  COVARIANCE.P/S, FORECAST, FORECAST.LINEAR, FORECAST.ETS*, SUMX2MY2,
+  SUMX2PY2, SUMXMY2, CHITEST, CHISQ.TEST, PROB, T.TEST/TTEST, F.TEST/FTEST,
+  Z.TEST/ZTEST and FREQUENCY. New `aggregate_args::collect_number_pairs`.
+- `multinomial` returns `Value::F64` (it was an `I32` that overflowed).
 
+### Fixed (found by the Excel-built VBA corpus, `codcel-tests/vba/semantics/wsf-*`)
+
+- Error kinds: 632 error messages now start with the error Excel gives
+  (`#NUM!`, `#N/A`, `#DIV/0!`, `#REF!`, `#CALC!`), so `=ACOSH(0)` is `#NUM!`,
+  not `#VALUE!`. Generated code reads the kind from the message.
+- A function written for one value, given a range, gives each cell its own
+  result or error (`=SINH(A1:A5)` with text in A2 is `#VALUE!` only there);
+  ranges were failing whole. Also TEXT.
+- COUNTIF, SUMIF, AVERAGEIF and the IFS family compare a number criterion
+  (`">2"`) only with numbers: text, TRUE and blanks no longer match.
+- CEILING, CEILING.MATH, CEILING.PRECISE, ISO.CEILING, FLOOR.MATH and MROUND
+  with 0 give 0; FLOOR(0,0) is 0. LCM with a 0 is 0; GCD of zeros is 0; a
+  negative GCD/LCM argument is `#NUM!`. ATAN2(0,0) is `#DIV/0!`. SERIESSUM with
+  0^0 is `#NUM!`. MULTINOMIAL is exact up to u128.
+- BINOMDIST/BINOM.DIST with 0 trials and HYPGEOMDIST/HYPGEOM.DIST with an empty
+  population give 1; negative counts are `#NUM!` instead of wrapping.
+- WORKDAY.INTL with 0 days returns the start date. TEXT of text that isn't a
+  number returns it unchanged. UNICHAR(0) is `#VALUE!`, a lone surrogate `#N/A`.
+- GAMMALN/GAMMALN.PRECISE(1) are exactly 0 (libm `lgamma`); ERF/ERFC use libm
+  (ERFC no longer loses digits as `1 - ERF`). IMCSC keeps Excel's 15th digit.
+  BESSELY(0, n) is `#NUM!`, not `-inf` (and no longer prints to stdout).
+- ODDFPRICE validates its arguments (a frequency of 0 divided by zero and
+  panicked); ACCRINT accepts frequencies 1, 2, 4 only; ACCRINT/ACCRINTM with a
+  rate or par of 0 are `#NUM!`; NPER(0,0,…) is `#DIV/0!`; VDB with a life of 0
+  is `#DIV/0!`.
+- COMBIN and COMBINA are exact and return `Value::F64`: COMBINA built factorials
+  in u64, wrong past 20! in release builds (a panic in debug); COMBIN saturated
+  at i32::MAX (COMBIN(40,20) is 137846528820) and wrapped negative arguments.
+- Nothing panics or runs for ever on huge arguments (checked for every
+  WorksheetFunction member with ±1E+300): the inverse distributions (BETA.INV,
+  CHISQ.INV(.RT), F.INV(.RT), GAMMA.INV, T.INV(.2T) and the compatibility
+  versions) are `#NUM!` for a parameter above 10^10, VDB for an end period past
+  the life, FORECAST.ETS(.CONFINT) for a target over a million steps past the
+  timeline.
+- Removed two `println!` calls left in BESSELY and GAMMAINV.
 
 ### Fixed
 

@@ -19,7 +19,7 @@ pub fn codcel_trim_mean(data: Vec<f64>, percent: f64) -> Result<f64, Box<dyn Err
     }
 
     if !(0.0..=1.0).contains(&percent) {
-        return Err("TRIMMEAN: Percent must be between 0 and 1.".into());
+        return Err("#NUM! TRIMMEAN: Percent must be between 0 and 1.".into());
     }
 
     let mut sorted_data = data;
@@ -29,7 +29,7 @@ pub fn codcel_trim_mean(data: Vec<f64>, percent: f64) -> Result<f64, Box<dyn Err
     let remove_count = ((total_count as f64) * percent / 2.0).floor() as usize;
 
     if remove_count * 2 >= total_count {
-        return Err("TRIMMEAN: Percentage excludes all data points.".into());
+        return Err("#NUM! TRIMMEAN: Percentage excludes all data points.".into());
     }
 
     let trimmed_data = &sorted_data[remove_count..(total_count - remove_count)];
@@ -124,5 +124,13 @@ mod tests {
         let data = vec![1.0, 2.0, 3.0, 4.0, 5.0];
         let result = codcel_trim_mean(data, 1.1);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_trim_mean_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =TRIMMEAN({1;2;3},1.5)
+        let err = codcel_trim_mean(vec![1.0, 2.0, 3.0], 1.5).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

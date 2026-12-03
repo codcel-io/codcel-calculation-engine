@@ -33,20 +33,28 @@ pub fn codcel_vdb(
     let no_switch = no_switch.unwrap_or(false);
 
     // Validate inputs
-    if life <= 0.0 {
-        return Err("VDB: The useful life (life) must be greater than zero.".into());
+    // Excel: a life of 0 is #DIV/0!, a negative one #NUM!.
+    if life == 0.0 {
+        return Err("#DIV/0! VDB: The useful life (life) is zero.".into());
+    }
+    if life < 0.0 {
+        return Err("#NUM! VDB: The useful life (life) must be greater than zero.".into());
     }
     if cost < 0.0 || salvage < 0.0 {
-        return Err("VDB: Both cost and salvage must be non-negative.".into());
+        return Err("#NUM! VDB: Both cost and salvage must be non-negative.".into());
     }
     if salvage > cost {
-        return Err("VDB: Salvage value cannot be greater than the initial cost.".into());
+        return Err("#NUM! VDB: Salvage value cannot be greater than the initial cost.".into());
+    }
+    // Excel: a period past the asset's life is #NUM! (VDB(…, 0, 1E+300) also looped for ever).
+    if end_period > life {
+        return Err("#NUM! VDB: End period must not be after the end of the life.".into());
     }
     if start_period < 0.0 || end_period <= start_period {
-        return Err("VDB: Start period must be non-negative, and end period must be greater than start period.".into());
+        return Err("#NUM! VDB: Start period must be non-negative, and end period must be greater than start period.".into());
     }
     if factor <= 0.0 {
-        return Err("VDB: Factor must be greater than zero.".into());
+        return Err("#NUM! VDB: Factor must be greater than zero.".into());
     }
 
     // Initialize variables
@@ -129,5 +137,20 @@ mod tests {
 
         // Factor must be greater than zero
         assert!(codcel_vdb(10000.0, 1000.0, 10.0, 0.0, 1.0, Some(0.0), None).is_err());
+    }
+
+    #[test]
+    fn invalid_input_returns_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        #[allow(dead_code)]
+        fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
+            use chrono::TimeZone;
+            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+        }
+        let err = codcel_vdb(1000.0, 100.0, -1.0, 0.0, 1.0, None, None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+        // =VDB(0, 0, 0, 0, 0) is #DIV/0! in Excel.
+        let err = codcel_vdb(0.0, 0.0, 0.0, 0.0, 0.0, None, None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Div0, "{err}");
     }
 }

@@ -33,7 +33,7 @@ pub fn codcel_im_csch(
                 use_excel_rounding,
             ));
         }
-        return Err("Invalid real number format".into());
+        return Err("#NUM! IMCSCH: Invalid real number format".into());
     }
 
     // Parse out the real and imaginary parts
@@ -148,5 +148,10 @@ mod tests {
         // =IMCSCH("not_a_complex_number") in German format
         let result = codcel_im_csch("not_a_complex_number".to_string(), ".", true);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn im_csch_error_kind() {
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_im_csch("abc".to_string(), ".", true).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
     }
 }

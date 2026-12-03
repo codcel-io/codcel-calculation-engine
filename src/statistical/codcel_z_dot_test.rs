@@ -22,7 +22,7 @@ pub fn codcel_z_dot_test(
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     let n = data.len();
     if n == 0 {
-        return Err("Z.TEST: Data vector cannot be empty".into());
+        return Err("#N/A Z.TEST: Data vector cannot be empty".into());
     }
 
     let mean = data.iter().compensated_sum() / n as f64;
@@ -36,7 +36,7 @@ pub fn codcel_z_dot_test(
     };
 
     if std_dev == 0.0 {
-        return Err("Z.TEST: Standard deviation cannot be zero".into());
+        return Err("#DIV/0! Z.TEST: Standard deviation cannot be zero".into());
     }
 
     let z_score = (mean - hyp_mean) / (std_dev / crate::portable_math::sqrt(n as f64));
@@ -132,5 +132,20 @@ mod tests {
         let data = vec![5.0, 5.0, 5.0, 5.0, 5.0];
         let result = codcel_z_dot_test(data, 4.5, None);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_z_dot_test_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =Z.TEST of an empty range
+        let err = codcel_z_dot_test(vec![], 1.0, None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Na, "{err}");
+        // =Z.TEST({2;2;2},1)
+        let err = codcel_z_dot_test(vec![2.0, 2.0, 2.0], 1.0, None).unwrap_err();
+        assert_eq!(
+            ExcelError::from_err(err.as_ref()),
+            ExcelError::Div0,
+            "{err}"
+        );
     }
 }

@@ -45,25 +45,25 @@ pub fn codcel_amor_degrc(
 ) -> Result<i32, Box<dyn Error + Send + Sync>> {
     // Validate inputs
     if cost < 0.0 {
-        return Err("AMORDEGRC: Cost cannot be negative".into());
+        return Err("#NUM! AMORDEGRC: Cost cannot be negative".into());
     }
     if salvage_value < 0.0 {
-        return Err("AMORDEGRC: Salvage value cannot be negative".into());
+        return Err("#NUM! AMORDEGRC: Salvage value cannot be negative".into());
     }
     if period < 0 {
-        return Err("AMORDEGRC: Period cannot be negative".into());
+        return Err("#NUM! AMORDEGRC: Period cannot be negative".into());
     }
     if rate <= 0.0 {
-        return Err("AMORDEGRC: Rate must be positive".into());
+        return Err("#NUM! AMORDEGRC: Rate must be positive".into());
     }
     if cost < salvage_value {
-        return Err("AMORDEGRC: Cost must be greater than or equal to salvage value".into());
+        return Err("#NUM! AMORDEGRC: Cost must be greater than or equal to salvage value".into());
     }
 
     // Validate and set default basis
     let basis = basis.unwrap_or(0);
     if !(0..=4).contains(&basis) {
-        return Err("AMORDEGRC: Basis must be between 0 and 4".into());
+        return Err("#NUM! AMORDEGRC: Basis must be between 0 and 4".into());
     }
 
     // Calculate the asset lifetime using ceiling (matches Excel)
@@ -153,4 +153,21 @@ pub fn codcel_amor_degrc(
     }
 
     Ok(excel_round(depr) as i32)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn invalid_input_returns_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        #[allow(dead_code)]
+        fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
+            use chrono::TimeZone;
+            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+        }
+        let err = codcel_amor_degrc(-1.0, d(2024, 1, 1), d(2024, 12, 31), 0.0, 1, 0.15, None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+    }
 }

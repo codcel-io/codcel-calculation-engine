@@ -15,7 +15,7 @@ use std::error::Error;
 pub fn codcel_skew_p(values: Vec<f64>) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // Check for minimum number of values
     if values.is_empty() {
-        return Err("SKEW.P: At least one value is required to calculate skewness".into());
+        return Err("#DIV/0! SKEW.P: At least one value is required to calculate skewness".into());
     }
 
     // Calculate mean
@@ -27,7 +27,9 @@ pub fn codcel_skew_p(values: Vec<f64>) -> Result<f64, Box<dyn Error + Send + Syn
     let std_dev = crate::portable_math::sqrt(variance);
 
     if std_dev == 0.0 {
-        return Err("SKEW.P: Standard deviation is zero, skewness cannot be computed.".into());
+        return Err(
+            "#DIV/0! SKEW.P: Standard deviation is zero, skewness cannot be computed.".into(),
+        );
     }
 
     // Calculate skewness (population method)
@@ -108,5 +110,17 @@ mod tests {
         let values = vec![5.0, 5.0, 5.0, 5.0, 5.0];
         let result = codcel_skew_p(values);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_skew_p_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =SKEW.P(2,2,2)
+        let err = codcel_skew_p(vec![2.0, 2.0, 2.0]).unwrap_err();
+        assert_eq!(
+            ExcelError::from_err(err.as_ref()),
+            ExcelError::Div0,
+            "{err}"
+        );
     }
 }

@@ -52,7 +52,7 @@ pub fn codcel_linest(
             let n_rows = xs_2d.len();
             if n_rows != n {
                 return Err(
-                    "LINEST: known_ys and known_xs must have the same number of rows.".into(),
+                    "#REF! LINEST: known_ys and known_xs must have the same number of rows.".into(),
                 );
             }
             let k = xs_2d[0].len();
@@ -425,5 +425,19 @@ mod tests {
             assert!(row[2].is_nan());
         }
         assert_eq!(result[3][1], 2.0); // df = n - k - 1
+    }
+
+    #[test]
+    fn test_linest_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =LINEST({1;2;3},{1;2})
+        let err = codcel_linest(
+            vec![1.0, 2.0, 3.0],
+            Some(vec![vec![1.0], vec![2.0]]),
+            None,
+            None,
+        )
+        .unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Ref, "{err}");
     }
 }

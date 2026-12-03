@@ -30,7 +30,7 @@ pub fn codcel_im_sin(
                 use_excel_rounding,
             ));
         }
-        return Err("IMSIN: Invalid real number format".into());
+        return Err("#NUM! IMSIN: Invalid real number format".into());
     }
 
     // Parse out the real and imaginary parts
@@ -106,5 +106,10 @@ mod tests {
         // =IMSIN("not_a_complex_number") in German format
         let result = codcel_im_sin("not_a_complex_number".to_string(), ".", true);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn im_sin_error_kind() {
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_im_sin("abc".to_string(), ".", true).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
     }
 }

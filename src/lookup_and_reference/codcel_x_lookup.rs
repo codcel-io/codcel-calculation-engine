@@ -123,7 +123,7 @@ fn search_first(
             return Ok(return_array[i].clone());
         }
     }
-    Err("No match found".into())
+    Err("#N/A XLOOKUP: No match found".into())
 }
 
 fn search_last(
@@ -137,7 +137,7 @@ fn search_last(
             return Ok(return_array[i].clone());
         }
     }
-    Err("No match found".into())
+    Err("#N/A XLOOKUP: No match found".into())
 }
 
 fn search_binary(
@@ -207,7 +207,7 @@ fn binary_search_exact(
         }
     }
 
-    Err("Exact match not found in binary search".into())
+    Err("#N/A XLOOKUP: Exact match not found in binary search".into())
 }
 
 fn binary_search_approximate(
@@ -255,7 +255,7 @@ fn binary_search_approximate(
 
     best_match
         .map(|i| return_array[i].clone())
-        .ok_or_else(|| "Approximate match not found in binary search".into())
+        .ok_or_else(|| "#N/A XLOOKUP: Approximate match not found in binary search".into())
 }
 
 fn is_match(
@@ -523,5 +523,10 @@ mod tests {
         assert!(wildcard_match("A*e", "Apple"));
         assert!(wildcard_match("A*e", "Awesome"));
         assert!(!wildcard_match("A*e", "Amazing"));
+    }
+
+    #[test]
+    fn x_lookup_error_kind() {
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_x_lookup(Value::I32(100), vec![Value::I32(1)], vec![Value::I32(1)], None, Some(0), Some(2)).unwrap_err().as_ref()), crate::excel_error::ExcelError::Na);
     }
 }

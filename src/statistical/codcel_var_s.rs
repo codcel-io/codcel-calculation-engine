@@ -14,7 +14,7 @@ use std::error::Error;
 /// or an error when the data has fewer than 2 values.
 pub fn codcel_var_s(data: Vec<f64>) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if data.len() < 2 {
-        return Err("VAR.S: Data set must contain at least two elements.".into());
+        return Err("#DIV/0! VAR.S: Data set must contain at least two elements.".into());
     }
 
     let mean = data.iter().compensated_sum() / data.len() as f64;
@@ -107,5 +107,17 @@ mod tests {
         let expected_var_s = var_p * n / (n - 1.0);
         println!("VAR.S: {result}, Expected: {expected_var_s}");
         assert!((result - expected_var_s).abs() < 0.0001);
+    }
+
+    #[test]
+    fn test_var_s_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =VAR.S(1)
+        let err = codcel_var_s(vec![1.0]).unwrap_err();
+        assert_eq!(
+            ExcelError::from_err(err.as_ref()),
+            ExcelError::Div0,
+            "{err}"
+        );
     }
 }

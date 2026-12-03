@@ -17,11 +17,12 @@ pub fn codcel_t_dot_inv(
     probability: f64,
     degrees_freedom: f64,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
+    crate::maths::check_values::check_distribution_parameters("T.INV", &[degrees_freedom])?;
     if probability <= 0.0 || probability >= 1.0 {
-        return Err("T.INV: Probability must be between 0 and 1 (exclusive).".into());
+        return Err("#NUM! T.INV: Probability must be between 0 and 1 (exclusive).".into());
     }
     if degrees_freedom <= 0.0 {
-        return Err("T.INV: Degrees of freedom must be greater than 0.".into());
+        return Err("#NUM! T.INV: Degrees of freedom must be greater than 0.".into());
     }
 
     // Create a t-distribution with specified degrees of freedom
@@ -143,5 +144,13 @@ mod tests {
         let inputs = vec![0.9, 10.0, 5.0];
         let result = codcel_t_dot_inv_vec(inputs);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_t_dot_inv_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =T.INV(0,1)
+        let err = codcel_t_dot_inv(0.0, 1.0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

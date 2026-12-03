@@ -30,7 +30,7 @@ pub fn codcel_im_sinh(
                 use_excel_rounding,
             ));
         }
-        return Err("IMSINH: Invalid real number format".into());
+        return Err("#NUM! IMSINH: Invalid real number format".into());
     }
 
     // Parse out the real and imaginary parts
@@ -105,5 +105,10 @@ mod tests {
         // =IMSINH("not_a_complex_number") in German format
         let result = codcel_im_sinh("not_a_complex_number".to_string(), ".", true);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn im_sinh_error_kind() {
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_im_sinh("abc".to_string(), ".", true).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
     }
 }

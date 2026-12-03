@@ -19,7 +19,8 @@ use std::error::Error;
 pub fn codcel_stdeva(values: Vec<f64>) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if values.len() < 2 {
         return Err(
-            "STDEVA: At least two values are required to calculate standard deviation.".into(),
+            "#DIV/0! STDEVA: At least two values are required to calculate standard deviation."
+                .into(),
         );
     }
 
@@ -103,5 +104,17 @@ mod tests {
         let values: Vec<f64> = vec![];
         let result = codcel_stdeva(values);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_stdeva_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =STDEVA(1)
+        let err = codcel_stdeva(vec![1.0]).unwrap_err();
+        assert_eq!(
+            ExcelError::from_err(err.as_ref()),
+            ExcelError::Div0,
+            "{err}"
+        );
     }
 }

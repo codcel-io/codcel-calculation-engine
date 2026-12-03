@@ -30,26 +30,26 @@ pub fn codcel_cum_princ(
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // Validate input parameters
     if rate <= 0.0 {
-        return Err("CUMPRINC: Rate must be greater than 0".into());
+        return Err("#NUM! CUMPRINC: Rate must be greater than 0".into());
     }
     if nper <= 0 {
-        return Err("CUMPRINC: Number of periods must be greater than 0".into());
+        return Err("#NUM! CUMPRINC: Number of periods must be greater than 0".into());
     }
     if pv <= 0.0 {
-        return Err("CUMPRINC: Present value must be greater than 0".into());
+        return Err("#NUM! CUMPRINC: Present value must be greater than 0".into());
     }
     if start_period < 1 || start_period > end_period {
         return Err(
-            "CUMPRINC: Start period must be greater than 0 and less than or equal to end period"
+            "#NUM! CUMPRINC: Start period must be greater than 0 and less than or equal to end period"
                 .into(),
         );
     }
     if end_period > nper {
-        return Err("CUMPRINC: End period cannot be greater than total number of periods".into());
+        return Err("#NUM! CUMPRINC: End period cannot be greater than total number of periods".into());
     }
     if payment_type != 0 && payment_type != 1 {
         return Err(
-            "CUMPRINC: Payment type must be 0 (end of period) or 1 (beginning of period)".into(),
+            "#NUM! CUMPRINC: Payment type must be 0 (end of period) or 1 (beginning of period)".into(),
         );
     }
 
@@ -59,4 +59,21 @@ pub fn codcel_cum_princ(
     }
 
     Ok(total_principal.total())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn invalid_input_returns_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        #[allow(dead_code)]
+        fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
+            use chrono::TimeZone;
+            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+        }
+        let err = codcel_cum_princ(0.0, 10, 1000.0, 1, 2, 0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+    }
 }

@@ -33,7 +33,7 @@ pub fn codcel_rate(
     let guess = guess.unwrap_or(0.1); // 10% initial guess
 
     if nper <= 0.0 {
-        return Err("RATE: Number of periods must be positive".into());
+        return Err("#NUM! RATE: Number of periods must be positive".into());
     }
 
     // Validate type parameter
@@ -439,5 +439,17 @@ mod tests {
 
         let result = codcel_rate(10.0, -100.0, 800.0, None, Some(2), None);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn invalid_input_returns_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        #[allow(dead_code)]
+        fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
+            use chrono::TimeZone;
+            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+        }
+        let err = codcel_rate(0.0, -100.0, 1000.0, None, None, None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

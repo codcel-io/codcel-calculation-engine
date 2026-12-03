@@ -19,14 +19,14 @@ pub fn codcel_rank(
     order: Option<bool>,
 ) -> Result<i32, Box<dyn std::error::Error + Send + Sync>> {
     if array.is_empty() {
-        return Err("RANK: Array cannot be empty".into());
+        return Err("#N/A RANK: Array cannot be empty".into());
     }
 
     // Without NaN, the rank is one more than the number of values ranked above it: counted in
     // one pass, rather than by sorting a copy on every call.
     if !array.iter().any(|v| v.is_nan()) {
         if !array.contains(&value) {
-            return Err("RANK: Value not found in the array".into());
+            return Err("#N/A RANK: Value not found in the array".into());
         }
         let ascending = order.unwrap_or(false);
         let above = array
@@ -50,7 +50,7 @@ pub fn codcel_rank(
         .iter()
         .position(|&x| x == value)
         .map(|index| index as i32 + 1)
-        .ok_or("RANK: Value not found in the array")?;
+        .ok_or("#N/A RANK: Value not found in the array")?;
 
     Ok(rank)
 }
@@ -136,5 +136,12 @@ mod tests {
         // =RANK(6; {1;2;3;4;5}) in German format
         let result = codcel_rank(6.0, vec![1.0, 2.0, 3.0, 4.0, 5.0], None);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_rank(4.0, vec![1.0, 2.0, 3.0], None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Na, "{err}");
     }
 }

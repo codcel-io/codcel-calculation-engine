@@ -17,7 +17,7 @@ pub fn codcel_dec_2_bin(
     // Excel's DEC2BIN constraints:
     // 1. Number must be between -512 and 511 inclusive
     if !(-512..=511).contains(&number) {
-        return Err("DEC2BIN: Decimal number must be between -512 and 511".into());
+        return Err("#NUM! DEC2BIN: Decimal number must be between -512 and 511".into());
     }
 
     // Convert to binary representation
@@ -31,7 +31,7 @@ pub fn codcel_dec_2_bin(
     // Apply zero-padding if 'places' is specified
     let result = if let Some(p) = places {
         if bin.len() > p as usize {
-            return Err("DEC2BIN: Number exceeds specified places length".into());
+            return Err("#NUM! DEC2BIN: Number exceeds specified places length".into());
         }
         format!("{:0>width$}", bin, width = p as usize)
     } else {
@@ -113,5 +113,11 @@ mod tests {
         // =DEC2BIN(10; 2) in German format
         let result = codcel_dec_2_bin(10, Some(2));
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn dec_2_bin_error_kind() {
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_dec_2_bin(512, None).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_dec_2_bin(8, Some(1)).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
     }
 }

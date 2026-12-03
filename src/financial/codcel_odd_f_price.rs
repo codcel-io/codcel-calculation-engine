@@ -36,6 +36,19 @@ pub fn codcel_odd_f_price(
     basis: Option<i32>,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     let basis = basis.unwrap_or(0);
+    // Excel's checks, all #NUM! (a frequency of 0 used to divide by zero).
+    if ![1, 2, 4].contains(&frequency) {
+        return Err("#NUM! ODDFPRICE: Frequency must be 1, 2, or 4".into());
+    }
+    if !(0..=4).contains(&basis) {
+        return Err("#NUM! ODDFPRICE: Basis must be 0, 1, 2, 3, or 4".into());
+    }
+    if rate < 0.0 || yield_rate < 0.0 {
+        return Err("#NUM! ODDFPRICE: Rate and yield must not be negative".into());
+    }
+    if !(maturity > first_coupon && first_coupon > settlement && settlement > issue) {
+        return Err("#NUM! ODDFPRICE: The dates must be issue < settlement < first coupon < maturity".into());
+    }
     let freq = frequency as f64;
     let coupon = 100.0 * rate / freq;
     let yld = yield_rate / freq;
@@ -354,6 +367,14 @@ fn days_30_360_eu(start: DateTime<Utc>, end: DateTime<Utc>) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn zero_frequency_is_num_not_a_crash() {
+        use crate::excel_error::ExcelError;
+        let day = chrono::DateTime::<chrono::Utc>::from_timestamp(0, 0).unwrap();
+        let err = codcel_odd_f_price(day, day, day, day, 0.0, 0.0, 0.0, 0, Some(0)).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+    }
     use chrono::TimeZone;
 
     fn dt(y: i32, m: u32, d: u32) -> DateTime<Utc> {

@@ -75,7 +75,7 @@ pub fn codcel_week_day(
                 }) as i32
             } // Sunday = 1, ..., Saturday = 7
             _ => return Err(
-                "Error: WEEKDAY Invalid return_type. Must be between 1 to 3 and between 11 to 17."
+                "#NUM! WEEKDAY: Invalid return_type. Must be between 1 to 3 and between 11 to 17."
                     .into(),
             ),
         };
@@ -184,5 +184,17 @@ mod tests {
         let date = create_date(2023, 5, 15);
         let result = codcel_week_day(date, Some(4));
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn invalid_input_returns_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        #[allow(dead_code)]
+        fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
+            use chrono::TimeZone;
+            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+        }
+        let err = codcel_week_day(d(2024, 1, 1), Some(0)).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

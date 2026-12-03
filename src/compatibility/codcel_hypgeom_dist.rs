@@ -18,20 +18,21 @@ pub fn codcel_hypgeom_dist(
     total_successes: i32,
     population_size: i32,
 ) -> Result<f64, Box<dyn std::error::Error + Send + Sync>> {
-    if population_size <= 0 {
-        return Err("HYPGEOMDIST: Population size must be greater than 0".into());
+    // An empty population is allowed: HYPGEOMDIST(0, 0, 0, 0) is 1 in Excel.
+    if population_size < 0 {
+        return Err("#NUM! HYPGEOMDIST: Population size must not be negative".into());
     }
     if sample_size < 0 || sample_size > population_size {
-        return Err("HYPGEOMDIST: Sample size must be between 0 and the population size".into());
+        return Err("#NUM! HYPGEOMDIST: Sample size must be between 0 and the population size".into());
     }
     if total_successes < 0 || total_successes > population_size {
         return Err(
-            "HYPGEOMDIST: Total successes must be between 0 and the population size".into(),
+            "#NUM! HYPGEOMDIST: Total successes must be between 0 and the population size".into(),
         );
     }
     if sample_successes < 0 || sample_successes > sample_size || sample_successes > total_successes
     {
-        return Err("HYPGEOMDIST: Sample successes must be between 0 and the minimum of sample size and total successes".into());
+        return Err("#NUM! HYPGEOMDIST: Sample successes must be between 0 and the minimum of sample size and total successes".into());
     }
 
     fn combination(n: i32, k: i32) -> f64 {
@@ -134,8 +135,8 @@ mod tests {
 
     #[test]
     fn test_hypgeom_dist_zero_population() {
-        let result = codcel_hypgeom_dist(0, 0, 0, 0);
-        assert!(result.is_err());
+        // =HYPGEOMDIST(0, 0, 0, 0) is 1 in Excel.
+        assert_eq!(codcel_hypgeom_dist(0, 0, 0, 0).unwrap(), 1.0);
     }
 
     #[test]
@@ -181,5 +182,12 @@ mod tests {
     fn test_hypgeom_dist_vec_wrong_params() {
         let result = codcel_hypgeom_dist_vec(vec![2, 10, 4]);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_hypgeom_dist(0, 0, 0, -1).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

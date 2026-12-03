@@ -18,10 +18,10 @@ pub fn codcel_chisq_dist_rt(
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // Input validation
     if x < 0.0 {
-        return Err("CHISQ.DIST.RT: x must be greater than or equal to 0.".into());
+        return Err("#NUM! CHISQ.DIST.RT: x must be greater than or equal to 0.".into());
     }
     if degrees_of_freedom <= 0.0 {
-        return Err("CHISQ.DIST.RT: Degrees of freedom must be greater than 0.".into());
+        return Err("#NUM! CHISQ.DIST.RT: Degrees of freedom must be greater than 0.".into());
     }
 
     // Calculate the right-tailed chi-square distribution value
@@ -30,7 +30,7 @@ pub fn codcel_chisq_dist_rt(
             let result = 1.0 - dist.cdf(x);
             Ok(result)
         }
-        Err(_) => Err("CHISQ.DIST.RT: Error creating chi-squared distribution.".into()),
+        Err(_) => Err("#NUM! CHISQ.DIST.RT: Error creating chi-squared distribution.".into()),
     }
 }
 
@@ -150,5 +150,13 @@ mod tests {
         // =CHISQ.DIST.RT(2;3;4) in German format (ignores extra parameters)
         let result = codcel_chisq_dist_rt_vec(vec![2.0, 3.0, 4.0]);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_chisq_dist_rt_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =CHISQ.DIST.RT(-1,1)
+        let err = codcel_chisq_dist_rt(-1.0, 1.0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

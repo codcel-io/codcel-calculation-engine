@@ -14,7 +14,7 @@ use std::error::Error;
 /// Returns an error when fewer than two observations are supplied.
 pub fn codcel_var(data: Vec<f64>) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if data.len() < 2 {
-        return Err("VAR: Data set must contain at least two elements.".into());
+        return Err("#DIV/0! VAR: Data set must contain at least two elements.".into());
     }
 
     let mean = data.iter().compensated_sum() / data.len() as f64;
@@ -100,5 +100,12 @@ mod tests {
         // =VAR(1) in German format
         let result = codcel_var(vec![1.0]);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_var(vec![1.0]).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Div0, "{err}");
     }
 }

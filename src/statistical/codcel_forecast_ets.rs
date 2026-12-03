@@ -8,6 +8,9 @@ use super::forecast::*;
 use crate::date_system::DateSemantics;
 use std::error::Error;
 
+/// The furthest forecast, in steps of the timeline, the ETS functions calculate.
+pub(crate) const MAX_FORECAST_STEPS: f64 = 1.0e6;
+
 /// Excel-compatible `FORECAST.ETS` — Exponential Triple Smoothing forecast.
 ///
 /// **Parameter naming:**
@@ -24,10 +27,10 @@ pub fn codcel_forecast_ets(
     dates: DateSemantics,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if values.len() != timeline.len() {
-        return Err("FORECAST.ETS: values and timeline must have the same length.".into());
+        return Err("#N/A FORECAST.ETS: values and timeline must have the same length.".into());
     }
     if values.len() < 3 {
-        return Err("FORECAST.ETS: at least 3 data points are required.".into());
+        return Err("#NUM! FORECAST.ETS: at least 3 data points are required.".into());
     }
 
     let seasonality = seasonality.unwrap_or(1);
@@ -35,13 +38,13 @@ pub fn codcel_forecast_ets(
     let aggregation = aggregation.unwrap_or(1);
 
     if seasonality < 0 {
-        return Err("FORECAST.ETS: seasonality must be 0, 1, or a positive integer.".into());
+        return Err("#NUM! FORECAST.ETS: seasonality must be 0, 1, or a positive integer.".into());
     }
     if data_completion != 0 && data_completion != 1 {
-        return Err("FORECAST.ETS: data_completion must be 0 or 1.".into());
+        return Err("#NUM! FORECAST.ETS: data_completion must be 0 or 1.".into());
     }
     if !(1..=7).contains(&aggregation) {
-        return Err("FORECAST.ETS: aggregation must be between 1 and 7.".into());
+        return Err("#NUM! FORECAST.ETS: aggregation must be between 1 and 7.".into());
     }
 
     let (proc_values, proc_timeline, month_day) =
@@ -49,7 +52,7 @@ pub fn codcel_forecast_ets(
 
     let n = proc_values.len();
     if n < 3 {
-        return Err("FORECAST.ETS: insufficient data after preprocessing.".into());
+        return Err("#NUM! FORECAST.ETS: insufficient data after preprocessing.".into());
     }
 
     let season_length = match seasonality {
@@ -58,7 +61,9 @@ pub fn codcel_forecast_ets(
         s => {
             let s = s as usize;
             if n < 2 * s {
-                return Err("FORECAST.ETS: need at least 2 complete seasonal periods.".into());
+                return Err(
+                    "#NUM! FORECAST.ETS: need at least 2 complete seasonal periods.".into(),
+                );
             }
             s
         }
@@ -78,6 +83,14 @@ pub fn codcel_forecast_ets(
     let mut model = EtsModel::new(&proc_values, &proc_timeline, step, season_length, b_eds);
     model.init_data();
     model.calc_alpha_beta_gamma();
+
+    // A target millions of steps past the timeline: the step-by-step model would run for
+    // ever (or overflow, as FORECAST.ETS(1E+300, …) did); Excel's result there is unchecked.
+    if !((effective_target - model.timeline[model.n - 1]) / model.step_size).is_finite()
+        || (effective_target - model.timeline[model.n - 1]) / model.step_size > MAX_FORECAST_STEPS
+    {
+        return Err("#NUM! FORECAST.ETS: The target date is too far beyond the timeline".into());
+    }
 
     // Get forecast
     let forecast = model.get_forecast(effective_target);
@@ -383,5 +396,46 @@ mod tests {
             (result - 191.24556870974556).abs() < 0.2,
             "Expected ~191.25, got {result}"
         );
+    }
+
+    #[test]
+    fn test_forecast_ets_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =FORECAST.ETS(10,{1;2;3},{1;2})
+        let err = super::codcel_forecast_ets(
+            10.0,
+            vec![1.0, 2.0, 3.0],
+            vec![1.0, 2.0],
+            None,
+            None,
+            None,
+            DateSemantics::EXCEL_1900,
+        )
+        .unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Na, "{err}");
+        // =FORECAST.ETS(10,{1;2;3},{1;2;3},-1)
+        let err = super::codcel_forecast_ets(
+            10.0,
+            vec![1.0, 2.0, 3.0],
+            vec![1.0, 2.0, 3.0],
+            Some(-1),
+            None,
+            None,
+            DateSemantics::EXCEL_1900,
+        )
+        .unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+        // =FORECAST.ETS(10,{1;2;3},{1;1;1}) (no timeline step)
+        let err = super::codcel_forecast_ets(
+            10.0,
+            vec![1.0, 2.0, 3.0],
+            vec![1.0, 1.0, 1.0],
+            None,
+            None,
+            None,
+            DateSemantics::EXCEL_1900,
+        )
+        .unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

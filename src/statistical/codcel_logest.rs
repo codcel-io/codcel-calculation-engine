@@ -33,7 +33,9 @@ pub fn codcel_logest(
 
     // Can't take the logarithm of a non-positive y
     if known_ys.iter().any(|&y| y <= 0.0) {
-        return Err("LOGEST: All y values must be positive for exponential regression.".into());
+        return Err(
+            "#NUM! LOGEST: All y values must be positive for exponential regression.".into(),
+        );
     }
 
     let ln_ys: Vec<f64> = known_ys
@@ -530,5 +532,22 @@ mod tests {
         assert!((result[0][0] - 5.0).abs() < 1e-9);
         assert!((result[0][1] - 3.0).abs() < 1e-9);
         assert_eq!(result[0][2], 1.0);
+    }
+
+    #[test]
+    fn test_logest_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =LOGEST({1;-1;2})
+        let err = codcel_logest(vec![1.0, -1.0, 2.0], None, None, None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+        // =LOGEST({1;2;3},{1;2})
+        let err = codcel_logest(
+            vec![1.0, 2.0, 3.0],
+            Some(vec![vec![1.0], vec![2.0]]),
+            None,
+            None,
+        )
+        .unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Ref, "{err}");
     }
 }

@@ -23,10 +23,10 @@ pub fn codcel_log_norm_dot_dist(
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // Input validation
     if x <= 0.0 {
-        return Err("x must be greater than 0".into());
+        return Err("#NUM! LOGNORM.DIST: x must be greater than 0".into());
     }
     if std_dev <= 0.0 {
-        return Err("standard deviation must be greater than 0".into());
+        return Err("#NUM! LOGNORM.DIST: standard deviation must be greater than 0".into());
     }
 
     // ln(x) is normally distributed, so the lognormal is the standard normal in z.
@@ -128,5 +128,13 @@ mod tests {
         // =LOGNORM.DIST(4; 3,5; -1,2; FALSE) in German format
         let result = codcel_log_norm_dot_dist(4.0, 3.5, -1.2, false);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_log_norm_dot_dist_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =LOGNORM.DIST(0,0,1,TRUE)
+        let err = codcel_log_norm_dot_dist(0.0, 0.0, 1.0, true).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

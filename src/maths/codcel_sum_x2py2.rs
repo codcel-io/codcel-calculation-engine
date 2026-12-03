@@ -15,7 +15,7 @@ use std::error::Error;
 pub fn codcel_sum_x2py2(x: Vec<f64>, y: Vec<f64>) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // Check if arrays have the same length
     if x.len() != y.len() {
-        return Err("SUMX2PY2: Arrays must have the same length".into());
+        return Err("#N/A SUMX2PY2: Arrays must have the same length".into());
     }
 
     if x.is_empty() {
@@ -98,5 +98,12 @@ mod tests {
         // =SUMX2PY2({0;0;0};{0;0;0}) in German format
         let result = codcel_sum_x2py2(vec![0.0, 0.0, 0.0], vec![0.0, 0.0, 0.0]).unwrap();
         assert_eq!(result, 0.0); // (0^2 + 0^2) + (0^2 + 0^2) + (0^2 + 0^2) = 0 + 0 + 0 = 0
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_sum_x2py2(vec![1.0, 2.0], vec![1.0]).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Na, "{err}");
     }
 }

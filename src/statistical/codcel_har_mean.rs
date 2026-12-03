@@ -17,7 +17,7 @@ pub fn codcel_har_mean(values: Vec<f64>) -> Result<f64, Box<dyn Error + Send + S
         return Err("HARMEAN: Input vector must not be empty.".into());
     }
     if values.iter().any(|&x| x <= 0.0) {
-        return Err("HARMEAN: All input values must be greater than 0.".into());
+        return Err("#NUM! HARMEAN: All input values must be greater than 0.".into());
     }
 
     let reciprocal_sum: f64 = values.iter().map(|&x| 1.0 / x).compensated_sum();
@@ -102,5 +102,13 @@ mod tests {
         let values: Vec<f64> = vec![];
         let result = codcel_har_mean(values);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_har_mean_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =HARMEAN(1,0)
+        let err = codcel_har_mean(vec![1.0, 0.0]).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

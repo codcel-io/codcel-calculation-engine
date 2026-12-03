@@ -23,10 +23,10 @@ pub fn codcel_t_bill_eq(
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // Validate inputs
     if discount <= 0.0 || discount >= 1.0 {
-        return Err("TBILLEQ: Discount must be greater than 0 and less than 1.".into());
+        return Err("#NUM! TBILLEQ: Discount must be greater than 0 and less than 1.".into());
     }
     if maturity <= settlement {
-        return Err("TBILLEQ: Maturity date must be after settlement date.".into());
+        return Err("#NUM! TBILLEQ: Maturity date must be after settlement date.".into());
     }
 
     // Calculate the number of days between settlement and maturity
@@ -34,7 +34,7 @@ pub fn codcel_t_bill_eq(
 
     // Validate the number of days (Excel allows up to ~366 for leap years)
     if days <= 0.0 || days > 366.0 {
-        return Err("TBILLEQ: The number of days between settlement and maturity must be greater than zero and less than or equal to 366.".into());
+        return Err("#NUM! TBILLEQ: The number of days between settlement and maturity must be greater than zero and less than or equal to 366.".into());
     }
 
     if days <= 182.0 {
@@ -54,7 +54,7 @@ pub fn codcel_t_bill_eq(
 
         if discriminant < 0.0 {
             return Err(
-                "TBILLEQ: Cannot compute bond equivalent yield (negative discriminant).".into(),
+                "#NUM! TBILLEQ: Cannot compute bond equivalent yield (negative discriminant).".into(),
             );
         }
 
@@ -103,5 +103,17 @@ mod tests {
             .expect("valid test date");
         assert!(codcel_t_bill_eq(settlement, maturity, 0.0).is_err());
         assert!(codcel_t_bill_eq(settlement, maturity, 1.0).is_err());
+    }
+
+    #[test]
+    fn invalid_input_returns_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        #[allow(dead_code)]
+        fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
+            use chrono::TimeZone;
+            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+        }
+        let err = codcel_t_bill_eq(d(2024, 1, 1), d(2024, 6, 1), 0.0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

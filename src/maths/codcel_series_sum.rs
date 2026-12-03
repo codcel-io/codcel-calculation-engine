@@ -21,7 +21,7 @@ pub fn codcel_series_sum(
     coefficients: Vec<f64>,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if coefficients.is_empty() {
-        return Err("SERIESSUM: Coefficients array cannot be empty".into());
+        return Err("#NUM! SERIESSUM: Coefficients array cannot be empty".into());
     }
 
     // Calculate the sum of the series
@@ -29,6 +29,13 @@ pub fn codcel_series_sum(
     let mut current_power = n;
 
     for &coefficient in &coefficients {
+        // Excel: 0 to the power 0 is #NUM!, 0 to a negative power #DIV/0! (as POWER).
+        if x == 0.0 && current_power == 0.0 {
+            return Err("#NUM! SERIESSUM: 0 to the power 0".into());
+        }
+        if x == 0.0 && current_power < 0.0 {
+            return Err("#DIV/0! SERIESSUM: 0 to a negative power".into());
+        }
         result.add(coefficient * crate::portable_math::powf(x, current_power));
         current_power += m;
     }
@@ -111,5 +118,12 @@ mod tests {
         // =SERIESSUM(2;1;1;{}) in German format (returns #VALUE! error)
         let result = codcel_series_sum(2.0, 1.0, 1.0, vec![]);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_series_sum(0.0, 0.0, 0.0, vec![]).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

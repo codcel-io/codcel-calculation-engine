@@ -42,7 +42,7 @@ pub fn codcel_sub_total(
             let sum: f64 = filtered_values.iter().compensated_sum();
             let count = filtered_values.len() as f64;
             if count == 0.0 {
-                Err("SUBTOTAL: Cannot compute average of zero elements.".into())
+                Err("#DIV/0! SUBTOTAL: Cannot compute average of zero elements.".into())
             } else {
                 Ok(sum / count)
             }
@@ -67,7 +67,7 @@ pub fn codcel_sub_total(
         }
         7 => {
             if filtered_values.len() < 2 {
-                return Err("SUBTOTAL: At least two values are required for STDEV.S.".into());
+                return Err("#DIV/0! SUBTOTAL: At least two values are required for STDEV.S.".into());
             }
             let n = filtered_values.len() as f64;
             let mean = filtered_values.iter().compensated_sum() / n;
@@ -94,7 +94,7 @@ pub fn codcel_sub_total(
             // VAR.S (sample variance)
             if filtered_values.len() < 2 {
                 return Err(
-                    "SUBTOTAL: At least two values are required for sample variance.".into(),
+                    "#DIV/0! SUBTOTAL: At least two values are required for sample variance.".into(),
                 );
             }
             let n = filtered_values.len() as f64;
@@ -252,5 +252,12 @@ mod tests {
         // =SUBTOTAL(9;A1:A3) where A1:A3 contains [1; #N/A; 3] in German format
         let result = codcel_sub_total(9, vec![1.0, f64::NAN, 3.0]).unwrap();
         assert_eq!(result, 4.0); // NaN values are ignored
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_sub_total(7, vec![1.0]).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Div0, "{err}");
     }
 }

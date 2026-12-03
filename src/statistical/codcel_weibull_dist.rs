@@ -21,13 +21,13 @@ pub fn codcel_weibull_dist(
     cumulative: bool,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if x < 0.0 {
-        return Err("WEIBULL.DIST: x must be non-negative.".into());
+        return Err("#NUM! WEIBULL.DIST: x must be non-negative.".into());
     }
     if alpha <= 0.0 {
-        return Err("WEIBULL.DIST: alpha (shape parameter) must be greater than 0.".into());
+        return Err("#NUM! WEIBULL.DIST: alpha (shape parameter) must be greater than 0.".into());
     }
     if beta <= 0.0 {
-        return Err("WEIBULL.DIST: beta (scale parameter) must be greater than 0.".into());
+        return Err("#NUM! WEIBULL.DIST: beta (scale parameter) must be greater than 0.".into());
     }
 
     if cumulative {
@@ -171,5 +171,13 @@ mod tests {
         // Negative beta should return an error
         let result = codcel_weibull_dist(1.0, 2.0, -1.0, true);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_weibull_dist_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =WEIBULL.DIST(-1,1,1,TRUE)
+        let err = codcel_weibull_dist(-1.0, 1.0, 1.0, true).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

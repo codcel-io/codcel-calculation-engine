@@ -18,7 +18,7 @@ pub fn codcel_imaginary(complex: String) -> Result<f64, Box<dyn Error + Send + S
         if complex.parse::<f64>().is_ok() {
             return Ok(0.0);
         }
-        return Err("IMAGINARY: Invalid real number format".into());
+        return Err("#NUM! IMAGINARY: Invalid real number format".into());
     }
 
     // Handle case where the input is just "i" or "-i"
@@ -52,13 +52,13 @@ pub fn codcel_imaginary(complex: String) -> Result<f64, Box<dyn Error + Send + S
         // Split by plus if it exists
         let parts: Vec<&str> = complex.split('+').collect();
         if parts.len() != 2 {
-            return Err("IMAGINARY: Invalid complex number format".into());
+            return Err("#NUM! IMAGINARY: Invalid complex number format".into());
         }
         // Return the imaginary part
         Ok(if parts[1].is_empty() {
             1.0
         } else {
-            parts[1].parse::<f64>()?
+            crate::engineering::complex::parse_complex_part(parts[1])?
         })
     } else {
         // Handle cases with negative numbers
@@ -78,19 +78,19 @@ pub fn codcel_imaginary(complex: String) -> Result<f64, Box<dyn Error + Send + S
                     Ok(if parts[1].is_empty() {
                         -1.0
                     } else {
-                        -parts[1].parse::<f64>()?
+                        -crate::engineering::complex::parse_complex_part(parts[1])?
                     })
                 }
             }
             // Two negative numbers (-a-bi)
             3 => {
                 if parts[0].is_empty() {
-                    Ok(-parts[2].parse::<f64>()?)
+                    Ok(-crate::engineering::complex::parse_complex_part(parts[2])?)
                 } else {
-                    Err("IMAGINARY: Invalid complex number format".into())
+                    Err("#NUM! IMAGINARY: Invalid complex number format".into())
                 }
             }
-            _ => Err("IMAGINARY: Invalid complex number format".into()),
+            _ => Err("#NUM! IMAGINARY: Invalid complex number format".into()),
         }
     }
 }
@@ -177,5 +177,10 @@ mod tests {
         // =IMAGINARY("not_a_complex_number") in German format
         let result = codcel_imaginary("not_a_complex_number".to_string());
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn imaginary_error_kind() {
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_imaginary("abc".to_string()).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
     }
 }

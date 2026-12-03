@@ -21,15 +21,15 @@ pub fn codcel_neg_binom_dist(
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // Input validation
     if failures < 0 {
-        return Err("NEGBINOMDIST: Failures cannot be negative.".into());
+        return Err("#NUM! NEGBINOMDIST: Failures cannot be negative.".into());
     }
 
     if successes < 0 {
-        return Err("NEGBINOMDIST: Successes cannot be negative.".into());
+        return Err("#NUM! NEGBINOMDIST: Successes cannot be negative.".into());
     }
 
     if !(0.0..=1.0).contains(&probability) {
-        return Err("NEGBINOMDIST: Probability must be between 0 and 1, inclusive.".into());
+        return Err("#NUM! NEGBINOMDIST: Probability must be between 0 and 1, inclusive.".into());
     }
 
     // Delegate to the PMF calculation
@@ -98,5 +98,12 @@ mod tests {
         // =NEGBINOMDIST(10; 5; 1,5) in German format
         let result = codcel_neg_binom_dist(10, 5, 1.5);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_neg_binom_dist(-1, 1, 0.5).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

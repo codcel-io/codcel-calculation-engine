@@ -15,7 +15,7 @@ use std::error::Error;
 pub fn codcel_norm_dot_s_dot_inv(probability: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // Excel gives #NUM! at both endpoints, where the z-score is infinite.
     if !(probability > 0.0 && probability < 1.0) {
-        return Err("NORM.S.INV: Probability must be between 0 and 1 (exclusive).".into());
+        return Err("#NUM! NORM.S.INV: Probability must be between 0 and 1 (exclusive).".into());
     }
 
     Ok(std_normal_inv(probability))
@@ -169,5 +169,13 @@ mod tests {
         let inputs = vec![0.5, 0.6];
         let result = codcel_norm_dot_s_dot_inv_vec(inputs);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_norm_dot_s_dot_inv_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =NORM.S.INV(2)
+        let err = codcel_norm_dot_s_dot_inv(2.0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

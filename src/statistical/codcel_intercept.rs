@@ -18,10 +18,10 @@ pub fn codcel_intercept(
     known_xs: Vec<f64>,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if known_ys.is_empty() || known_xs.is_empty() {
-        return Err("INTERCEPT: Both x_values and y_values must not be empty.".into());
+        return Err("#N/A INTERCEPT: Both x_values and y_values must not be empty.".into());
     }
     if known_ys.len() != known_xs.len() {
-        return Err("INTERCEPT: x_values and y_values must have the same length.".into());
+        return Err("#N/A INTERCEPT: x_values and y_values must have the same length.".into());
     }
 
     let n = known_ys.len() as f64;
@@ -117,5 +117,13 @@ mod tests {
         let known_xs = vec![5.0, 5.0, 5.0];
         let result = codcel_intercept(known_ys, known_xs);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_intercept_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =INTERCEPT({1;2},{1})
+        let err = codcel_intercept(vec![1.0, 2.0], vec![1.0]).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Na, "{err}");
     }
 }

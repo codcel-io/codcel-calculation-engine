@@ -23,18 +23,22 @@ pub fn codcel_f_dot_dist(
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // Input validation
     if x < 0.0 {
-        return Err("F.DIST: x must be non-negative.".into());
+        return Err("#NUM! F.DIST: x must be non-negative.".into());
     }
     if df1 <= 0.0 {
-        return Err("F.DIST: df1 (numerator degrees of freedom) must be greater than 0.".into());
+        return Err(
+            "#NUM! F.DIST: df1 (numerator degrees of freedom) must be greater than 0.".into(),
+        );
     }
     if df2 <= 0.0 {
-        return Err("F.DIST: df2 (denominator degrees of freedom) must be greater than 0.".into());
+        return Err(
+            "#NUM! F.DIST: df2 (denominator degrees of freedom) must be greater than 0.".into(),
+        );
     }
 
     // Calculate the F distribution
     let f_dist = statrs::distribution::FisherSnedecor::new(df1, df2)
-        .map_err(|_| "F.DIST: Error creating F distribution.")?;
+        .map_err(|_| "#NUM! F.DIST: Error creating F distribution.")?;
 
     if cumulative {
         // Cumulative distribution function (CDF)
@@ -130,5 +134,13 @@ mod tests {
         let inputs = vec![2.0, 5.0, 10.0];
         let result = codcel_f_dot_dist_vec(inputs);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_f_dot_dist_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =F.DIST(-1,1,1,TRUE)
+        let err = codcel_f_dot_dist(-1.0, 1.0, 1.0, true).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

@@ -16,8 +16,9 @@ pub fn codcel_mround(number: f64, multiple: f64) -> Result<f64, Box<dyn Error + 
     check_value_f64("MROUND", number)?;
     check_value_f64("MULTIPLE", multiple)?;
 
+    // Excel returns 0 for a multiple of 0 (=MROUND(10, 0) is 0).
     if multiple == 0.0 {
-        return Err("MROUND: Multiple cannot be zero".into()); // Cannot round to a multiple of zero.
+        return Ok(0.0);
     }
 
     // Calculate the rounded result.
@@ -102,9 +103,7 @@ mod tests {
 
     #[test]
     fn test_mround_zero_multiple() {
-        // =MROUND(10, 0) in US format - should return an error
-        // =MROUND(10; 0) in German format - should return an error
-        let result = codcel_mround(10.0, 0.0);
-        assert!(result.is_err());
+        // =MROUND(10, 0) is 0 in Excel.
+        assert_eq!(codcel_mround(10.0, 0.0).unwrap(), 0.0);
     }
 }

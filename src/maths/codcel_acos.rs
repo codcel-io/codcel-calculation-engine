@@ -12,7 +12,7 @@ use std::error::Error;
 /// Returns the angle in radians (0 to π) or an error when `value` is outside [-1, 1].
 pub fn codcel_acos(value: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if !(-1.0..=1.0).contains(&value) {
-        Err(format!("ACOS: Number {value:} supplied is outside the range -1 to +1").into())
+        Err(format!("#NUM! ACOS: Number {value:} supplied is outside the range -1 to +1").into())
     } else {
         Ok(crate::portable_math::acos(value))
     }
@@ -74,5 +74,12 @@ mod tests {
         // =ACOS(-2) in German format - should return an error
         let result = codcel_acos(-2.0);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_acos(2.0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

@@ -20,11 +20,11 @@ pub fn codcel_quartile_inc(
     let mut values = values;
 
     if values.is_empty() {
-        return Err("QUARTILE.INC: Values array must not be empty.".into());
+        return Err("#NUM! QUARTILE.INC: Values array must not be empty.".into());
     }
 
     if !(0..=4).contains(&quart) {
-        return Err("QUARTILE.INC: Quart must be between 0 and 4.".into());
+        return Err("#NUM! QUARTILE.INC: Quart must be between 0 and 4.".into());
     }
 
     // Sort the values in ascending order
@@ -151,5 +151,13 @@ mod tests {
 
         let result = codcel_quartile_inc(values, 5);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_quartile_inc_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =QUARTILE.INC({1;2;3},5)
+        let err = codcel_quartile_inc(vec![1.0, 2.0, 3.0], 5).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

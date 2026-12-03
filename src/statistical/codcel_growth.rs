@@ -44,7 +44,7 @@ pub fn codcel_growth(
     let x_values = match known_x {
         Some(x) => {
             if x.len() != known_y.len() {
-                return Err("known_x and known_y must have the same length".into());
+                return Err("#REF! GROWTH: known_x and known_y must have the same length".into());
             }
             x.to_vec()
         }
@@ -67,7 +67,9 @@ pub fn codcel_growth(
         .iter()
         .map(|&y| {
             if y <= 0.0 {
-                return Err("All y values must be positive for logarithmic regression".into());
+                return Err(
+                    "#NUM! GROWTH: All y values must be positive for logarithmic regression".into(),
+                );
             }
             Ok(crate::portable_math::ln(y))
         })
@@ -211,5 +213,16 @@ mod tests {
         let result = codcel_growth(known_y, known_x, new_x, None);
 
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_growth_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =GROWTH({1;-1;2})
+        let err = codcel_growth(vec![1.0, -1.0, 2.0], None, None, None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+        // =GROWTH({1;2;3},{1;2})
+        let err = codcel_growth(vec![1.0, 2.0, 3.0], Some(vec![1.0, 2.0]), None, None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Ref, "{err}");
     }
 }

@@ -20,10 +20,10 @@ pub fn codcel_expon_dot_dist(
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // Input validation
     if x < 0.0 {
-        return Err("EXPON.DIST: x must be non-negative.".into());
+        return Err("#NUM! EXPON.DIST: x must be non-negative.".into());
     }
     if lambda <= 0.0 {
-        return Err("EXPON.DIST: Lambda must be greater than 0.".into());
+        return Err("#NUM! EXPON.DIST: Lambda must be greater than 0.".into());
     }
 
     if cumulative {
@@ -124,5 +124,13 @@ mod tests {
         // Negative lambda should return an error
         let result = codcel_expon_dot_dist(2.0, -0.5, true);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_expon_dot_dist_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =EXPON.DIST(-1,1,TRUE)
+        let err = codcel_expon_dot_dist(-1.0, 1.0, true).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

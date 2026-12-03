@@ -14,14 +14,15 @@ use std::error::Error;
 ///
 /// Returns an error when `p` is outside `[0, 1]` or `df` is not positive.
 pub fn codcel_chi_inv(p: f64, df: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
+    crate::maths::check_values::check_distribution_parameters("CHIINV", &[df])?;
     if !(0.0..=1.0).contains(&p) {
-        return Err("CHIINV: Probability (p) must be between 0 and 1".into());
+        return Err("#NUM! CHIINV: Probability (p) must be between 0 and 1".into());
     }
     if df <= 0.0 {
-        return Err("CHIINV: Degrees of freedom (df) must be greater than 0".into());
+        return Err("#NUM! CHIINV: Degrees of freedom (df) must be greater than 0".into());
     }
 
-    let chi_squared = ChiSquared::new(df).map_err(|_| "CHIINV: Invalid degrees of freedom")?;
+    let chi_squared = ChiSquared::new(df).map_err(|_| "#NUM! CHIINV: Invalid degrees of freedom")?;
     let chi_value = chi_squared.inverse_cdf(1.0 - p);
 
     Ok(chi_value)
@@ -144,5 +145,12 @@ mod tests {
         // Wrong number of parameters should return an error
         let result = codcel_chi_inv_vec(vec![0.5]);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_chi_inv(0.0, 0.0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

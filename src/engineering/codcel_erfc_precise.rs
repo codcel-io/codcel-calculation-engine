@@ -4,14 +4,14 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
-use statrs::function::erf::erf;
+// libm (musl) erfc: 1 - erf loses the digits of a small result; Excel keeps them.
 use std::error::Error;
 
 /// Excel-compatible `ERFC.PRECISE` that returns the complementary error function.
 /// - `x`: the lower integration bound.
 ///   Returns `1 - erf(x)`, which is the integral of the error function from `x` to infinity.
 pub fn codcel_erfc_precise(x: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
-    Ok(1.0 - erf(x))
+    Ok(libm::erfc(x))
 }
 
 #[cfg(test)]

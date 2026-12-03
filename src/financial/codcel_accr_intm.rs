@@ -28,18 +28,19 @@ pub fn codcel_accr_intm(
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // Validate inputs
     if issue_date >= maturity_date {
-        return Err("ACCRINTM: Issue date must be before maturity date".into());
+        return Err("#NUM! ACCRINTM: Issue date must be before maturity date".into());
     }
-    if rate < 0.0 {
-        return Err("ACCRINTM: Rate cannot be negative".into());
+    // Excel: rate <= 0 or par <= 0 is #NUM!.
+    if rate <= 0.0 {
+        return Err("#NUM! ACCRINTM: Rate must be greater than 0".into());
     }
-    if par_value < 0.0 {
-        return Err("ACCRINTM: Par value cannot be negative".into());
+    if par_value <= 0.0 {
+        return Err("#NUM! ACCRINTM: Par value must be greater than 0".into());
     }
 
     let basis_val = basis.unwrap_or(0);
     if !(0..=4).contains(&basis_val) {
-        return Err("ACCRINTM: Basis must be between 0 and 4".into());
+        return Err("#NUM! ACCRINTM: Basis must be between 0 and 4".into());
     }
 
     // Use YEARFRAC to compute the year fraction — matches Excel exactly
@@ -105,5 +106,17 @@ mod tests {
         let result =
             codcel_accr_intm(dt(2021, 1, 1), dt(2021, 10, 1), 0.05, 10000.0, Some(3)).unwrap();
         assert!((result - 373.972602739726).abs() < 0.000001);
+    }
+
+    #[test]
+    fn invalid_input_returns_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        #[allow(dead_code)]
+        fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
+            use chrono::TimeZone;
+            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+        }
+        let err = codcel_accr_intm(d(2030, 1, 1), d(2024, 1, 1), 0.05, 1000.0, None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

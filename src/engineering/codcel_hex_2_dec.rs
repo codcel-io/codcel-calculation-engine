@@ -13,12 +13,12 @@ pub fn codcel_hex_2_dec(hex: String) -> Result<i64, Box<dyn Error + Send + Sync>
     let hex_trimmed = hex.trim().trim_start_matches("0x").trim_start_matches("0X");
 
     if hex_trimmed.is_empty() || hex_trimmed.len() > 10 {
-        return Err("HEX2DEC: Invalid hexadecimal input".into());
+        return Err("#NUM! HEX2DEC: Invalid hexadecimal input".into());
     }
 
     // Parse as unsigned 64-bit
     let value =
-        u64::from_str_radix(hex_trimmed, 16).map_err(|_| "HEX2DEC: Invalid hexadecimal input")?;
+        u64::from_str_radix(hex_trimmed, 16).map_err(|_| "#NUM! HEX2DEC: Invalid hexadecimal input")?;
 
     // Apply 40-bit two's complement for 10-digit hex values
     const TWO_POW_39: u64 = 1u64 << 39; // 549755813888
@@ -72,5 +72,10 @@ mod tests {
     #[test]
     fn test_hex_2_dec_invalid_input() {
         assert!(codcel_hex_2_dec("XYZ".to_string()).is_err());
+    }
+
+    #[test]
+    fn hex_2_dec_error_kind() {
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_hex_2_dec("G".to_string()).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
     }
 }

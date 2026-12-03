@@ -13,7 +13,7 @@ use std::error::Error;
 /// or an error when x is outside the range (-1, 1).
 pub fn codcel_fischer(x: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if x <= -1.0 || x >= 1.0 {
-        return Err("FISHER: x must be in the range (-1, 1).".into());
+        return Err("#NUM! FISHER: x must be in the range (-1, 1).".into());
     }
 
     Ok(0.5 * (crate::portable_math::ln(1.0 + x) - crate::portable_math::ln(1.0 - x)))
@@ -105,5 +105,13 @@ mod tests {
         let inputs = vec![0.5, 0.6];
         let result = codcel_fischer_vec(inputs);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_fisher_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =FISHER(1)
+        let err = codcel_fischer(1.0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

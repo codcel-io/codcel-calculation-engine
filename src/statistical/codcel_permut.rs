@@ -13,7 +13,7 @@ use std::error::Error;
 /// Returns n! / (n-k)!, or an error when k > n.
 pub fn codcel_permut(n: i32, k: i32) -> Result<i32, Box<dyn Error + Send + Sync>> {
     if k > n {
-        return Err("PERMUT: k must be less than or equal to n.".into());
+        return Err("#NUM! PERMUT: k must be less than or equal to n.".into());
     }
 
     // Calculate n! / (n-k)!
@@ -92,5 +92,13 @@ mod tests {
         let inputs = vec![3];
         let result = codcel_permut_vec(inputs);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_permut_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =PERMUT(2,3)
+        let err = codcel_permut(2, 3).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

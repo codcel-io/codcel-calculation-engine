@@ -18,7 +18,7 @@ use std::error::Error;
 pub fn codcel_sln(cost: f64, salvage: f64, life: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // Validate inputs
     if life <= 0.0 {
-        return Err("SLN: The useful life (life) must be greater than zero.".into());
+        return Err("#DIV/0! SLN: The useful life (life) must be greater than zero.".into());
     }
     if cost < 0.0 || salvage < 0.0 {
         return Err("SLN: Both cost and salvage must be non-negative.".into());
@@ -88,5 +88,17 @@ mod tests {
         // Test vector with wrong number of parameters
         let result = codcel_sln_vec(vec![10000.0, 1000.0]);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn invalid_input_returns_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        #[allow(dead_code)]
+        fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
+            use chrono::TimeZone;
+            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+        }
+        let err = codcel_sln(100.0, 10.0, 0.0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Div0, "{err}");
     }
 }

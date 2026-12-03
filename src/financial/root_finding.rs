@@ -257,8 +257,8 @@ where
 /// function name used in the error message.
 ///
 /// # Errors
-/// Returns an error when no rate satisfying the residual gate can be found. Errors are plain
-/// descriptive strings, consistent with the rest of the financial module.
+/// Returns an error when no rate satisfying the residual gate can be found. Errors start with
+/// `#NUM!`, as Excel returns `#NUM!` when IRR, RATE, YIELD... cannot converge.
 pub(crate) fn solve_rate<F, D>(
     f: F,
     df: D,
@@ -326,7 +326,7 @@ where
         }
     }
 
-    Err(format!("{label}: Failed to converge to a solution.").into())
+    Err(format!("#NUM! {label}: Failed to converge to a solution.").into())
 }
 
 /// Like [`solve_rate`], but derives the slope numerically by central difference.
@@ -438,5 +438,17 @@ mod tests {
     fn test_residual_tolerance_scales_with_inputs() {
         assert!((residual_tolerance(0.0) - 1e-7).abs() < f64::EPSILON);
         assert!(residual_tolerance(1e9) > residual_tolerance(1e3));
+    }
+
+    #[test]
+    fn invalid_input_returns_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        #[allow(dead_code)]
+        fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
+            use chrono::TimeZone;
+            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+        }
+        let err = solve_rate(|_| 1.0, |_| 0.0, 0.1, 1.0, "TEST").unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

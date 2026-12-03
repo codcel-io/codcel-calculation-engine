@@ -15,20 +15,25 @@ use std::error::Error;
 /// Returns the value x such that F.DIST(x, df1, df2, TRUE) = p,
 /// or an error when inputs are outside the allowed range.
 pub fn codcel_f_dot_inv(p: f64, df1: f64, df2: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
+    crate::maths::check_values::check_distribution_parameters("F.INV", &[df1, df2])?;
     // Input validation
     if p <= 0.0 || p >= 1.0 {
-        return Err("F.INV: p must be in the range (0, 1).".into());
+        return Err("#NUM! F.INV: p must be in the range (0, 1).".into());
     }
     if df1 <= 0.0 {
-        return Err("F.INV: df1 (numerator degrees of freedom) must be greater than 0.".into());
+        return Err(
+            "#NUM! F.INV: df1 (numerator degrees of freedom) must be greater than 0.".into(),
+        );
     }
     if df2 <= 0.0 {
-        return Err("F.INV: df2 (denominator degrees of freedom) must be greater than 0.".into());
+        return Err(
+            "#NUM! F.INV: df2 (denominator degrees of freedom) must be greater than 0.".into(),
+        );
     }
 
     // Create the F distribution
     let f_dist = statrs::distribution::FisherSnedecor::new(df1, df2)
-        .map_err(|_| "F.INV: Error creating F distribution.")?;
+        .map_err(|_| "#NUM! F.INV: Error creating F distribution.")?;
 
     // Calculate the inverse cumulative distribution function (quantile)
     Ok(f_dist.inverse_cdf(p))
@@ -134,5 +139,13 @@ mod tests {
         let inputs = vec![0.5, 5.0];
         let result = codcel_f_dot_inv_vec(inputs);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_f_dot_inv_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =F.INV(0,1,1)
+        let err = codcel_f_dot_inv(0.0, 1.0, 1.0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

@@ -15,13 +15,13 @@ use std::error::Error;
 /// Returns an error on negative `x` or non-positive degrees of freedom.
 pub fn codcel_chi_dist(x: f64, df: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if x < 0.0 {
-        return Err("CHIDIST: Chi-squared value (x) must be non-negative".into());
+        return Err("#NUM! CHIDIST: Chi-squared value (x) must be non-negative".into());
     }
     if df <= 0.0 {
-        return Err("CHIDIST: Degrees of freedom (df) must be greater than 0".into());
+        return Err("#NUM! CHIDIST: Degrees of freedom (df) must be greater than 0".into());
     }
 
-    let chi_squared = ChiSquared::new(df).map_err(|_| "CHIDIST: Invalid degrees of freedom")?;
+    let chi_squared = ChiSquared::new(df).map_err(|_| "#NUM! CHIDIST: Invalid degrees of freedom")?;
     let p_value = 1.0 - chi_squared.cdf(x);
 
     Ok(p_value)
@@ -130,5 +130,12 @@ mod tests {
         // Wrong number of parameters should return an error
         let result = codcel_chi_dist_vec(vec![2.0]);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_chi_dist(0.0, 0.0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

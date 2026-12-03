@@ -18,8 +18,9 @@ pub fn codcel_floor_math(
     mode: Option<i32>,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     let significance = significance.unwrap_or(1.0);
+    // Excel returns 0 for a significance of 0 (=FLOOR.MATH(2.5, 0) is 0).
     if significance == 0.0 {
-        return Err("FLOOR.MATH: Significance cannot be zero".into());
+        return Ok(0.0);
     }
 
     // Default mode is 0
@@ -119,9 +120,7 @@ mod tests {
 
     #[test]
     fn test_floor_math_zero_significance() {
-        // =FLOOR.MATH(2.5, 0) in US format - should return an error
-        // =FLOOR.MATH(2,5; 0) in German format - should return an error
-        let result = codcel_floor_math(2.5, Some(0.0), None);
-        assert!(result.is_err());
+        // =FLOOR.MATH(2.5, 0) is 0 in Excel.
+        assert_eq!(codcel_floor_math(2.5, Some(0.0), None).unwrap(), 0.0);
     }
 }

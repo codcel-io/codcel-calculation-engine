@@ -19,10 +19,10 @@ pub fn codcel_f_dot_test(
     array2: Vec<f64>,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if array1.is_empty() {
-        return Err("F.TEST: array1 must not be empty.".into());
+        return Err("#DIV/0! F.TEST: array1 must not be empty.".into());
     }
     if array2.is_empty() {
-        return Err("F.TEST: array2 must not be empty.".into());
+        return Err("#DIV/0! F.TEST: array2 must not be empty.".into());
     }
 
     let mean1 = array1.iter().compensated_sum() / array1.len() as f64;
@@ -142,5 +142,17 @@ mod tests {
         let inputs = vec![vec![1.0, 2.0, 3.0]];
         let result = codcel_f_dot_test_vec(inputs);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_f_dot_test_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =F.TEST of an empty range
+        let err = codcel_f_dot_test(vec![], vec![1.0, 2.0]).unwrap_err();
+        assert_eq!(
+            ExcelError::from_err(err.as_ref()),
+            ExcelError::Div0,
+            "{err}"
+        );
     }
 }

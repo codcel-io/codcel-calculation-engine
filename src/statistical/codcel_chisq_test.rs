@@ -25,7 +25,7 @@ pub fn codcel_chisq_test(
 
     if observed.len() != expected.len() {
         return Err(
-            "CHISQ.TEST: Observed and expected arrays must have the same dimensions.".into(),
+            "#N/A CHISQ.TEST: Observed and expected arrays must have the same dimensions.".into(),
         );
     }
 
@@ -47,7 +47,7 @@ pub fn codcel_chisq_test(
     for (obs_row, exp_row) in observed.iter().zip(expected.iter()) {
         if obs_row.len() != exp_row.len() {
             return Err(
-                "CHISQ.TEST: Rows in observed and expected arrays must have the same length."
+                "#N/A CHISQ.TEST: Rows in observed and expected arrays must have the same length."
                     .into(),
             );
         }
@@ -59,7 +59,11 @@ pub fn codcel_chisq_test(
     for (obs_row, exp_row) in observed.iter().zip(expected.iter()) {
         for (&obs_value, &exp_value) in obs_row.iter().zip(exp_row.iter()) {
             if exp_value <= 0.0 {
-                return Err("CHISQ.TEST: Expected values must be greater than 0.".into());
+                // A zero expected value divides by zero; a negative one gives Excel #NUM!.
+                let kind = if exp_value == 0.0 { "#DIV/0!" } else { "#NUM!" };
+                return Err(
+                    format!("{kind} CHISQ.TEST: Expected values must be greater than 0.").into(),
+                );
             }
             chi_squared_statistic.add((obs_value - exp_value).powi(2) / exp_value);
         }
@@ -85,7 +89,7 @@ pub fn codcel_chisq_test(
     // Compute the p-value using the chi-squared cumulative distribution function
     match statrs::distribution::ChiSquared::new(degrees_of_freedom as f64) {
         Ok(dist) => Ok(1.0 - dist.cdf(chi_squared_statistic.total())),
-        Err(_) => Err("CHISQ.TEST: Error creating chi-squared distribution.".into()),
+        Err(_) => Err("#NUM! CHISQ.TEST: Error creating chi-squared distribution.".into()),
     }
 }
 
@@ -205,5 +209,25 @@ mod tests {
         let expected = vec![vec![10.0, 20.0], vec![30.0, 40.0]];
         let result = codcel_chisq_test(observed, expected).unwrap();
         assert_eq!(result, 1.0); // p-value is 1 when observed equals expected
+    }
+
+    #[test]
+    fn test_chisq_test_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =CHISQ.TEST({1;2},{1})
+        let err = codcel_chisq_test(vec![vec![1.0], vec![2.0]], vec![vec![1.0]]).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Na, "{err}");
+        // =CHISQ.TEST({1;2},{0;2})
+        let err =
+            codcel_chisq_test(vec![vec![1.0], vec![2.0]], vec![vec![0.0], vec![2.0]]).unwrap_err();
+        assert_eq!(
+            ExcelError::from_err(err.as_ref()),
+            ExcelError::Div0,
+            "{err}"
+        );
+        // =CHISQ.TEST({1;2},{-1;2})
+        let err =
+            codcel_chisq_test(vec![vec![1.0], vec![2.0]], vec![vec![-1.0], vec![2.0]]).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

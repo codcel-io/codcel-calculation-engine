@@ -24,7 +24,7 @@ fn frequency_key(value: f64) -> u64 {
 /// or an error when the input is empty or no value occurs more than once.
 pub fn codcel_mode_mult(numbers: Vec<f64>) -> Result<Vec<f64>, Box<dyn Error + Send + Sync>> {
     if numbers.is_empty() {
-        return Err("MODE.MULT: Cannot calculate mode of empty dataset".into());
+        return Err("#N/A MODE.MULT: Cannot calculate mode of empty dataset".into());
     }
 
     // Track frequency and first-appearance position for each unique value
@@ -43,7 +43,7 @@ pub fn codcel_mode_mult(numbers: Vec<f64>) -> Result<Vec<f64>, Box<dyn Error + S
         .values()
         .map(|(_, freq, _)| *freq)
         .max()
-        .ok_or("MODE.MULT: Failed to calculate mode")?;
+        .ok_or("#N/A MODE.MULT: Failed to calculate mode")?;
 
     // Collect all values with the maximum frequency, preserving first-appearance order
     let mut modes: Vec<(f64, usize)> = frequency_map
@@ -150,5 +150,13 @@ mod tests {
         let values = vec![1.0, 2.0, 3.0, 1.0, 2.0, 3.0, 4.0, 5.0];
         let result = codcel_mode_mult(values).unwrap();
         assert_eq!(result, vec![1.0, 2.0, 3.0]); // first-appearance order
+    }
+
+    #[test]
+    fn test_mode_mult_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =MODE.MULT of an empty range
+        let err = codcel_mode_mult(vec![]).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Na, "{err}");
     }
 }

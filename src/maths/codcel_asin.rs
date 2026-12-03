@@ -13,7 +13,7 @@ use std::error::Error;
 pub fn codcel_asin(value: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // Check if the number is within the valid range for the asin function
     if !(-1.0..=1.0).contains(&value) {
-        Err(format!("ASIN: Number {value:} supplied is outside the range -1 to +1").into())
+        Err(format!("#NUM! ASIN: Number {value:} supplied is outside the range -1 to +1").into())
     } else {
         Ok(crate::portable_math::asin(value))
     }
@@ -75,5 +75,12 @@ mod tests {
         // =ASIN(-2) in German format - should return an error
         let result = codcel_asin(-2.0);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_asin(2.0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

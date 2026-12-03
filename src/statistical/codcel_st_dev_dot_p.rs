@@ -16,7 +16,8 @@ pub fn codcel_st_dev_dot_p(values: Vec<f64>) -> Result<f64, Box<dyn Error + Send
     // Check for minimum number of values
     if values.is_empty() {
         return Err(
-            "STDEV.P: At least one value is required to calculate standard deviation.".into(),
+            "#DIV/0! STDEV.P: At least one value is required to calculate standard deviation."
+                .into(),
         );
     }
 
@@ -86,5 +87,17 @@ mod tests {
         let values: Vec<f64> = vec![];
         let result = codcel_st_dev_dot_p(values);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_st_dev_dot_p_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =STDEV.P of an empty range
+        let err = codcel_st_dev_dot_p(vec![]).unwrap_err();
+        assert_eq!(
+            ExcelError::from_err(err.as_ref()),
+            ExcelError::Div0,
+            "{err}"
+        );
     }
 }

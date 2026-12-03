@@ -16,10 +16,10 @@ use std::error::Error;
 /// The effective annual interest rate.
 pub fn codcel_effect(nominal_rate: f64, npery: i32) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if nominal_rate <= 0.0 {
-        return Err("EFFECT: Nominal rate must be greater than 0".into());
+        return Err("#NUM! EFFECT: Nominal rate must be greater than 0".into());
     }
     if npery <= 0 {
-        return Err("EFFECT: Number of periods (npery) must be greater than 0".into());
+        return Err("#NUM! EFFECT: Number of periods (npery) must be greater than 0".into());
     }
 
     let effective_rate =
@@ -48,5 +48,17 @@ mod tests {
         // Number of periods must be greater than 0
         assert!(codcel_effect(0.05, 0).is_err());
         assert!(codcel_effect(0.05, -4).is_err());
+    }
+
+    #[test]
+    fn invalid_input_returns_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        #[allow(dead_code)]
+        fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
+            use chrono::TimeZone;
+            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+        }
+        let err = codcel_effect(0.0, 4).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

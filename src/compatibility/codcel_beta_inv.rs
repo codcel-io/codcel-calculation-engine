@@ -22,20 +22,21 @@ pub fn codcel_beta_inv(
     a: Option<f64>,
     b: Option<f64>,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
+    crate::maths::check_values::check_distribution_parameters("BETAINV", &[alpha, beta])?;
     // Input validation
     check_value_f64("BETAINV probability", probability)?;
     if !(0.0..=1.0).contains(&probability) {
-        return Err("BETAINV: Probability must be in the range [0, 1].".into());
+        return Err("#NUM! BETAINV: Probability must be in the range [0, 1].".into());
     }
 
     check_value_f64("BETAINV alpha", alpha)?;
     if alpha <= 0.0 {
-        return Err("BETAINV: Alpha must be greater than 0.".into());
+        return Err("#NUM! BETAINV: Alpha must be greater than 0.".into());
     }
 
     check_value_f64("BETAINV beta", beta)?;
     if beta <= 0.0 {
-        return Err("BETAINV: Beta must be greater than 0.".into());
+        return Err("#NUM! BETAINV: Beta must be greater than 0.".into());
     }
 
     let a = a.unwrap_or(0.0);
@@ -45,7 +46,7 @@ pub fn codcel_beta_inv(
     check_value_f64("BETAINV b", b)?;
 
     if a >= b {
-        return Err("BETAINV: a must be less than b.".into());
+        return Err("#NUM! BETAINV: a must be less than b.".into());
     }
 
     // Handle edge cases
@@ -165,5 +166,12 @@ mod tests {
         // a >= b should return an error
         let result = codcel_beta_inv(0.5, 2.0, 3.0, Some(5.0), Some(5.0));
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_beta_inv(0.5, 0.0, 0.0, None, None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

@@ -20,10 +20,10 @@ pub fn codcel_forecast(
     known_xs: Vec<f64>,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if known_ys.len() != known_xs.len() {
-        return Err("FORECAST: known_ys and known_xs must have the same size.".into());
+        return Err("#N/A FORECAST: known_ys and known_xs must have the same size.".into());
     }
     if known_ys.is_empty() || known_xs.is_empty() {
-        return Err("FORECAST: known_ys and known_xs must not be empty.".into());
+        return Err("#N/A FORECAST: known_ys and known_xs must not be empty.".into());
     }
 
     let mean_x = known_xs.iter().compensated_sum() / known_xs.len() as f64;
@@ -148,5 +148,13 @@ mod tests {
         let known_xs = vec![1.0, 2.0, 3.0, 4.0];
         let result = codcel_forecast_vec(inputs, known_ys, known_xs);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_forecast_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =FORECAST(1,{1;2},{1})
+        let err = codcel_forecast(1.0, vec![1.0, 2.0], vec![1.0]).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Na, "{err}");
     }
 }

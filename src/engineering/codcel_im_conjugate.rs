@@ -28,7 +28,7 @@ pub fn codcel_im_conjugate(
                 use_excel_rounding,
             ));
         }
-        return Err("IMCONJUGATE: Invalid real number format".into());
+        return Err("#NUM! IMCONJUGATE: Invalid real number format".into());
     }
 
     // Determine which imaginary symbol is used
@@ -111,5 +111,10 @@ mod tests {
         // =IMCONJUGATE("not_a_complex_number") in German format
         let result = codcel_im_conjugate("not_a_complex_number".to_string(), ".", true);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn im_conjugate_error_kind() {
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_im_conjugate("abc".to_string(), ".", true).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
     }
 }

@@ -12,7 +12,7 @@ use std::error::Error;
 ///   Returns the bitwise OR result, or an error when either operand is negative.
 pub fn codcel_bit_or(n1: i32, n2: i32) -> Result<i32, Box<dyn Error + Send + Sync>> {
     if n1 < 0 || n2 < 0 {
-        return Err("BITOR: Both numbers must be non-negative".into());
+        return Err("#NUM! BITOR: Both numbers must be non-negative".into());
     }
 
     Ok(n1 | n2)
@@ -92,5 +92,10 @@ mod tests {
         // =BITOR(9; 10; 7) in German format (invalid in Excel)
         let result = codcel_bit_or_vec(vec![9, 10, 7]);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn bit_or_error_kind() {
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_bit_or(-1, 1).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
     }
 }

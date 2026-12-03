@@ -21,11 +21,11 @@ pub fn codcel_poisson_dist(
     cumulative: bool,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if x < 0 {
-        return Err("POISSON.DIST: x must be non-negative.".into());
+        return Err("#NUM! POISSON.DIST: x must be non-negative.".into());
     }
 
     if mean < 0.0 {
-        return Err("POISSON.DIST: mean must be non-negative.".into());
+        return Err("#NUM! POISSON.DIST: mean must be non-negative.".into());
     }
 
     if cumulative {
@@ -106,5 +106,13 @@ mod tests {
         // Negative mean should return an error
         let result = codcel_poisson_dist(2, -3.0, true);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_poisson_dist_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =POISSON.DIST(-1,2,FALSE)
+        let err = codcel_poisson_dist(-1, 2.0, false).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

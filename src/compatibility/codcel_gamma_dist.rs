@@ -22,13 +22,13 @@ pub fn codcel_gamma_dist(
     cumulative: bool,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if x < 0.0 {
-        return Err("GAMMADIST: x must be greater than or equal to 0.".into());
+        return Err("#NUM! GAMMADIST: x must be greater than or equal to 0.".into());
     }
     if alpha <= 0.0 {
-        return Err("GAMMADIST: alpha must be greater than 0.".into());
+        return Err("#NUM! GAMMADIST: alpha must be greater than 0.".into());
     }
     if beta <= 0.0 {
-        return Err("GAMMADIST: beta must be greater than 0.".into());
+        return Err("#NUM! GAMMADIST: beta must be greater than 0.".into());
     }
 
     if cumulative {
@@ -36,7 +36,7 @@ pub fn codcel_gamma_dist(
         // Convert beta from scale to rate by taking its reciprocal
         let rate = 1.0 / beta;
         Ok(statrs::distribution::Gamma::new(alpha, rate)
-            .map_err(|_| "GAMMADIST: Failed to create gamma distribution")?
+            .map_err(|_| "#NUM! GAMMADIST: Failed to create gamma distribution")?
             .cdf(x))
     } else {
         // Calculate the gamma probability density function
@@ -241,5 +241,12 @@ mod tests {
         // Wrong number of parameters should return an error
         let result = codcel_gamma_dist_vec(vec![2.0, 3.0, 2.0]);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_gamma_dist(0.0, 0.0, 0.0, false).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

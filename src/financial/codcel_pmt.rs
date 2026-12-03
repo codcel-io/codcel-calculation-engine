@@ -30,7 +30,7 @@ pub fn codcel_pmt(
     type_: Option<i32>,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if nper <= 0.0 {
-        return Err("PMT: Number of periods (nper) must be greater than 0.".into());
+        return Err("#NUM! PMT: Number of periods (nper) must be greater than 0.".into());
     }
 
     let fv = fv.unwrap_or(0.0);
@@ -402,5 +402,17 @@ mod tests {
         // Test with invalid type
         assert!(codcel_pmt(0.01, 12.0, 1000.0, None, Some(2)).is_err());
         assert!(codcel_pmt(0.01, 12.0, 1000.0, None, Some(-1)).is_err());
+    }
+
+    #[test]
+    fn invalid_input_returns_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        #[allow(dead_code)]
+        fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
+            use chrono::TimeZone;
+            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+        }
+        let err = codcel_pmt(0.05, 0.0, 100.0, None, None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

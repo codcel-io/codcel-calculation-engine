@@ -67,7 +67,7 @@ pub(crate) fn calculate_days_between(
             // European 30/360
             Ok(calculate_30_360_european(*start_date, *end_date))
         }
-        _ => Err(format!("Invalid basis: {basis}").into()),
+        _ => Err(format!("#NUM! Invalid basis: {basis}").into()),
     }
 }
 
@@ -265,7 +265,7 @@ pub(crate) fn ipmt(
     payment_type: i32,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if per < 1 || per > nper {
-        return Err("CUMIPMT: Period must be between 1 and nper".into());
+        return Err("#NUM! CUMIPMT: Period must be between 1 and nper".into());
     }
 
     let pmt = pmt(rate, nper, pv, fv, payment_type)?;
@@ -336,4 +336,21 @@ pub(crate) fn ppmt_cum_princ(rate: f64, per: i32, nper: i32, pv: f64, payment_ty
     let payment = pmt_cum_princ(rate, nper, pv, 0.0, payment_type);
     let interest = ipmt_cum_princ(rate, per, nper, pv, payment_type);
     payment - interest
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn invalid_input_returns_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        #[allow(dead_code)]
+        fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
+            use chrono::TimeZone;
+            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+        }
+        let err = calculate_days_between(&d(2024, 1, 1), &d(2025, 1, 1), 9).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+    }
 }

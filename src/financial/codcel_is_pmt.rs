@@ -23,7 +23,7 @@ pub fn codcel_is_pmt(
     pv: f64,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if nper == 0.0 {
-        return Err("Number of periods cannot be zero".into());
+        return Err("#DIV/0! ISPMT: Number of periods cannot be zero".into());
     }
 
     let payment = -pv * rate * (nper - per) / nper;
@@ -64,5 +64,17 @@ mod tests {
     fn test_is_pmt_error_cases() {
         // Number of periods cannot be zero
         assert!(codcel_is_pmt(0.1, 1.0, 0.0, 1000.0).is_err());
+    }
+
+    #[test]
+    fn invalid_input_returns_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        #[allow(dead_code)]
+        fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
+            use chrono::TimeZone;
+            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+        }
+        let err = codcel_is_pmt(0.1, 1.0, 0.0, 1000.0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Div0, "{err}");
     }
 }

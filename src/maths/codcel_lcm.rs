@@ -25,16 +25,21 @@ pub fn codcel_lcm(numbers: Vec<f64>) -> Result<i32, Box<dyn Error + Send + Sync>
             return Err("LCM: Cannot calculate LCM with non-finite values".into());
         }
 
+        // Excel: a negative number is #NUM!.
+        if num < 0.0 {
+            return Err(format!("#NUM! LCM: {num} is negative").into());
+        }
+
         if num.abs() > i32::MAX as f64 {
-            return Err("LCM: Input value too large for i32 representation".into());
+            return Err("#NUM! LCM: Input value too large for i32 representation".into());
         }
 
         // Truncate to integer as Excel does
         let int_val = num.trunc() as i32;
 
-        // Check for zero
+        // Excel: LCM with a 0 among the numbers is 0.
         if int_val == 0 {
-            return Err("LCM: Cannot calculate LCM when a number is zero".into());
+            return Ok(0);
         }
 
         integers.push(int_val);
@@ -50,7 +55,7 @@ pub fn codcel_lcm(numbers: Vec<f64>) -> Result<i32, Box<dyn Error + Send + Sync>
 
         // Check for potential overflow
         if result <= 0 {
-            return Err("LCM: Calculation resulted in integer overflow".into());
+            return Err("#NUM! LCM: Calculation resulted in integer overflow".into());
         }
     }
 
@@ -116,16 +121,15 @@ mod tests {
     fn test_lcm_negative_numbers() {
         // =LCM(-12, 18, -24) in US format
         // =LCM(-12; 18; -24) in German format
-        let result = codcel_lcm(vec![-12.0, 18.0, -24.0]).unwrap();
-        assert_eq!(result, 72); // LCM uses absolute values
+        // Excel gives #NUM! for a negative number.
+        let err = codcel_lcm(vec![-12.0, 18.0, -24.0]).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num);
     }
 
     #[test]
     fn test_lcm_with_zero() {
-        // =LCM(0, 12, 18) in US format - should return an error
-        // =LCM(0; 12; 18) in German format - should return an error
-        let result = codcel_lcm(vec![0.0, 12.0, 18.0]);
-        assert!(result.is_err());
+        // =LCM(0, 12, 18) is 0 in Excel.
+        assert_eq!(codcel_lcm(vec![0.0, 12.0, 18.0]).unwrap(), 0);
     }
 
     #[test]
@@ -141,5 +145,12 @@ mod tests {
         // =LCM(1071; 462) in German format
         let result = codcel_lcm(vec![1071.0, 462.0]).unwrap();
         assert_eq!(result, 23562);
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_lcm(vec![1e10]).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

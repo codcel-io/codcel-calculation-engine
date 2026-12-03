@@ -16,10 +16,10 @@ use std::error::Error;
 pub fn codcel_covariance_p(x: Vec<f64>, y: Vec<f64>) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // Input validation
     if x.is_empty() || y.is_empty() {
-        return Err("COVARIANCE.P: Input arrays must not be empty.".into());
+        return Err("#DIV/0! COVARIANCE.P: Input arrays must not be empty.".into());
     }
     if x.len() != y.len() {
-        return Err("COVARIANCE.P: Input arrays must have the same length.".into());
+        return Err("#N/A COVARIANCE.P: Input arrays must have the same length.".into());
     }
 
     // Calculate means
@@ -118,5 +118,20 @@ mod tests {
         let y = vec![7.5, 8.5, 9.5, 10.5, 11.5];
         let result = codcel_covariance_p(x, y).unwrap();
         assert!((result - 2.0).abs() < 0.0000001);
+    }
+
+    #[test]
+    fn test_covariance_p_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =COVARIANCE.P of two empty ranges
+        let err = codcel_covariance_p(vec![], vec![]).unwrap_err();
+        assert_eq!(
+            ExcelError::from_err(err.as_ref()),
+            ExcelError::Div0,
+            "{err}"
+        );
+        // =COVARIANCE.P({1;2},{1})
+        let err = codcel_covariance_p(vec![1.0, 2.0], vec![1.0]).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Na, "{err}");
     }
 }

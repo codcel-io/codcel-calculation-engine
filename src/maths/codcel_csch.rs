@@ -14,7 +14,7 @@ pub fn codcel_csch(x: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // Check if sinh(x) is zero (CSCH is undefined for x = 0)
     let sinh = crate::portable_math::sinh(x);
     if sinh == 0.0 {
-        return Err("CSCH is undefined for x = 0".into());
+        return Err("#DIV/0! CSCH is undefined for x = 0".into());
     }
 
     // Calculate CSCH as 1 / sinh(x)
@@ -86,5 +86,12 @@ mod tests {
         // CSCH is an odd function, so CSCH(-x) = -CSCH(x)
         let epsilon = 1e-14;
         assert!((result_positive + result_negative).abs() < epsilon);
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_csch(0.0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Div0, "{err}");
     }
 }

@@ -15,7 +15,7 @@ pub fn codcel_ln(value: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
     check_value_f64("LN", value)?;
     if value <= 0.0 {
         // Return an error if the input is invalid (<= 0)
-        return Err("Input to LN must be greater than 0".into());
+        return Err("#NUM! Input to LN must be greater than 0".into());
     }
     Ok(crate::portable_math::ln(value)) // Compute the natural logarithm
 }
@@ -78,5 +78,12 @@ mod tests {
         // =LN(-1) in German format (returns #NUM! error)
         let result = codcel_ln(-1.0);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_ln(0.0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

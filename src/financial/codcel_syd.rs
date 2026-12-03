@@ -24,11 +24,11 @@ pub fn codcel_syd(
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // Validate inputs
     if life <= 0.0 {
-        return Err("SYD: The useful life (life) must be greater than zero.".into());
+        return Err("#NUM! SYD: The useful life (life) must be greater than zero.".into());
     }
     if period <= 0.0 || period > life {
         return Err(
-            "SYD: The period must be greater than zero and less than or equal to the useful life."
+            "#NUM! SYD: The period must be greater than zero and less than or equal to the useful life."
                 .into(),
         );
     }
@@ -116,5 +116,17 @@ mod tests {
         // Test vector with wrong number of parameters
         let result = codcel_syd_vec(vec![10000.0, 1000.0, 10.0]);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn invalid_input_returns_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        #[allow(dead_code)]
+        fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
+            use chrono::TimeZone;
+            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+        }
+        let err = codcel_syd(1000.0, 100.0, 5.0, 6.0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

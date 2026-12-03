@@ -50,12 +50,12 @@ pub fn codcel_bessel_i(x: f64, n: i32) -> Result<f64, Box<dyn Error + Send + Syn
 
         // Check for overflow
         if sum.total().is_infinite() {
-            return Err("BESSELI: Computation overflow".into());
+            return Err("#NUM! BESSELI: Computation overflow".into());
         }
     }
 
     if sum.total().is_nan() {
-        return Err("BESSELI: Computation resulted in NaN".into());
+        return Err("#NUM! BESSELI: Computation resulted in NaN".into());
     }
 
     Ok(sum.total())
@@ -126,5 +126,11 @@ mod tests {
         let result = codcel_bessel_i(-1.0, 0).unwrap();
         println!("{result}");
         assert!((result - 1.2660658777520084).abs() < 0.0001);
+    }
+
+    #[test]
+    fn bessel_i_error_kind() {
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_bessel_i(f64::INFINITY, 0).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_bessel_i(1.0, 200).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
     }
 }

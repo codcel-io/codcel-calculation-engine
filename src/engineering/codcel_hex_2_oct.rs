@@ -18,12 +18,12 @@ pub fn codcel_hex_2_oct(
     let hex_trimmed = hex.trim().trim_start_matches("0x").trim_start_matches("0X");
 
     if hex_trimmed.is_empty() || hex_trimmed.len() > 10 {
-        return Err("HEX2OCT: Invalid hexadecimal input".into());
+        return Err("#NUM! HEX2OCT: Invalid hexadecimal input".into());
     }
 
     // Parse as unsigned 64-bit
     let value =
-        u64::from_str_radix(hex_trimmed, 16).map_err(|_| "HEX2OCT: Invalid hexadecimal input")?;
+        u64::from_str_radix(hex_trimmed, 16).map_err(|_| "#NUM! HEX2OCT: Invalid hexadecimal input")?;
 
     // Apply 40-bit two's complement to get signed value
     const TWO_POW_39: u64 = 1u64 << 39;
@@ -39,7 +39,7 @@ pub fn codcel_hex_2_oct(
     const MAX_OCT: i64 = (1i64 << 29) - 1; // 536870911
 
     if !(MIN_OCT..=MAX_OCT).contains(&signed_value) {
-        return Err("HEX2OCT: Number out of range for octal conversion".into());
+        return Err("#NUM! HEX2OCT: Number out of range for octal conversion".into());
     }
 
     // Convert to 30-bit two's complement octal
@@ -52,7 +52,7 @@ pub fn codcel_hex_2_oct(
     // Apply zero-padding if 'places' is specified
     if let Some(p) = places {
         if oct.len() > p as usize {
-            return Err("HEX2OCT: Number exceeds specified places length".into());
+            return Err("#NUM! HEX2OCT: Number exceeds specified places length".into());
         }
         Ok(format!("{:0>width$}", oct, width = p as usize))
     } else {
@@ -90,5 +90,10 @@ mod tests {
     #[test]
     fn test_hex_2_oct_invalid() {
         assert!(codcel_hex_2_oct("XYZ".to_string(), None).is_err());
+    }
+
+    #[test]
+    fn hex_2_oct_error_kind() {
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_hex_2_oct("G".to_string(), None).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
     }
 }

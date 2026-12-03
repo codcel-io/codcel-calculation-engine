@@ -15,7 +15,7 @@ pub fn codcel_sec(x: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
     check_value_f64("SEC", x)?;
     let cos_x = crate::portable_math::cos(x);
     if cos_x.abs() < f64::EPSILON {
-        Err("SEC: cannot divide by zero".into())
+        Err("#DIV/0! SEC: cannot divide by zero".into())
     } else {
         Ok(1.0 / cos_x)
     }
@@ -101,5 +101,12 @@ mod tests {
         // =SEC(3*PI()/2) in German format - should return an error
         let result = codcel_sec(3.0 * PI / 2.0);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_sec(std::f64::consts::FRAC_PI_2).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Div0, "{err}");
     }
 }

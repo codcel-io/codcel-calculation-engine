@@ -18,7 +18,7 @@ pub fn codcel_date_dif<S: AsRef<str>>(
     unit: S,
 ) -> Result<i32, Box<dyn Error + Send + Sync>> {
     if end_date < start_date {
-        return Err("end_date must be greater than or equal to start_date".into());
+        return Err("#NUM! DATEDIF: end_date must be greater than or equal to start_date".into());
     }
 
     let start = start_date.date_naive();
@@ -117,7 +117,7 @@ pub fn codcel_date_dif<S: AsRef<str>>(
 
             Ok(days_diff as i32)
         }
-        _ => Err("Invalid unit. Supported units are 'Y', 'M', 'D', 'MD', 'YM', 'YD'.".into()),
+        _ => Err("#NUM! DATEDIF: Invalid unit. Supported units are 'Y', 'M', 'D', 'MD', 'YM', 'YD'.".into()),
     }
 }
 
@@ -249,5 +249,17 @@ mod tests {
         let end_date = create_date(2020, 1, 15);
         let result = codcel_date_dif(start_date, end_date, "Y");
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn invalid_input_returns_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        #[allow(dead_code)]
+        fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
+            use chrono::TimeZone;
+            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+        }
+        let err = codcel_date_dif(d(2025, 1, 1), d(2024, 1, 1), "D").unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

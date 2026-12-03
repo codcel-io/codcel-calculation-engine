@@ -15,11 +15,11 @@ use std::error::Error;
 /// or an error when the array is empty or k is out of range.
 pub fn codcel_percentile_inc(array: Vec<f64>, k: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if array.is_empty() {
-        return Err("PERCENTILE.INC: Input array must not be empty.".into());
+        return Err("#NUM! PERCENTILE.INC: Input array must not be empty.".into());
     }
 
     if !(0.0..=1.0).contains(&k) {
-        return Err("PERCENTILE.INC: k must be between 0 and 1 (inclusive).".into());
+        return Err("#NUM! PERCENTILE.INC: k must be between 0 and 1 (inclusive).".into());
     }
 
     let mut sorted_array = array;
@@ -142,5 +142,13 @@ mod tests {
         let array = vec![1.0, 2.0, 3.0, 4.0, 5.0];
         let result = codcel_percentile_inc(array, 1.1);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_percentile_inc_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =PERCENTILE.INC({1;2;3},1.5)
+        let err = codcel_percentile_inc(vec![1.0, 2.0, 3.0], 1.5).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

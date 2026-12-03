@@ -4,7 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
-use statrs::function::erf::erf;
+// libm (musl) erf: correct to the last bit, as Excel is (statrs is off by 3E-14).
 use std::error::Error;
 
 /// Excel-compatible `ERF` that returns the error function integrated between two limits.
@@ -15,13 +15,13 @@ pub fn codcel_erf(lower: f64, upper: Option<f64>) -> Result<f64, Box<dyn Error +
     match upper {
         Some(upper_val) => {
             // If upper bound is provided, calculate ERF between lower and upper bounds
-            let erf_lower = erf(lower);
-            let erf_upper = erf(upper_val);
+            let erf_lower = libm::erf(lower);
+            let erf_upper = libm::erf(upper_val);
             Ok(erf_upper - erf_lower)
         }
         None => {
             // If no upper bound is given, calculate ERF between 0 and the lower bound
-            Ok(erf(lower))
+            Ok(libm::erf(lower))
         }
     }
 }

@@ -9,7 +9,7 @@ use std::error::Error;
 
 pub(crate) fn binomial_coefficient(n: u32, k: u32) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if k > n {
-        return Err("BINOMIAL_COEFFICIENT: k cannot be greater than n.".into());
+        return Err("#NUM! BINOMIAL_COEFFICIENT: k cannot be greater than n.".into());
     }
     // Use symmetry to reduce computation: C(n,k) = C(n,n-k)
     let k = if k > n / 2 { n - k } else { k };
@@ -25,4 +25,16 @@ pub(crate) fn binomial_coefficient(n: u32, k: u32) -> Result<f64, Box<dyn Error 
         ln_result.add(-crate::portable_math::ln(i as f64));
     }
     Ok(crate::portable_math::exp(ln_result.total()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = binomial_coefficient(2, 3).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+    }
 }

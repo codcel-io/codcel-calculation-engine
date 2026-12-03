@@ -21,7 +21,7 @@ pub fn codcel_base(
     let radix = radix as u32;
 
     if !(2..=36).contains(&radix) {
-        return Err(format!("BASE: Radix must be between 2 and 36, got {radix}").into());
+        return Err(format!("#NUM! BASE: Radix must be between 2 and 36, got {radix}").into());
     }
 
     // Convert the number to the specified base
@@ -119,5 +119,12 @@ mod tests {
         // =BASE(10; 37) in German format - should return an error
         let result = codcel_base(10, 37, None);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_base(0, 0, None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

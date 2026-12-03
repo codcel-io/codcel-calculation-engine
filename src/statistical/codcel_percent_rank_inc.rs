@@ -20,13 +20,13 @@ pub fn codcel_percent_rank_inc(
     significance: Option<i32>,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if array.is_empty() {
-        return Err("PERCENTRANK.INC: The array cannot be empty.".into());
+        return Err("#NUM! PERCENTRANK.INC: The array cannot be empty.".into());
     }
 
     let significance = significance.unwrap_or(3);
 
     if significance < 1 {
-        return Err("PERCENTRANK.INC: Significance must be >= 1.".into());
+        return Err("#NUM! PERCENTRANK.INC: Significance must be >= 1.".into());
     }
 
     let mut sorted_array = array;
@@ -38,7 +38,7 @@ pub fn codcel_percent_rank_inc(
     sorted_array.sort_by(f64::total_cmp);
 
     if value < sorted_array[0] || value > sorted_array[sorted_array.len() - 1] {
-        return Err("PERCENTRANK.INC: Value is out of the range of the array.".into());
+        return Err("#N/A PERCENTRANK.INC: Value is out of the range of the array.".into());
     }
 
     let n = sorted_array.len() as f64;
@@ -192,5 +192,16 @@ mod tests {
         // 6/(10-1) = 0.666..., truncated to 2 = 0.66
         let result = codcel_percent_rank_inc(array, 8.0, Some(2)).unwrap();
         assert!((result - 0.66).abs() < 0.0001);
+    }
+
+    #[test]
+    fn test_percent_rank_inc_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =PERCENTRANK.INC({1;2;3},9)
+        let err = codcel_percent_rank_inc(vec![1.0, 2.0, 3.0], 9.0, None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Na, "{err}");
+        // =PERCENTRANK.INC({1;2;3},2,0)
+        let err = codcel_percent_rank_inc(vec![1.0, 2.0, 3.0], 2.0, Some(0)).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

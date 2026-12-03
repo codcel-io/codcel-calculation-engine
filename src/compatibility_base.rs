@@ -52,7 +52,7 @@ use crate::compatibility::codcel_z_test::codcel_z_test;
 use crate::value::Value;
 use crate::value_format::ValueFormat;
 use std::error::Error;
-use crate::aggregate_args::{collect_numbers, ArgPolicy, collect_numbers_in_ref};
+use crate::aggregate_args::{collect_number_pairs, collect_numbers, ArgPolicy, collect_numbers_in_ref};
 
 /// Excel-compatible `BETADIST` function.
 /// Returns the cumulative beta probability density function.
@@ -191,6 +191,7 @@ pub fn chi_inv(
 pub fn chi_test(
     actual_range: Value,
     expected_range: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     // Extract 2D dimensions before flattening for degrees of freedom calculation
@@ -202,14 +203,18 @@ pub fn chi_test(
         }
         _ => (1, 1),
     };
-    let actual_range = actual_range.to_flatterned_vec_f64(value_format)?;
-    let expected_range = expected_range.to_flatterned_vec_f64(value_format)?;
-    // For 1D (single row) data, use total elements as cols
+    // For 1D (single row) data, use total elements as cols: the range's cells, read or not.
     let (rows, cols) = if rows == 1 && cols <= 1 {
-        (1, actual_range.len())
+        let cells = match &actual_range {
+            Value::VecValue(cells) | Value::OptionVecValue(Some(cells)) => cells.len(),
+            _ => 1,
+        };
+        (1, cells)
     } else {
         (rows, cols)
     };
+    // The positions where both ranges hold a number; the others are skipped.
+    let (actual_range, expected_range) = collect_number_pairs(&actual_range, &expected_range, &ArgPolicy::new("CHITEST", strict_type_conversion), value_format)?;
 
     Ok(Value::F64(codcel_chi_test(
         actual_range,
@@ -231,10 +236,10 @@ pub fn chi_test(
 pub fn co_var(
     array1: Value,
     array2: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let array1 = array1.to_flatterned_vec_f64(value_format)?;
-    let array2 = array2.to_flatterned_vec_f64(value_format)?;
+    let (array1, array2) = collect_number_pairs(&array1, &array2, &ArgPolicy::new("COVAR", strict_type_conversion), value_format)?;
     Ok(Value::F64(codcel_co_var(array1, array2)?))
 }
 
@@ -364,10 +369,12 @@ pub fn f_inv(
 pub fn f_test(
     array1: Value,
     array2: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let array1 = array1.to_flatterned_vec_f64(value_format)?;
-    let array2 = array2.to_flatterned_vec_f64(value_format)?;
+    let policy = ArgPolicy::new("FTEST", strict_type_conversion);
+    let array1 = collect_numbers_in_ref(&array1, &policy, value_format)?;
+    let array2 = collect_numbers_in_ref(&array2, &policy.numbered_from(2), value_format)?;
 
     Ok(Value::F64(codcel_f_test(array1, array2)?))
 }
@@ -808,12 +815,12 @@ pub fn t_test(
     array2: Value,
     tails: Value,
     type_value: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let array1 = array1.to_flatterned_vec_f64(value_format)?;
-    let array2 = array2.to_flatterned_vec_f64(value_format)?;
     let tails = tails.i32(value_format)?;
     let type_value = type_value.i32(value_format)?;
+    let (array1, array2) = crate::statistical_base::t_test_arrays(&array1, &array2, type_value, &ArgPolicy::new("TTEST", strict_type_conversion), value_format)?;
 
     Ok(Value::F64(codcel_t_test(
         array1, array2, tails, type_value,
@@ -874,9 +881,10 @@ pub fn z_test(
     data: Value,
     hyp_mean: Value,
     sigma: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let data = data.to_flatterned_vec_f64(value_format)?;
+    let data = collect_numbers_in_ref(&data, &ArgPolicy::new("ZTEST", strict_type_conversion), value_format)?;
     let hyp_mean = hyp_mean.f64(value_format)?;
     let sigma = sigma.option_f64(value_format)?;
 

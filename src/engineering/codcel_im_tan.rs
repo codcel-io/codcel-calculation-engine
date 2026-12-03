@@ -30,7 +30,7 @@ pub fn codcel_im_tan(
                 use_excel_rounding,
             ));
         }
-        return Err("IMTAN: Invalid real number format".into());
+        return Err("#NUM! IMTAN: Invalid real number format".into());
     }
 
     // Parse out the real and imaginary parts
@@ -136,5 +136,10 @@ mod tests {
         // =IMTAN("not_a_complex_number") in German format
         let result = codcel_im_tan("not_a_complex_number".to_string(), ".", true);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn im_tan_error_kind() {
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_im_tan("abc".to_string(), ".", true).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
     }
 }

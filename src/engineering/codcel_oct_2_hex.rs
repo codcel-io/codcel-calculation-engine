@@ -18,12 +18,12 @@ pub fn codcel_oct_2_hex(
 
     // Validate octal digits only
     if octal.is_empty() || !octal.chars().all(|c| c.is_digit(8)) {
-        return Err("OCT2HEX: Invalid octal number format".into());
+        return Err("#NUM! OCT2HEX: Invalid octal number format".into());
     }
 
     // Parse as unsigned
     let value =
-        u64::from_str_radix(octal, 8).map_err(|_| "OCT2HEX: Failed to parse octal number")?;
+        u64::from_str_radix(octal, 8).map_err(|_| "#NUM! OCT2HEX: Failed to parse octal number")?;
 
     // Apply 30-bit two's complement to get signed value
     const TWO_POW_29: u64 = 1u64 << 29;
@@ -44,13 +44,13 @@ pub fn codcel_oct_2_hex(
     // Handle optional digit padding
     if let Some(digits) = places {
         if digits <= 0 {
-            return Err("OCT2HEX: num_of_digits must be greater than 0".into());
+            return Err("#NUM! OCT2HEX: num_of_digits must be greater than 0".into());
         } else if digits > 10 {
-            return Err("OCT2HEX: num_of_digits cannot be greater than 10".into());
+            return Err("#NUM! OCT2HEX: num_of_digits cannot be greater than 10".into());
         }
         let digits = digits as usize;
         if hex.len() > digits && signed_value >= 0 {
-            return Err("OCT2HEX: Number exceeds specified places length".into());
+            return Err("#NUM! OCT2HEX: Number exceeds specified places length".into());
         }
         let padded_hex = format!("{hex:0>digits$}");
         return Ok(padded_hex);
@@ -91,5 +91,10 @@ mod tests {
     #[test]
     fn test_oct_2_hex_invalid() {
         assert!(codcel_oct_2_hex("9".to_string(), None).is_err());
+    }
+
+    #[test]
+    fn oct_2_hex_error_kind() {
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_oct_2_hex("8".to_string(), None).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
     }
 }

@@ -41,17 +41,18 @@ pub fn codcel_accr_int(
     let calc_method = calc_method.unwrap_or(true);
 
     // Input validation
-    if !(1..=4).contains(&frequency) {
-        return Err("ACCRINT: Frequency must be 1, 2, or 4".into());
+    if ![1, 2, 4].contains(&frequency) {
+        return Err("#NUM! ACCRINT: Frequency must be 1, 2, or 4".into());
     }
     if settlement_date < issue_date {
-        return Err("ACCRINT: Settlement date must be after issue date".into());
+        return Err("#NUM! ACCRINT: Settlement date must be after issue date".into());
     }
     if first_interest < issue_date {
         return Err("ACCRINT: First interest date must be after issue date".into());
     }
-    if rate < 0.0 || par < 0.0 {
-        return Err("ACCRINT: Rate and par value must be positive".into());
+    // Excel: rate <= 0 or par <= 0 is #NUM!.
+    if rate <= 0.0 || par <= 0.0 {
+        return Err("#NUM! ACCRINT: Rate and par value must be positive".into());
     }
 
     // If settlement equals issue date, accrued interest is 0
@@ -666,5 +667,17 @@ mod tests {
             None,
         );
         assert!(err.is_err());
+    }
+
+    #[test]
+    fn invalid_input_returns_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        #[allow(dead_code)]
+        fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
+            use chrono::TimeZone;
+            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+        }
+        let err = codcel_accr_int(d(2024, 1, 1), d(2024, 7, 1), d(2024, 3, 1), 0.05, 1000.0, 5, None, None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

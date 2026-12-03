@@ -13,7 +13,7 @@ use std::error::Error;
 pub fn codcel_fact(value: i32) -> Result<i32, Box<dyn Error + Send + Sync>> {
     if value < 0 {
         Err(
-            format!("FACT: Negative values are not allowed for factorial calculations {value:?}")
+            format!("#NUM! FACT: Negative values are not allowed for factorial calculations {value:?}")
                 .into(),
         )
     } else if value <= 1 {
@@ -74,5 +74,12 @@ mod tests {
         // =FACT(12) in German format
         let result = codcel_fact(12).unwrap();
         assert_eq!(result, 479001600); // 12! = 479,001,600
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_fact(-1).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

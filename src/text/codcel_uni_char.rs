@@ -11,6 +11,13 @@ use std::error::Error;
 ///   Returns the character corresponding to the given code point.
 ///   Returns an error if the code point is invalid (e.g., out of Unicode range or a surrogate).
 pub fn codcel_uni_char(code: i32) -> Result<String, Box<dyn Error + Send + Sync>> {
+    // Excel: 0 or less is #VALUE!; half of a surrogate pair is #N/A.
+    if code <= 0 {
+        return Err(format!("#VALUE! UNICHAR: {code} is not a character code").into());
+    }
+    if (0xD800..=0xDFFF).contains(&code) {
+        return Err(format!("#N/A UNICHAR: {code} is half of a surrogate pair").into());
+    }
     if let Some(character) = char::from_u32(code as u32) {
         Ok(character.to_string())
     } else {
@@ -21,6 +28,14 @@ pub fn codcel_uni_char(code: i32) -> Result<String, Box<dyn Error + Send + Sync>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn zero_and_surrogates_are_errors() {
+        use crate::excel_error::ExcelError;
+        let kind = |code| ExcelError::from_err(codcel_uni_char(code).unwrap_err().as_ref());
+        assert_eq!(kind(0), ExcelError::Value);
+        assert_eq!(kind(0xD800), ExcelError::Na);
+    }
 
     #[test]
     fn test_uni_char_ascii_letter() {

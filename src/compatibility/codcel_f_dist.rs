@@ -16,21 +16,21 @@ use std::error::Error;
 /// Returns an error on negative `x` or non-positive degrees of freedom.
 pub fn codcel_f_dist(x: f64, d1: f64, d2: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if x < 0.0 {
-        return Err("FDIST: F-statistic (x) must be non-negative".into());
+        return Err("#NUM! FDIST: F-statistic (x) must be non-negative".into());
     }
     if d1 <= 0.0 {
         return Err(
-            "FDIST: Degrees of freedom for the numerator (d1) must be greater than 0".into(),
+            "#NUM! FDIST: Degrees of freedom for the numerator (d1) must be greater than 0".into(),
         );
     }
     if d2 <= 0.0 {
         return Err(
-            "FDIST: Degrees of freedom for the denominator (d2) must be greater than 0".into(),
+            "#NUM! FDIST: Degrees of freedom for the denominator (d2) must be greater than 0".into(),
         );
     }
 
     let f_dist = statrs::distribution::FisherSnedecor::new(d1, d2)
-        .map_err(|_| "FDIST: Invalid degrees of freedom")?;
+        .map_err(|_| "#NUM! FDIST: Invalid degrees of freedom")?;
     let p_value = 1.0 - f_dist.cdf(x);
 
     Ok(p_value)
@@ -171,5 +171,12 @@ mod tests {
         // Wrong number of parameters should return an error
         let result = codcel_f_dist_vec(vec![2.0, 3.0]);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_f_dist(0.0, 0.0, 0.0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

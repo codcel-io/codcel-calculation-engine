@@ -15,7 +15,7 @@ use std::error::Error;
 pub fn codcel_mode(values: Vec<f64>) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // Check if the input vector is empty
     if values.is_empty() {
-        return Err("MODE: No values provided".into());
+        return Err("#N/A MODE: No values provided".into());
     }
 
     let mut frequency_map: HashMap<String, usize> = HashMap::new();
@@ -38,11 +38,11 @@ pub fn codcel_mode(values: Vec<f64>) -> Result<f64, Box<dyn Error + Send + Sync>
 
     // If no value appears more than once, Excel returns #N/A
     if max_frequency <= 1 {
-        return Err("MODE: No mode found (no value appears more than once)".into());
+        return Err("#N/A MODE: No mode found (no value appears more than once)".into());
     }
 
     // `mode_value` is always set once `max_frequency` exceeds 1, which the check above enforces.
-    mode_value.ok_or_else(|| "MODE: No mode found (no value appears more than once)".into())
+    mode_value.ok_or_else(|| "#N/A MODE: No mode found (no value appears more than once)".into())
 }
 
 #[cfg(test)]
@@ -91,5 +91,12 @@ mod tests {
         // =MODE(1;2;3;4;5) in German format
         let result = codcel_mode(vec![1.0, 2.0, 3.0, 4.0, 5.0]);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_mode(vec![1.0, 2.0, 3.0]).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Na, "{err}");
     }
 }

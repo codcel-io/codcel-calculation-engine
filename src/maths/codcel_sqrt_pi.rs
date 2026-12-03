@@ -14,7 +14,7 @@ use std::error::Error;
 pub fn codcel_sqrt_pi(value: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
     check_value_f64("SQRTPI", value)?;
     if value < 0.0 {
-        return Err(format!("SQRTPI: Input must be non-negative: {value:}").into());
+        return Err(format!("#NUM! SQRTPI: Input must be non-negative: {value:}").into());
     }
     Ok(crate::portable_math::sqrt(value * std::f64::consts::PI))
 }
@@ -69,5 +69,12 @@ mod tests {
         // =SQRTPI(-1) in German format (returns #NUM! error)
         let result = codcel_sqrt_pi(-1.0);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_sqrt_pi(-1.0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

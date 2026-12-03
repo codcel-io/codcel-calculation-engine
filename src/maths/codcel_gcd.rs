@@ -9,11 +9,16 @@ use std::error::Error;
 /// Excel-compatible `GCD` that returns the greatest common divisor of one or more integers.
 /// - `numbers`: a list of integers to find the GCD for.
 ///
-/// Returns the greatest common divisor or an error when the list is empty or all zeros.
+/// Returns the greatest common divisor (0 when every number is 0), or #NUM! for a negative.
 pub fn codcel_gcd(numbers: Vec<i32>) -> Result<i32, Box<dyn Error + Send + Sync>> {
     // Check if the vector is empty
     if numbers.is_empty() {
         return Err("GCD: Requires at least one number".into());
+    }
+
+    // Excel: a negative number is #NUM!.
+    if let Some(n) = numbers.iter().find(|&&n| n < 0) {
+        return Err(format!("#NUM! GCD: {n} is negative").into());
     }
 
     // Excel's GCD ignores zeros
@@ -29,9 +34,9 @@ pub fn codcel_gcd(numbers: Vec<i32>) -> Result<i32, Box<dyn Error + Send + Sync>
         })
         .collect();
 
-    // If no valid integers, Excel returns #NUM! error
+    // Only zeros: Excel's GCD is 0 (=GCD(0, 0)).
     if integers.is_empty() {
-        return Err("GCD: No valid integers found for GCD calculation".into());
+        return Ok(0);
     }
 
     // Start with the first number
@@ -99,18 +104,17 @@ mod tests {
 
     #[test]
     fn test_gcd_all_zeros() {
-        // =GCD(0, 0, 0) in US format - should return an error
-        // =GCD(0; 0; 0) in German format - should return an error
-        let result = codcel_gcd(vec![0, 0, 0]);
-        assert!(result.is_err());
+        // =GCD(0, 0) is 0 in Excel.
+        assert_eq!(codcel_gcd(vec![0, 0]).unwrap(), 0);
     }
 
     #[test]
     fn test_gcd_negative_numbers() {
         // =GCD(-12, 18, -24) in US format
         // =GCD(-12; 18; -24) in German format
-        let result = codcel_gcd(vec![-12, 18, -24]).unwrap();
-        assert_eq!(result, 6); // GCD uses absolute values
+        // Excel gives #NUM! for a negative number.
+        let err = codcel_gcd(vec![-12, 18, -24]).unwrap_err();
+        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num);
     }
 
     #[test]
@@ -126,5 +130,12 @@ mod tests {
         // Empty vector should return an error
         let result = codcel_gcd(vec![]);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_gcd(vec![4, -2]).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

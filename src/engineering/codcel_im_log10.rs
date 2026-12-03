@@ -30,7 +30,7 @@ pub fn codcel_im_log10(
 
     // Check for zero magnitude
     if magnitude == 0.0 {
-        return Err("IMLOG10: Cannot compute logarithm of zero".into());
+        return Err("#NUM! IMLOG10: Cannot compute logarithm of zero".into());
     }
 
     // Calculate using the formula: log10(x + yi) = ln(x + yi)/ln(10)
@@ -109,5 +109,10 @@ mod tests {
         let result = codcel_im_log10("100".to_string(), ",", true).unwrap();
         println!("{result}");
         assert_eq!(result, "2");
+    }
+
+    #[test]
+    fn im_log10_error_kind() {
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_im_log10("0".to_string(), ".", true).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
     }
 }

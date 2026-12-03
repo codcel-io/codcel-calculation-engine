@@ -893,6 +893,19 @@ pub fn text(
             }
         }
     }
+    // A range or array: each cell on its own, as Excel does.
+    if crate::area::is_array(&value) || crate::area::is_array(&format_string) {
+        return crate::area::map_cells(vec![value, format_string], |args| {
+            text(args[0].clone(), args[1].clone(), value_format)
+        });
+    }
+    // Text that isn't a number comes back unchanged (=TEXT("x", "0.00") is "x").
+    if let Value::String(text) = &value {
+        let has_text_section = format_string.string(value_format).is_ok_and(|f| f.contains('@'));
+        if !has_text_section && Value::String(text.clone()).f64(value_format).is_err() {
+            return Ok(Value::String(text.clone()));
+        }
+    }
     process_area_float_string_to_string(
         value,
         format_string,

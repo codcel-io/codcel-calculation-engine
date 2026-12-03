@@ -12,20 +12,19 @@ use std::error::Error;
 /// - `n`: the order of the Bessel function (must be non-negative).
 ///   Returns Y_n(x), or an error when `x` or `n` is negative or computation results in NaN.
 pub fn codcel_bessel_y(x: f64, n: i32) -> Result<f64, Box<dyn Error + Send + Sync>> {
-    println!("x = {x}, n = {n}");
-
-    if x < 0.0 {
+    // Excel: x <= 0 is #NUM! (Y_n is infinite at 0).
+    if x <= 0.0 {
         return Err(
-            "BESSELY: Bessel function of the second kind is undefined for negative x".into(),
+            "#NUM! BESSELY: Bessel function of the second kind is undefined for negative x".into(),
         );
     }
     if n < 0 {
-        return Err("BESSELY: Order n must be non-negative".into());
+        return Err("#NUM! BESSELY: Order n must be non-negative".into());
     }
 
     let result = yn(n, x);
-    if result.is_nan() {
-        return Err("BESSELY: Computation resulted in NaN".into());
+    if !result.is_finite() {
+        return Err("#NUM! BESSELY: Computation resulted in NaN or infinity".into());
     }
 
     Ok(result)
@@ -85,5 +84,11 @@ mod tests {
         // =BESSELY(1; -1) in German format
         let result = codcel_bessel_y(1.0, -1);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn bessel_y_error_kind() {
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_bessel_y(-1.0, 0).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_bessel_y(1.0, -1).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
     }
 }

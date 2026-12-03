@@ -16,7 +16,7 @@ pub fn codcel_tan(x: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
 
     let cos_x = crate::portable_math::cos(x);
     if cos_x.abs() < f64::EPSILON {
-        Err("TAN: Undefined value at this angle due to division by zero".into())
+        Err("#DIV/0! TAN: Undefined value at this angle due to division by zero".into())
     } else {
         Ok(crate::portable_math::sin(x) / cos_x)
     }
@@ -114,5 +114,12 @@ mod tests {
         // TAN has a period of π, so TAN(x) = TAN(x + π)
         let epsilon = 1e-14;
         assert!((result1 - result2).abs() < epsilon);
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_tan(std::f64::consts::FRAC_PI_2).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Div0, "{err}");
     }
 }

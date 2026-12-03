@@ -18,7 +18,7 @@ use std::error::Error;
 /// or an error when the array is empty.
 pub fn codcel_varpa(values: Vec<f64>) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if values.is_empty() {
-        return Err("VARPA: At least one value is required to calculate variance.".into());
+        return Err("#DIV/0! VARPA: At least one value is required to calculate variance.".into());
     }
 
     let n = values.len() as f64;
@@ -92,5 +92,17 @@ mod tests {
         let result = codcel_varpa(values).unwrap();
         // Same population variance as positive counterpart = 8.0
         assert!((result - 8.0).abs() < 0.0001);
+    }
+
+    #[test]
+    fn test_varpa_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =VARPA of an empty range
+        let err = codcel_varpa(vec![]).unwrap_err();
+        assert_eq!(
+            ExcelError::from_err(err.as_ref()),
+            ExcelError::Div0,
+            "{err}"
+        );
     }
 }

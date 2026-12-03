@@ -142,7 +142,7 @@ fn exact_or_next_smaller_match(
 
             best_match
                 .map(|i| i as i32 + 1)
-                .ok_or_else(|| "XMATCH: No smaller or equal match found".into())
+                .ok_or_else(|| "#N/A XMATCH: No smaller or equal match found".into())
         }
     }
 }
@@ -193,7 +193,7 @@ fn exact_or_next_larger_match(
 
             best_match
                 .map(|i| i as i32 + 1)
-                .ok_or_else(|| "XMATCH: No larger or equal match found".into())
+                .ok_or_else(|| "#N/A XMATCH: No larger or equal match found".into())
         }
     }
 }
@@ -293,7 +293,7 @@ fn binary_search_next_smaller(
 
     result
         .map(|i| i as i32 + 1)
-        .ok_or_else(|| "XMATCH: No smaller value found in binary search".into())
+        .ok_or_else(|| "#N/A XMATCH: No smaller value found in binary search".into())
 }
 
 fn binary_search_next_larger(
@@ -332,7 +332,7 @@ fn binary_search_next_larger(
 
     result
         .map(|i| i as i32 + 1)
-        .ok_or_else(|| "XMATCH: No larger value found in binary search".into())
+        .ok_or_else(|| "#N/A XMATCH: No larger value found in binary search".into())
 }
 
 // Simple wildcard pattern matching (? for single char, * for multiple chars)
@@ -558,5 +558,11 @@ mod tests {
             .unwrap_err()
             .to_string()
             .contains("Search mode must be 1, -1, 2, or -2"));
+    }
+
+    #[test]
+    fn x_match_error_kind() {
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_x_match(Value::I32(100), vec![Value::I32(1), Value::I32(2)], Some(1), None).unwrap_err().as_ref()), crate::excel_error::ExcelError::Na);
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_x_match(Value::I32(0), vec![Value::I32(1), Value::I32(2)], Some(-1), Some(2)).unwrap_err().as_ref()), crate::excel_error::ExcelError::Na);
     }
 }

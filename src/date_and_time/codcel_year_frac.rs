@@ -160,7 +160,7 @@ pub fn codcel_year_frac(
                 super::codcel_days_360::codcel_days_360(actual_start, actual_end, Some(true))?;
             Ok(days360 as f64 / 360.0)
         }
-        _ => Err("YEARFRAC: Invalid basis provided".into()),
+        _ => Err("#NUM! YEARFRAC: Invalid basis provided".into()),
     }
 }
 
@@ -334,5 +334,17 @@ mod tests {
         let result =
             codcel_year_frac(create_date(2024, 2, 29), create_date(2024, 8, 31), Some(0)).unwrap();
         assert!((result - 0.5027777777777778).abs() < 0.000001);
+    }
+
+    #[test]
+    fn invalid_input_returns_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        #[allow(dead_code)]
+        fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
+            use chrono::TimeZone;
+            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+        }
+        let err = codcel_year_frac(d(2024, 1, 1), d(2025, 1, 1), Some(5)).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

@@ -30,21 +30,21 @@ pub fn codcel_yield_mat(
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // Validate inputs
     if price <= 0.0 {
-        return Err("YIELDMAT: Price must be greater than 0.".into());
+        return Err("#NUM! YIELDMAT: Price must be greater than 0.".into());
     }
     if rate < 0.0 {
-        return Err("YIELDMAT: Rate must be greater than or equal to 0.".into());
+        return Err("#NUM! YIELDMAT: Rate must be greater than or equal to 0.".into());
     }
     if maturity <= settlement {
-        return Err("YIELDMAT: Maturity must be later than settlement.".into());
+        return Err("#NUM! YIELDMAT: Maturity must be later than settlement.".into());
     }
     if settlement <= issue {
-        return Err("YIELDMAT: Settlement must be later than issue date.".into());
+        return Err("#NUM! YIELDMAT: Settlement must be later than issue date.".into());
     }
 
     let basis = basis.unwrap_or(0);
     if basis > 4 {
-        return Err("YIELDMAT: Basis must be between 0 and 4.".into());
+        return Err("#NUM! YIELDMAT: Basis must be between 0 and 4.".into());
     }
 
     let days_in_year = match basis {
@@ -153,5 +153,17 @@ mod tests {
 
         // Basis must be between 0 and 4
         assert!(codcel_yield_mat(settlement, maturity, issue, 0.05, 95.0, Some(5)).is_err());
+    }
+
+    #[test]
+    fn invalid_input_returns_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        #[allow(dead_code)]
+        fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
+            use chrono::TimeZone;
+            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+        }
+        let err = codcel_yield_mat(d(2024, 1, 1), d(2025, 1, 1), d(2023, 1, 1), 0.05, 0.0, None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

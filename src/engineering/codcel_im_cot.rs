@@ -35,7 +35,7 @@ pub fn codcel_im_cot(
                 use_excel_rounding,
             ));
         }
-        return Err("IMCOT: Invalid real number format".into());
+        return Err("#NUM! IMCOT: Invalid real number format".into());
     }
 
     // Parse out the real and imaginary parts
@@ -152,5 +152,10 @@ mod tests {
         // =IMCOT("not_a_complex_number") in German format
         let result = codcel_im_cot("not_a_complex_number".to_string(), ".", true);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn im_cot_error_kind() {
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_im_cot("abc".to_string(), ".", true).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
     }
 }

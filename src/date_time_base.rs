@@ -790,6 +790,11 @@ pub fn workday_intl(
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let start = start_date.date_time(value_format)?;
     let d = days.i32(value_format)?;
+    // Excel returns the start date for 0 days without reading the weekend
+    // (=WORKDAY.INTL(DATE(2024,3,1), 0, 0) is 2024-03-01).
+    if d == 0 {
+        return Ok(Value::ChronoDateTime(start));
+    }
 
     let weekend_mask = match &weekend {
         Value::None => parse_weekend_mask(1)?,

@@ -28,10 +28,10 @@ pub fn codcel_t_test(
         return Err("TTEST: Both arrays must contain at least one value.".into());
     }
     if !(tails == 1 || tails == 2) {
-        return Err("TTEST: Number of tails must be either 1 or 2.".into());
+        return Err("#NUM! TTEST: Number of tails must be either 1 or 2.".into());
     }
     if !(t_type == 1 || t_type == 2 || t_type == 3) {
-        return Err("TTEST: Type must be 1 (paired), 2 (two-sample equal variance), or 3 (two-sample unequal variance).".into());
+        return Err("#NUM! TTEST: Type must be 1 (paired), 2 (two-sample equal variance), or 3 (two-sample unequal variance).".into());
     }
 
     let mean1 = array1.iter().compensated_sum() / array1.len() as f64;
@@ -53,7 +53,7 @@ pub fn codcel_t_test(
             // Paired t-test
             if array1.len() != array2.len() {
                 return Err(
-                    "TTEST: For paired tests, both arrays must have the same length.".into(),
+                    "#N/A TTEST: For paired tests, both arrays must have the same length.".into(),
                 );
             }
             let differences: Vec<f64> = array1
@@ -221,5 +221,14 @@ mod tests {
             1,
         );
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_t_test(vec![1.0, 2.0], vec![3.0, 4.0], 0, 0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+        let err = codcel_t_test(vec![1.0, 2.0], vec![3.0, 4.0, 5.0], 2, 1).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Na, "{err}");
     }
 }

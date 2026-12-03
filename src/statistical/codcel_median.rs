@@ -16,7 +16,7 @@ use super::order_statistic::select_middle_pair;
 /// or an error when the input is empty.
 pub fn codcel_median(values: Vec<f64>) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if values.is_empty() {
-        return Err("MEDIAN: Input vector is empty.".into());
+        return Err("#NUM! MEDIAN: Input vector is empty.".into());
     }
 
     // The middle values are selected, not sorted, where that gives the same values
@@ -132,5 +132,13 @@ mod tests {
         let values = vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0];
         let result = codcel_median(values).unwrap();
         assert_eq!(result, 6.0);
+    }
+
+    #[test]
+    fn test_median_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =MEDIAN of an empty range
+        let err = codcel_median(vec![]).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

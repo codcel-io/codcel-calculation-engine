@@ -20,13 +20,13 @@ pub fn codcel_t_dist(
     tails: i32,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if degrees_freedom <= 0.0 {
-        return Err("TDIST: Degrees of freedom must be greater than 0.".into());
+        return Err("#NUM! TDIST: Degrees of freedom must be greater than 0.".into());
     }
     if tails != 1 && tails != 2 {
-        return Err("TDIST: Tails parameter must be 1 or 2.".into());
+        return Err("#NUM! TDIST: Tails parameter must be 1 or 2.".into());
     }
     if x < 0.0 {
-        return Err("TDIST: x must be non-negative.".into());
+        return Err("#NUM! TDIST: x must be non-negative.".into());
     }
 
     // Create a t-distribution
@@ -114,5 +114,12 @@ mod tests {
         // =TDIST(2; 10; 3) in German format
         let result = codcel_t_dist(2.0, 10.0, 3);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_t_dist(0.0, 0.0, 0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

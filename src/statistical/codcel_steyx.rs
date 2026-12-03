@@ -18,11 +18,12 @@ pub fn codcel_steyx(
     known_xs: Vec<f64>,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if known_ys.len() != known_xs.len() {
-        return Err("STEYX: The length of known_ys and known_xs must be the same.".into());
+        return Err("#N/A STEYX: The length of known_ys and known_xs must be the same.".into());
     }
 
-    if known_ys.len() < 2 {
-        return Err("STEYX: At least two data points are required.".into());
+    // Excel: fewer than three data points is #DIV/0! (the error divides by n - 2).
+    if known_ys.len() < 3 {
+        return Err("#DIV/0! STEYX: At least three data points are required.".into());
     }
 
     let n = known_ys.len() as f64;
@@ -44,7 +45,9 @@ pub fn codcel_steyx(
     }
 
     if sum_variance_x.total() == 0.0 {
-        return Err("STEYX: Variance of x is zero, standard error cannot be computed.".into());
+        return Err(
+            "#DIV/0! STEYX: Variance of x is zero, standard error cannot be computed.".into(),
+        );
     }
 
     // Calculate slope
@@ -131,5 +134,20 @@ mod tests {
         let known_xs = vec![5.0, 5.0, 5.0, 5.0, 5.0];
         let result = codcel_steyx(known_ys, known_xs);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_steyx_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =STEYX({1;2},{1})
+        let err = codcel_steyx(vec![1.0, 2.0], vec![1.0]).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Na, "{err}");
+        // =STEYX(1,1)
+        let err = codcel_steyx(vec![1.0], vec![1.0]).unwrap_err();
+        assert_eq!(
+            ExcelError::from_err(err.as_ref()),
+            ExcelError::Div0,
+            "{err}"
+        );
     }
 }

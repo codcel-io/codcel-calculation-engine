@@ -14,12 +14,12 @@ use std::error::Error;
 /// Returns an error when fewer than two data points are provided.
 pub fn codcel_st_dev(array: Vec<f64>) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if array.is_empty() {
-        return Err("STDEV: Input array must not be empty.".into());
+        return Err("#DIV/0! STDEV: Input array must not be empty.".into());
     }
 
     let len = array.len();
     if len < 2 {
-        return Err("STDEV: At least two data points are required.".into());
+        return Err("#DIV/0! STDEV: At least two data points are required.".into());
     }
 
     let mean = array.iter().compensated_sum() / len as f64;
@@ -99,5 +99,12 @@ mod tests {
         // =STDEV({1}) in German format
         let result = codcel_st_dev(vec![1.0]);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_st_dev(vec![1.0]).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Div0, "{err}");
     }
 }

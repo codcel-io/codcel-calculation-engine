@@ -30,25 +30,25 @@ pub fn codcel_cum_i_pmt(
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // Validation checks remain the same
     if rate <= 0.0 {
-        return Err("CUMIPMT: Rate must be positive".into());
+        return Err("#NUM! CUMIPMT: Rate must be positive".into());
     }
     if nper <= 0 {
-        return Err("CUMIPMT: Number of periods must be positive".into());
+        return Err("#NUM! CUMIPMT: Number of periods must be positive".into());
     }
     if pv <= 0.0 {
-        return Err("CUMIPMT: Present value must be positive".into());
+        return Err("#NUM! CUMIPMT: Present value must be positive".into());
     }
     if start_period < 1 || start_period > end_period {
         return Err(
-            "CUMIPMT: Start period must be positive and not greater than end period".into(),
+            "#NUM! CUMIPMT: Start period must be positive and not greater than end period".into(),
         );
     }
     if end_period > nper {
-        return Err("CUMIPMT: End period cannot be greater than total number of periods".into());
+        return Err("#NUM! CUMIPMT: End period cannot be greater than total number of periods".into());
     }
     if payment_type != 0 && payment_type != 1 {
         return Err(
-            "CUMIPMT: Payment type must be 0 (end of period) or 1 (beginning of period)".into(),
+            "#NUM! CUMIPMT: Payment type must be 0 (end of period) or 1 (beginning of period)".into(),
         );
     }
 
@@ -60,4 +60,21 @@ pub fn codcel_cum_i_pmt(
     }
 
     Ok(cumulative_interest.total())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn invalid_input_returns_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        #[allow(dead_code)]
+        fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
+            use chrono::TimeZone;
+            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+        }
+        let err = codcel_cum_i_pmt(0.0, 10, 1000.0, 1, 2, 0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+    }
 }

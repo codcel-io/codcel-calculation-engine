@@ -13,10 +13,11 @@ use std::error::Error;
 /// This function provides higher precision than GAMMALN for certain inputs.
 pub fn codcel_gamma_ln_precise(x: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if x <= 0.0 {
-        return Err("GAMMALN.PRECISE: x must be greater than 0.".into());
+        return Err("#NUM! GAMMALN.PRECISE: x must be greater than 0.".into());
     }
 
-    Ok(statrs::function::gamma::ln_gamma(x))
+    // libm's lgamma is exact at 1 and 2 (GAMMALN(1) is 0 in Excel; statrs gives -4.4E-16).
+    Ok(libm::lgamma(x))
 }
 
 pub fn codcel_gamma_ln_precise_vec(inputs: Vec<f64>) -> Result<f64, Box<dyn Error + Send + Sync>> {
@@ -75,5 +76,13 @@ mod tests {
         // =GAMMALN.PRECISE(-1) in German format
         let result = codcel_gamma_ln_precise(-1.0);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_gamma_ln_precise_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =GAMMALN.PRECISE(0)
+        let err = codcel_gamma_ln_precise(0.0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

@@ -13,17 +13,17 @@ pub fn codcel_oct_2_dec(octal: String) -> Result<i64, Box<dyn Error + Send + Syn
     let octal = octal.trim();
 
     if octal.is_empty() || octal.len() > 10 {
-        return Err("OCT2DEC: Invalid octal number format".into());
+        return Err("#NUM! OCT2DEC: Invalid octal number format".into());
     }
 
     // Validate octal digits only
     if !octal.chars().all(|c| c.is_digit(8)) {
-        return Err("OCT2DEC: Invalid octal number format".into());
+        return Err("#NUM! OCT2DEC: Invalid octal number format".into());
     }
 
     // Parse as unsigned 64-bit
     let value =
-        u64::from_str_radix(octal, 8).map_err(|_| "OCT2DEC: Failed to parse octal number")?;
+        u64::from_str_radix(octal, 8).map_err(|_| "#NUM! OCT2DEC: Failed to parse octal number")?;
 
     // Apply 30-bit two's complement for 10-digit octal values
     const TWO_POW_29: u64 = 1u64 << 29; // 536870912
@@ -65,5 +65,10 @@ mod tests {
     #[test]
     fn test_oct_2_dec_invalid_octal() {
         assert!(codcel_oct_2_dec("9".to_string()).is_err());
+    }
+
+    #[test]
+    fn oct_2_dec_error_kind() {
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_oct_2_dec("8".to_string()).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
     }
 }

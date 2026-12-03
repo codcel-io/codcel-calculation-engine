@@ -24,7 +24,7 @@ pub fn codcel_neg_binom_dot_dist(
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // Input validation
     if !(0.0..=1.0).contains(&probability) {
-        return Err("PNEGBINOM.DIST: robability must be between 0 and 1, inclusive.".into());
+        return Err("#NUM! NEGBINOM.DIST: Probability must be between 0 and 1, inclusive.".into());
     }
 
     if cumulative {
@@ -135,5 +135,13 @@ mod tests {
         // Probability outside [0,1] should return an error
         let result = codcel_neg_binom_dot_dist(10, 5, 1.5, false);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_neg_binom_dot_dist_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =NEGBINOM.DIST(1,2,1.5,FALSE)
+        let err = codcel_neg_binom_dot_dist(1, 2, 1.5, false).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

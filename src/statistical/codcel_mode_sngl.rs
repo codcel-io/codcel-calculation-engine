@@ -24,7 +24,7 @@ fn frequency_key(value: f64) -> u64 {
 /// or an error when the input is empty or no value occurs more than once.
 pub fn codcel_mode_sngl(values: Vec<f64>) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if values.is_empty() {
-        return Err("MODE.SNGL: Cannot calculate mode of empty dataset".into());
+        return Err("#N/A MODE.SNGL: Cannot calculate mode of empty dataset".into());
     }
 
     // Values are keyed as their `{:?}` forms would be
@@ -52,7 +52,7 @@ pub fn codcel_mode_sngl(values: Vec<f64>) -> Result<f64, Box<dyn Error + Send + 
                 other => other,
             }
         })
-        .ok_or("MODE.SNGL: Failed to calculate mode")?;
+        .ok_or("#N/A MODE.SNGL: Failed to calculate mode")?;
 
     Ok(mode.1 .0)
 }
@@ -141,5 +141,13 @@ mod tests {
         let values = vec![5.0, 3.0, 3.0, 1.0, 4.0, 2.0];
         let result = codcel_mode_sngl(values).unwrap();
         assert_eq!(result, 3.0);
+    }
+
+    #[test]
+    fn test_mode_sngl_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =MODE.SNGL of an empty range
+        let err = codcel_mode_sngl(vec![]).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Na, "{err}");
     }
 }

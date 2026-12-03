@@ -18,7 +18,7 @@ use std::error::Error;
 /// or an error when the array has fewer than 2 values.
 pub fn codcel_vara(values: Vec<f64>) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if values.len() < 2 {
-        return Err("VARA: At least two values are required to calculate variance.".into());
+        return Err("#DIV/0! VARA: At least two values are required to calculate variance.".into());
     }
 
     let n = values.len() as f64;
@@ -102,5 +102,17 @@ mod tests {
         let values: Vec<f64> = vec![];
         let result = codcel_vara(values);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_vara_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =VARA(1)
+        let err = codcel_vara(vec![1.0]).unwrap_err();
+        assert_eq!(
+            ExcelError::from_err(err.as_ref()),
+            ExcelError::Div0,
+            "{err}"
+        );
     }
 }

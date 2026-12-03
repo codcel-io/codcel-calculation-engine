@@ -15,10 +15,10 @@ use std::error::Error;
 /// or an error when inputs are outside the allowed range.
 pub fn codcel_t_dist_rt(x: f64, degrees_freedom: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if degrees_freedom <= 0.0 {
-        return Err("T.DIST.RT: Degrees of freedom must be greater than 0.".into());
+        return Err("#NUM! T.DIST.RT: Degrees of freedom must be greater than 0.".into());
     }
     if x < 0.0 {
-        return Err("T.DIST.RT: x must be non-negative.".into());
+        return Err("#NUM! T.DIST.RT: x must be non-negative.".into());
     }
 
     // Create a t-distribution
@@ -119,5 +119,13 @@ mod tests {
         let inputs = vec![2.0, 10.0, 5.0];
         let result = codcel_t_dist_rt_vec(inputs);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_t_dist_rt_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =T.DIST.RT(1,0)
+        let err = codcel_t_dist_rt(1.0, 0.0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

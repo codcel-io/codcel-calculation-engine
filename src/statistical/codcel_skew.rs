@@ -16,7 +16,7 @@ use std::error::Error;
 pub fn codcel_skew(values: Vec<f64>) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // Check for minimum number of values
     if values.len() < 3 {
-        return Err("SKEW: At least 3 values are required to calculate skewness".into());
+        return Err("#DIV/0! SKEW: At least 3 values are required to calculate skewness".into());
     }
 
     // Calculate mean
@@ -95,5 +95,17 @@ mod tests {
         let result = codcel_skew(values);
         // The result should be NaN because std_dev is 0
         assert!(result.unwrap().is_nan());
+    }
+
+    #[test]
+    fn test_skew_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =SKEW(1,2)
+        let err = codcel_skew(vec![1.0, 2.0]).unwrap_err();
+        assert_eq!(
+            ExcelError::from_err(err.as_ref()),
+            ExcelError::Div0,
+            "{err}"
+        );
     }
 }

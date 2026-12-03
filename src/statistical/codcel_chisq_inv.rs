@@ -17,12 +17,13 @@ pub fn codcel_chisq_inv(
     probability: f64,
     degrees_of_freedom: f64,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
+    crate::maths::check_values::check_distribution_parameters("CHISQ.INV", &[degrees_of_freedom])?;
     // Input validation
     if !(0.0..=1.0).contains(&probability) {
-        return Err("CHISQ.INV: Probability must be in the range [0, 1].".into());
+        return Err("#NUM! CHISQ.INV: Probability must be in the range [0, 1].".into());
     }
     if degrees_of_freedom <= 0.0 {
-        return Err("CHISQ.INV: Degrees of freedom must be greater than 0.".into());
+        return Err("#NUM! CHISQ.INV: Degrees of freedom must be greater than 0.".into());
     }
 
     // Create chi-squared distribution and calculate inverse CDF
@@ -30,12 +31,12 @@ pub fn codcel_chisq_inv(
         Ok(dist) => {
             let result = dist.inverse_cdf(probability);
             if result.is_nan() || result < 0.0 {
-                Err("CHISQ.INV: Failed to compute inverse chi-squared distribution.".into())
+                Err("#NUM! CHISQ.INV: Failed to compute inverse chi-squared distribution.".into())
             } else {
                 Ok(result)
             }
         }
-        Err(_) => Err("CHISQ.INV: Error creating chi-squared distribution.".into()),
+        Err(_) => Err("#NUM! CHISQ.INV: Error creating chi-squared distribution.".into()),
     }
 }
 
@@ -171,5 +172,13 @@ mod tests {
         // =CHISQ.INV(0,5;3;4) in German format (ignores extra parameters)
         let result = codcel_chisq_inv_vec(vec![0.5, 3.0, 4.0]);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_chisq_inv_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =CHISQ.INV(1.5,1)
+        let err = codcel_chisq_inv(1.5, 1.0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

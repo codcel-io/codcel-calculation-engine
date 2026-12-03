@@ -17,7 +17,7 @@ pub fn codcel_cot(angle_in_radians: f64) -> Result<f64, Box<dyn Error + Send + S
 
     // Check if the angle is a multiple of π (undefined cotangent)
     if angle_in_radians % PI == 0.0 {
-        return Err("COT: Cotangent is undefined for multiples of π".into());
+        return Err("#DIV/0! COT: Cotangent is undefined for multiples of π".into());
     }
 
     // Calculate cotangent as 1 / tan(angle)
@@ -105,5 +105,12 @@ mod tests {
         let expected = 6.123233995736766e-17;
         let epsilon = 1e-14;
         assert!((result - expected).abs() < epsilon);
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_cot(0.0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Div0, "{err}");
     }
 }

@@ -22,15 +22,15 @@ pub fn codcel_binom_dist(
     probability: f64,
     cumulative: bool,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
-    // Input validation
-    if trials == 0 {
-        return Err("BINOMDIST: Number of trials must be greater than 0.".into());
+    // Input validation. Zero trials is allowed: BINOMDIST(0, 0, p, …) is 1 in Excel.
+    if trials < 0 || successes < 0 {
+        return Err("#NUM! BINOMDIST: Number of successes and trials must not be negative.".into());
     }
     if !(0.0..=1.0).contains(&probability) {
-        return Err("BINOMDIST: Probability must be in the range [0, 1].".into());
+        return Err("#NUM! BINOMDIST: Probability must be in the range [0, 1].".into());
     }
     if successes > trials {
-        return Err("BINOMDIST: Number of successes cannot exceed the number of trials.".into());
+        return Err("#NUM! BINOMDIST: Number of successes cannot exceed the number of trials.".into());
     }
 
     // Calculate the binomial distribution value
@@ -48,6 +48,14 @@ pub fn codcel_binom_dist(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn zero_trials_is_certain() {
+        // =BINOMDIST(0, 0, 0, FALSE) is 1 in Excel.
+        assert_eq!(codcel_binom_dist(0, 0, 0.0, false).unwrap(), 1.0);
+        assert_eq!(codcel_binom_dist(0, 0, 0.5, true).unwrap(), 1.0);
+        assert!(codcel_binom_dist(-1, 5, 0.5, false).is_err());
+    }
 
     #[test]
     fn test_binom_dist_pmf_basic() {
@@ -122,13 +130,6 @@ mod tests {
     }
 
     #[test]
-    fn test_binom_dist_zero_trials() {
-        // Zero trials should return an error
-        let result = codcel_binom_dist(0, 0, 0.5, true);
-        assert!(result.is_err());
-    }
-
-    #[test]
     fn test_binom_dist_negative_probability() {
         // Negative probability should return an error
         let result = codcel_binom_dist(2, 5, -0.5, true);
@@ -147,5 +148,12 @@ mod tests {
         // Successes > trials should return an error
         let result = codcel_binom_dist(6, 5, 0.5, true);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_binom_dist(3, 2, 0.5, false).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

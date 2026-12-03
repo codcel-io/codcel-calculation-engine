@@ -24,13 +24,13 @@ pub fn codcel_binom_inv(
 ) -> Result<i32, Box<dyn Error + Send + Sync>> {
     // Input validation
     if trials < 0 {
-        return Err("BINOMINV: Number of trials must be non-negative.".into());
+        return Err("#NUM! BINOMINV: Number of trials must be non-negative.".into());
     }
     if !(0.0..=1.0).contains(&probability) {
-        return Err("BINOMINV: Probability must be in the range [0, 1].".into());
+        return Err("#NUM! BINOMINV: Probability must be in the range [0, 1].".into());
     }
     if !(0.0..=1.0).contains(&alpha) {
-        return Err("BINOMINV: Alpha must be in the range [0, 1].".into());
+        return Err("#NUM! BINOMINV: Alpha must be in the range [0, 1].".into());
     }
 
     // Excel returns 0 for BINOM.INV(0, p, a) for any valid p and a
@@ -169,5 +169,13 @@ mod tests {
         // =BINOM.INV(10;0,5;1,1) in German format (returns #NUM! error)
         let result = codcel_binom_inv(10, 0.5, 1.1);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_binom_inv_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =BINOM.INV(-1,0.5,0.5)
+        let err = codcel_binom_inv(-1, 0.5, 0.5).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

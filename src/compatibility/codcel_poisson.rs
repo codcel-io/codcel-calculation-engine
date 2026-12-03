@@ -21,11 +21,11 @@ pub fn codcel_poisson(
     cumulative: bool,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if x < 0 {
-        return Err("POISSON: x must be non-negative.".into());
+        return Err("#NUM! POISSON: x must be non-negative.".into());
     }
 
     if mean < 0.0 {
-        return Err("POISSON: mean must be non-negative.".into());
+        return Err("#NUM! POISSON: mean must be non-negative.".into());
     }
 
     if cumulative {
@@ -123,5 +123,12 @@ mod tests {
         // =POISSON(2; -3; TRUE) in German format
         let result = codcel_poisson(2, -3.0, true);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_poisson(-1, 1.0, false).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

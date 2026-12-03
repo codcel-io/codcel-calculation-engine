@@ -25,7 +25,10 @@ pub fn codcel_n_per(
     type_: Option<i32>,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if rate == 0.0 {
-        // When rate is 0, use simple division formula
+        // When rate is 0, use simple division formula; NPER(0, 0, …) is #DIV/0! in Excel.
+        if pmt == 0.0 {
+            return Err("#DIV/0! NPER: Rate and payment are both 0".into());
+        }
         let fv_value = fv.unwrap_or(0.0);
         return Ok(-(pv + fv_value) / pmt);
     }
@@ -56,7 +59,7 @@ pub fn codcel_n_per(
     let ratio = numerator / denominator;
     if ratio <= 0.0 {
         return Err(
-            "NPER: Invalid parameters: cannot calculate logarithm of non-positive number".into(),
+            "#NUM! NPER: Invalid parameters: cannot calculate logarithm of non-positive number".into(),
         );
     }
 
@@ -83,5 +86,17 @@ mod tests {
     fn test_n_per_error_cases() {
         // Type must be 0 or 1
         assert!(codcel_n_per(0.08, -200.0, 1000.0, None, Some(2)).is_err());
+    }
+
+    #[test]
+    fn invalid_input_returns_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        #[allow(dead_code)]
+        fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
+            use chrono::TimeZone;
+            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+        }
+        let err = codcel_n_per(0.1, 100.0, -2000.0, None, None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

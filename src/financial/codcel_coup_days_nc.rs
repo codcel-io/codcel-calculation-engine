@@ -31,18 +31,18 @@ pub fn codcel_coup_days_nc(
 
     // Validate inputs
     if settlement_date >= maturity_date {
-        return Err("COUPDAYSNC: Settlement date must be before maturity date".into());
+        return Err("#NUM! COUPDAYSNC: Settlement date must be before maturity date".into());
     }
 
     if ![1, 2, 4].contains(&frequency) {
         return Err(
-            "COUPDAYSNC: Frequency must be 1 (annual), 2 (semi-annual), or 4 (quarterly)".into(),
+            "#NUM! COUPDAYSNC: Frequency must be 1 (annual), 2 (semi-annual), or 4 (quarterly)".into(),
         );
     }
 
     let basis = basis.unwrap_or(0);
     if !(0..=4).contains(&basis) {
-        return Err("COUPDAYSNC: Basis must be between 0 and 4".into());
+        return Err("#NUM! COUPDAYSNC: Basis must be between 0 and 4".into());
     }
 
     // Find the previous and next coupon dates using shared helpers
@@ -94,5 +94,17 @@ mod tests {
         // Next coupon date would be 2021-05-15
         // Days between 2021-02-15 and 2021-05-15 using 30/360 = 90 days
         assert_eq!(result, 90.0);
+    }
+
+    #[test]
+    fn invalid_input_returns_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        #[allow(dead_code)]
+        fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
+            use chrono::TimeZone;
+            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+        }
+        let err = codcel_coup_days_nc(d(2024, 1, 1), d(2030, 1, 1), 3, None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

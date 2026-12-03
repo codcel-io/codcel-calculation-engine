@@ -19,25 +19,25 @@ pub fn codcel_gamma_inv(
     alpha: f64,
     beta: f64,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
+    crate::maths::check_values::check_distribution_parameters("GAMMAINV", &[alpha, beta])?;
     if probability <= 0.0 || probability >= 1.0 {
-        return Err("GAMMAINV: Probability must be between 0 and 1 (exclusive).".into());
+        return Err("#NUM! GAMMAINV: Probability must be between 0 and 1 (exclusive).".into());
     }
     if alpha <= 0.0 {
-        return Err("GAMMAINV: alpha must be greater than 0.".into());
+        return Err("#NUM! GAMMAINV: alpha must be greater than 0.".into());
     }
     if beta <= 0.0 {
-        return Err("GAMMAINV: beta must be greater than 0.".into());
+        return Err("#NUM! GAMMAINV: beta must be greater than 0.".into());
     }
 
     // Convert beta from scale to rate by taking its reciprocal
     let rate = 1.0 / beta;
 
     let gamma = statrs::distribution::Gamma::new(alpha, rate)
-        .map_err(|_| "GAMMAINV: Failed to create gamma distribution")?;
+        .map_err(|_| "#NUM! GAMMAINV: Failed to create gamma distribution")?;
 
     let result = gamma.inverse_cdf(probability);
 
-    println!("result: {result:?}");
 
     Ok(result)
 }
@@ -179,5 +179,12 @@ mod tests {
         // Wrong number of parameters should return an error
         let result = codcel_gamma_inv_vec(vec![0.5, 3.0]);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_gamma_inv(0.0, 0.0, 0.0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

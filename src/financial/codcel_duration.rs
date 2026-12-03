@@ -30,21 +30,21 @@ pub fn codcel_duration(
     basis: Option<i32>,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if settlement >= maturity {
-        return Err("DURATION: Settlement must be before maturity".into());
+        return Err("#NUM! DURATION: Settlement must be before maturity".into());
     }
     if coupon < 0.0 {
-        return Err("DURATION: Coupon must be non-negative".into());
+        return Err("#NUM! DURATION: Coupon must be non-negative".into());
     }
     if yield_rate < 0.0 {
-        return Err("DURATION: Yield must be non-negative".into());
+        return Err("#NUM! DURATION: Yield must be non-negative".into());
     }
     if ![1, 2, 4].contains(&frequency) {
-        return Err("DURATION: Frequency must be 1, 2, or 4".into());
+        return Err("#NUM! DURATION: Frequency must be 1, 2, or 4".into());
     }
 
     let basis = basis.unwrap_or(0);
     if ![0, 1, 2, 3, 4].contains(&basis) {
-        return Err("Basis must be 0, 1, 2, 3, or 4".into());
+        return Err("#NUM! DURATION: Basis must be 0, 1, 2, 3, or 4".into());
     }
 
     let cpn = 100.0 * coupon / frequency as f64;
@@ -253,5 +253,17 @@ mod tests {
 
         // Frequency must be 1, 2, or 4
         assert!(codcel_duration(settlement, maturity, 0.05, 0.06, 3, Some(0)).is_err());
+    }
+
+    #[test]
+    fn invalid_input_returns_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        #[allow(dead_code)]
+        fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
+            use chrono::TimeZone;
+            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+        }
+        let err = codcel_duration(d(2024, 1, 1), d(2030, 1, 1), 0.05, 0.05, 3, None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

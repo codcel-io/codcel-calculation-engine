@@ -20,16 +20,16 @@ pub fn codcel_confidence(
     size: i32,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if !(0.0 < alpha && alpha < 1.0) {
-        return Err("CONFIDENCE: Alpha must be between 0 and 1".into());
+        return Err("#NUM! CONFIDENCE: Alpha must be between 0 and 1".into());
     }
 
     if standard_dev <= 0.0 {
-        return Err("CONFIDENCE: Standard deviation (standard_dev) must be greater than 0".into());
+        return Err("#NUM! CONFIDENCE: Standard deviation (standard_dev) must be greater than 0".into());
     }
 
     // Guards negative sizes too, which would otherwise reach sqrt() and return NaN.
     if size < 1 {
-        return Err("CONFIDENCE: Sample size (size) must be greater than 0".into());
+        return Err("#NUM! CONFIDENCE: Sample size (size) must be greater than 0".into());
     }
 
     // CONFIDENCE is the old name for CONFIDENCE.NORM. Validated above so the messages name the
@@ -137,5 +137,12 @@ mod tests {
         // Zero size should return an error
         let result = codcel_confidence(0.05, 2.5, 0);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_confidence(0.0, 0.0, 0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

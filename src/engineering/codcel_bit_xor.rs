@@ -12,7 +12,7 @@ use std::error::Error;
 ///   Returns the bitwise XOR result, or an error when either operand is negative.
 pub fn codcel_bit_xor(n1: i32, n2: i32) -> Result<i32, Box<dyn Error + Send + Sync>> {
     if n1 < 0 || n2 < 0 {
-        return Err("BITXOR: Both numbers must be non-negative".into());
+        return Err("#NUM! BITXOR: Both numbers must be non-negative".into());
     }
 
     Ok(n1 ^ n2)
@@ -75,5 +75,10 @@ mod tests {
         // =BITXOR(-1; 5) in German format
         let result = codcel_bit_xor(-1, 5);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn bit_xor_error_kind() {
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_bit_xor(-1, 1).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
     }
 }

@@ -24,12 +24,12 @@ pub fn codcel_binom_dot_dist_dot_range(
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // Validate inputs
     if trials < 0 {
-        return Err("BINOM.DIST.RANGE: Number of trials must be non-negative".into());
+        return Err("#NUM! BINOM.DIST.RANGE: Number of trials must be non-negative".into());
     }
 
     if number_s < 0 || number_s > trials {
         return Err(
-            "BINOM.DIST.RANGE: Lower bound of successes must be between 0 and the number of trials"
+            "#NUM! BINOM.DIST.RANGE: Lower bound of successes must be between 0 and the number of trials"
                 .into(),
         );
     }
@@ -37,11 +37,11 @@ pub fn codcel_binom_dot_dist_dot_range(
     let upper_bound = number_s2.unwrap_or(number_s);
 
     if upper_bound < number_s || upper_bound > trials {
-        return Err("BINOM.DIST.RANGE: Upper bound of successes must be between the lower bound and the number of trials".into());
+        return Err("#NUM! BINOM.DIST.RANGE: Upper bound of successes must be between the lower bound and the number of trials".into());
     }
 
     if !(0.0..=1.0).contains(&probability) {
-        return Err("BINOM.DIST.RANGE: Probability must be between 0 and 1".into());
+        return Err("#NUM! BINOM.DIST.RANGE: Probability must be between 0 and 1".into());
     }
 
     // Calculate the sum of probabilities for all successes in the range
@@ -161,5 +161,13 @@ mod tests {
         // =BINOM.DIST.RANGE(10;1,1;5) in German format (returns #NUM! error)
         let result = codcel_binom_dot_dist_dot_range(10, 1.1, 5, None);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_binom_dot_dist_dot_range_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =BINOM.DIST.RANGE(-1,0.5,0)
+        let err = codcel_binom_dot_dist_dot_range(-1, 0.5, 0, None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

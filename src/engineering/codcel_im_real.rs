@@ -18,7 +18,7 @@ pub fn codcel_im_real(complex: String) -> Result<f64, Box<dyn Error + Send + Syn
     if !complex.contains('i') && !complex.contains('j') {
         return complex
             .parse::<f64>()
-            .map_err(|_| "IMREAL: Invalid real number format".into());
+            .map_err(|_| "#NUM! IMREAL: Invalid real number format".into());
     }
 
     // Parse out the real part using parse_complex
@@ -82,5 +82,11 @@ mod tests {
         // =IMREAL("not_a_complex_number") in German format
         let result = codcel_im_real("not_a_complex_number".to_string());
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn im_real_error_kind() {
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_im_real("abc".to_string()).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_im_real("3+xi".to_string()).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
     }
 }

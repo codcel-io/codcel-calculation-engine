@@ -18,11 +18,11 @@ pub fn codcel_rsq(
     known_xs: Vec<f64>,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if known_ys.len() != known_xs.len() {
-        return Err("RSQ: The length of known_ys and known_xs must be the same.".into());
+        return Err("#N/A RSQ: The length of known_ys and known_xs must be the same.".into());
     }
 
     if known_ys.is_empty() {
-        return Err("RSQ: Input arrays must not be empty.".into());
+        return Err("#N/A RSQ: Input arrays must not be empty.".into());
     }
 
     let n = known_ys.len() as f64;
@@ -47,7 +47,7 @@ pub fn codcel_rsq(
 
     // If either variance is zero, correlation cannot be computed
     if sum_variance_x.total() == 0.0 || sum_variance_y.total() == 0.0 {
-        return Err("RSQ: Variance is zero, correlation cannot be computed.".into());
+        return Err("#DIV/0! RSQ: Variance is zero, correlation cannot be computed.".into());
     }
 
     // Calculate r-squared
@@ -127,5 +127,20 @@ mod tests {
         let known_xs = vec![1.0, 2.0, 3.0, 4.0, 5.0];
         let result = codcel_rsq(known_ys, known_xs);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_rsq_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =RSQ({1;2},{1})
+        let err = codcel_rsq(vec![1.0, 2.0], vec![1.0]).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Na, "{err}");
+        // =RSQ({1;2;3},{2;2;2})
+        let err = codcel_rsq(vec![1.0, 2.0, 3.0], vec![2.0, 2.0, 2.0]).unwrap_err();
+        assert_eq!(
+            ExcelError::from_err(err.as_ref()),
+            ExcelError::Div0,
+            "{err}"
+        );
     }
 }

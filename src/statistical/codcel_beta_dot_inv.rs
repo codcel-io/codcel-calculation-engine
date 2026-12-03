@@ -21,24 +21,25 @@ pub fn codcel_beta_dot_inv(
     a: Option<f64>,
     b: Option<f64>,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
+    crate::maths::check_values::check_distribution_parameters("BETA.INV", &[alpha, beta])?;
     // Parameter validation
     if !(0.0..=1.0).contains(&probability) {
-        return Err("BETA.INV: Probability must be between 0 and 1".into());
+        return Err("#NUM! BETA.INV: Probability must be between 0 and 1".into());
     }
 
     if alpha <= 0.0 {
-        return Err("BETA.INV: Alpha parameter must be greater than 0".into());
+        return Err("#NUM! BETA.INV: Alpha parameter must be greater than 0".into());
     }
 
     if beta <= 0.0 {
-        return Err("BETA.INV: Beta parameter must be greater than 0".into());
+        return Err("#NUM! BETA.INV: Beta parameter must be greater than 0".into());
     }
 
     let lower_bound = a.unwrap_or(0.0);
     let upper_bound = b.unwrap_or(1.0);
 
     if lower_bound >= upper_bound {
-        return Err("BETA.INV: Lower bound must be less than upper bound".into());
+        return Err("#NUM! BETA.INV: Lower bound must be less than upper bound".into());
     }
 
     // Create a beta distribution with the given shape parameters
@@ -151,5 +152,13 @@ mod tests {
         // =BETA.INV(0,5;2;3;5;1) in German format (returns #NUM! error)
         let result = codcel_beta_dot_inv(0.5, 2.0, 3.0, Some(5.0), Some(1.0));
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_beta_dot_inv_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =BETA.INV(1.5,1,1)
+        let err = codcel_beta_dot_inv(1.5, 1.0, 1.0, None, None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

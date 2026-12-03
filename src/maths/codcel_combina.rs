@@ -14,31 +14,23 @@ use std::error::Error;
 pub fn codcel_combina(
     number: i32,
     number_chosen: i32,
-) -> Result<i32, Box<dyn Error + Send + Sync>> {
-    let number = number as u32;
-    let number_chosen = number_chosen as u32;
-
-    // Excel returns 1 when both values are 0
-    if number == 0 && number_chosen == 0 {
-        return Ok(1);
+) -> Result<f64, Box<dyn Error + Send + Sync>> {
+    if number < 0 || number_chosen < 0 {
+        return Err("#NUM! COMBINA: Number and number chosen must not be negative".into());
     }
-
-    if number == 0 && number_chosen > 0 {
+    if number == 0 && number_chosen == 0 {
+        return Ok(1.0);
+    }
+    if number == 0 {
         return Err(
-            "COMBINA: For combinations with repetition, n must be greater than 0 if k > 0".into(),
+            "#NUM! COMBINA: For combinations with repetition, n must be greater than 0 if k > 0".into(),
         );
     }
-
-    // Helper function to calculate factorial
-    fn factorial(num: u32) -> u64 {
-        (1..=num as u64).product()
-    }
-
-    // Use the formula: (n + k - 1)! / (k! * (n - 1)!)
-    let numerator = factorial(number + number_chosen - 1);
-    let denominator = factorial(number_chosen) * factorial(number - 1);
-
-    Ok((numerator / denominator) as i32)
+    // C(n + k - 1, k), exactly (factorials in u64 overflowed past 20!: wrong in release builds,
+    // a panic in debug ones).
+    let n = number as u64 + number_chosen as u64 - 1;
+    crate::maths::codcel_combin::binomial(n, number_chosen as u64)
+        .map_err(|_| "#NUM! COMBINA: The result is too large".into())
 }
 
 #[cfg(test)]
@@ -46,11 +38,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn past_twenty_factorial() {
+        // =COMBINA(10, 15) = C(24, 15) = 1307504; 24! overflowed u64.
+        assert_eq!(codcel_combina(10, 15).unwrap(), 1_307_504.0);
+        assert!(codcel_combina(i32::MAX, i32::MAX).is_err());
+    }
+
+    #[test]
     fn test_combina_basic() {
         // =COMBINA(5, 2) in US format
         // =COMBINA(5; 2) in German format
         let result = codcel_combina(5, 2).unwrap();
-        assert_eq!(result, 15);
+        assert_eq!(result, 15.0);
     }
 
     #[test]
@@ -58,7 +57,7 @@ mod tests {
         // =COMBINA(5, 5) in US format
         // =COMBINA(5; 5) in German format
         let result = codcel_combina(5, 5).unwrap();
-        assert_eq!(result, 126);
+        assert_eq!(result, 126.0);
     }
 
     #[test]
@@ -66,7 +65,7 @@ mod tests {
         // =COMBINA(5, 0) in US format
         // =COMBINA(5; 0) in German format
         let result = codcel_combina(5, 0).unwrap();
-        assert_eq!(result, 1);
+        assert_eq!(result, 1.0);
     }
 
     #[test]
@@ -74,7 +73,7 @@ mod tests {
         // =COMBINA(5, 1) in US format
         // =COMBINA(5; 1) in German format
         let result = codcel_combina(5, 1).unwrap();
-        assert_eq!(result, 5);
+        assert_eq!(result, 5.0);
     }
 
     #[test]
@@ -82,7 +81,7 @@ mod tests {
         // =COMBINA(10, 3) in US format
         // =COMBINA(10; 3) in German format
         let result = codcel_combina(10, 3).unwrap();
-        assert_eq!(result, 220);
+        assert_eq!(result, 220.0);
     }
 
     #[test]
@@ -90,7 +89,7 @@ mod tests {
         // =COMBINA(0, 0) in US format
         // =COMBINA(0; 0) in German format
         let result = codcel_combina(0, 0).unwrap();
-        assert_eq!(result, 1);
+        assert_eq!(result, 1.0);
     }
 
     #[test]
@@ -106,6 +105,13 @@ mod tests {
         // =COMBINA(3, 2) in US format
         // =COMBINA(3; 2) in German format
         let result = codcel_combina(3, 2).unwrap();
-        assert_eq!(result, 6);
+        assert_eq!(result, 6.0);
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_combina(0, 1).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

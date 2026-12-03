@@ -15,22 +15,23 @@ use std::error::Error;
 ///
 /// Returns an error when `p` is outside `(0, 1)` or degrees of freedom are not positive.
 pub fn codcel_f_inv(p: f64, d1: f64, d2: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
+    crate::maths::check_values::check_distribution_parameters("FINV", &[d1, d2])?;
     if !(0.0 < p && p < 1.0) {
-        return Err("FINV: Probability (p) must be between 0 and 1".into());
+        return Err("#NUM! FINV: Probability (p) must be between 0 and 1".into());
     }
     if d1 <= 0.0 {
         return Err(
-            "FINV: Degrees of freedom for the numerator (d1) must be greater than 0".into(),
+            "#NUM! FINV: Degrees of freedom for the numerator (d1) must be greater than 0".into(),
         );
     }
     if d2 <= 0.0 {
         return Err(
-            "FINV: Degrees of freedom for the denominator (d2) must be greater than 0".into(),
+            "#NUM! FINV: Degrees of freedom for the denominator (d2) must be greater than 0".into(),
         );
     }
 
     let f_dist = statrs::distribution::FisherSnedecor::new(d1, d2)
-        .map_err(|_| "FINV: Invalid degrees of freedom")?;
+        .map_err(|_| "#NUM! FINV: Invalid degrees of freedom")?;
     let f_value = f_dist.inverse_cdf(1.0 - p);
 
     Ok(f_value)
@@ -169,5 +170,12 @@ mod tests {
         // Wrong number of parameters should return an error
         let result = codcel_f_inv_vec(vec![0.05, 3.0]);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_f_inv(0.0, 0.0, 0.0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

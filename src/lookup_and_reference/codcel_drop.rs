@@ -37,22 +37,22 @@ pub fn codcel_drop(
     // Validate rows
     if let Some(r) = rows {
         if r == 0 && columns.is_none() {
-            return Err("DROP: Rows argument must not be zero when columns is not provided".into());
+            return Err("#CALC! DROP: Rows argument must not be zero when columns is not provided".into());
         }
         let abs_rows = r.unsigned_abs() as usize;
         if r != 0 && abs_rows >= total_rows {
-            return Err("DROP: Rows argument would remove all rows".into());
+            return Err("#CALC! DROP: Rows argument would remove all rows".into());
         }
     }
 
     // Validate columns
     if let Some(cols) = columns {
         if cols == 0 {
-            return Err("DROP: Columns argument must not be zero".into());
+            return Err("#CALC! DROP: Columns argument must not be zero".into());
         }
         let abs_cols = cols.unsigned_abs() as usize;
         if abs_cols >= total_cols {
-            return Err("DROP: Columns argument would remove all columns".into());
+            return Err("#CALC! DROP: Columns argument would remove all columns".into());
         }
     }
 
@@ -347,5 +347,10 @@ mod tests {
         assert_eq!(i(&result[0][0]), 3);
         assert_eq!(i(&result[1][0]), 6);
         assert_eq!(i(&result[2][0]), 9);
+    }
+
+    #[test]
+    fn drop_error_kind() {
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_drop(vec![vec![Value::I32(1)], vec![Value::I32(2)]], Some(-2), None).unwrap_err().as_ref()), crate::excel_error::ExcelError::Calc);
     }
 }

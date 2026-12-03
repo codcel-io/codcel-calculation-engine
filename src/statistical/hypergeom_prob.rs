@@ -37,13 +37,13 @@ pub(crate) fn hypergeom_prob(
     let denominator = binom(k, n);
 
     if denominator == 0.0 {
-        return Err("HYPGEOM.DIST: Invalid parameters resulting in zero denominator.".into());
+        return Err("#NUM! HYPGEOM.DIST: Invalid parameters resulting in zero denominator.".into());
     }
 
     let prob = numerator / denominator;
 
     if prob.is_nan() || prob.is_infinite() || !(0.0..=1.0).contains(&prob) {
-        return Err("HYPGEOM.DIST: Invalid probability calculated.".into());
+        return Err("#NUM! HYPGEOM.DIST: Invalid probability calculated.".into());
     }
 
     Ok(prob)

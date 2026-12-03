@@ -35,7 +35,7 @@ pub fn codcel_im_csc(
                 use_excel_rounding,
             ));
         }
-        return Err("IMCSC: Invalid real number format".into());
+        return Err("#NUM! IMCSC: Invalid real number format".into());
     }
 
     // Parse out the real and imaginary parts
@@ -52,16 +52,19 @@ pub fn codcel_im_csc(
     let sinh_y = crate::portable_math::sinh(imag);
     let cosh_y = crate::portable_math::cosh(imag);
 
-    // Calculate denominator first to check for division by zero
-    let denominator = sin_x * sin_x + sinh_y * sinh_y;
+    // csc z = 1 / sin z, with sin z = a + bi. |sin z|² is taken as a² + b², which keeps the
+    // last digit Excel shows (sin²x + sinh²y is the same in theory but rounds differently:
+    // IMCSC("1+i") is 0.621518017170428-0.303931001628426i).
+    let a = sin_x * cosh_y;
+    let b = cos_x * sinh_y;
+    let denominator = a * a + b * b;
 
     if denominator.abs() < 1e-14 {
         return Err("#NUM! IMCSC: Division by zero".into());
     }
 
-    // Calculate real and imaginary parts
-    let real_part = (sin_x * cosh_y) / denominator;
-    let imag_part = -(cos_x * sinh_y) / denominator;
+    let real_part = a / denominator;
+    let imag_part = -b / denominator;
 
     // Format the result
     format_complex(
@@ -149,5 +152,10 @@ mod tests {
         // =IMCSC("not_a_complex_number") in German format
         let result = codcel_im_csc("not_a_complex_number".to_string(), ".", true);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn im_csc_error_kind() {
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_im_csc("abc".to_string(), ".", true).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
     }
 }

@@ -17,12 +17,13 @@ pub fn codcel_chisq_inv_rt(
     probability: f64,
     degrees_of_freedom: f64,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
+    crate::maths::check_values::check_distribution_parameters("CHISQ.INV.RT", &[degrees_of_freedom])?;
     // Input validation
     if !(0.0..=1.0).contains(&probability) {
-        return Err("CHISQ.INV.RT: Probability must be in the range [0, 1].".into());
+        return Err("#NUM! CHISQ.INV.RT: Probability must be in the range [0, 1].".into());
     }
     if degrees_of_freedom <= 0.0 {
-        return Err("CHISQ.INV.RT: Degrees of freedom must be greater than 0.".into());
+        return Err("#NUM! CHISQ.INV.RT: Degrees of freedom must be greater than 0.".into());
     }
 
     // Create chi-squared distribution and calculate the right-tailed inverse CDF
@@ -31,12 +32,15 @@ pub fn codcel_chisq_inv_rt(
             let left_tail_probability = 1.0 - probability;
             let result = dist.inverse_cdf(left_tail_probability);
             if result.is_nan() || result < 0.0 {
-                Err("CHISQ.INV.RT: Failed to compute inverse chi-squared distribution.".into())
+                Err(
+                    "#NUM! CHISQ.INV.RT: Failed to compute inverse chi-squared distribution."
+                        .into(),
+                )
             } else {
                 Ok(result)
             }
         }
-        Err(_) => Err("CHISQ.INV.RT: Error creating chi-squared distribution.".into()),
+        Err(_) => Err("#NUM! CHISQ.INV.RT: Error creating chi-squared distribution.".into()),
     }
 }
 
@@ -172,5 +176,13 @@ mod tests {
         // =CHISQ.INV.RT(0,5;3;4) in German format (ignores extra parameters)
         let result = codcel_chisq_inv_rt_vec(vec![0.5, 3.0, 4.0]);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_chisq_inv_rt_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =CHISQ.INV.RT(1.5,1)
+        let err = codcel_chisq_inv_rt(1.5, 1.0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

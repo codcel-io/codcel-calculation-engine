@@ -26,16 +26,19 @@ pub fn codcel_forecast_ets_confint(
     dates: DateSemantics,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if values.len() != timeline.len() {
-        return Err("FORECAST.ETS.CONFINT: values and timeline must have the same length.".into());
+        return Err(
+            "#N/A FORECAST.ETS.CONFINT: values and timeline must have the same length.".into(),
+        );
     }
     if values.len() < 3 {
-        return Err("FORECAST.ETS.CONFINT: at least 3 data points are required.".into());
+        return Err("#NUM! FORECAST.ETS.CONFINT: at least 3 data points are required.".into());
     }
 
     let confidence_level = confidence_level.unwrap_or(0.95);
     if confidence_level <= 0.0 || confidence_level >= 1.0 {
         return Err(
-            "FORECAST.ETS.CONFINT: confidence_level must be between 0 and 1 (exclusive).".into(),
+            "#NUM! FORECAST.ETS.CONFINT: confidence_level must be between 0 and 1 (exclusive)."
+                .into(),
         );
     }
 
@@ -45,14 +48,14 @@ pub fn codcel_forecast_ets_confint(
 
     if seasonality < 0 {
         return Err(
-            "FORECAST.ETS.CONFINT: seasonality must be 0, 1, or a positive integer.".into(),
+            "#NUM! FORECAST.ETS.CONFINT: seasonality must be 0, 1, or a positive integer.".into(),
         );
     }
     if data_completion != 0 && data_completion != 1 {
-        return Err("FORECAST.ETS.CONFINT: data_completion must be 0 or 1.".into());
+        return Err("#NUM! FORECAST.ETS.CONFINT: data_completion must be 0 or 1.".into());
     }
     if !(1..=7).contains(&aggregation) {
-        return Err("FORECAST.ETS.CONFINT: aggregation must be between 1 and 7.".into());
+        return Err("#NUM! FORECAST.ETS.CONFINT: aggregation must be between 1 and 7.".into());
     }
 
     let (proc_values, proc_timeline, month_day) =
@@ -60,7 +63,7 @@ pub fn codcel_forecast_ets_confint(
 
     let n = proc_values.len();
     if n < 3 {
-        return Err("FORECAST.ETS.CONFINT: insufficient data after preprocessing.".into());
+        return Err("#NUM! FORECAST.ETS.CONFINT: insufficient data after preprocessing.".into());
     }
 
     let season_length = match seasonality {
@@ -70,7 +73,7 @@ pub fn codcel_forecast_ets_confint(
             let s = s as usize;
             if n < 2 * s {
                 return Err(
-                    "FORECAST.ETS.CONFINT: need at least 2 complete seasonal periods.".into(),
+                    "#NUM! FORECAST.ETS.CONFINT: need at least 2 complete seasonal periods.".into(),
                 );
             }
             s
@@ -90,7 +93,7 @@ pub fn codcel_forecast_ets_confint(
     let last_x = proc_timeline[n - 1];
     if effective_target <= last_x {
         return Err(
-            "FORECAST.ETS.CONFINT: target_date must be after the last timeline value.".into(),
+            "#NUM! FORECAST.ETS.CONFINT: target_date must be after the last timeline value.".into(),
         );
     }
 
@@ -124,6 +127,12 @@ fn get_confidence_interval(
     confidence_level: f64,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     let last_x = model.timeline[model.n - 1];
+    // A target millions of steps past the timeline: the step-by-step model would run for
+    // ever (or overflow, as FORECAST.ETS(1E+300, …) did); Excel's result there is unchecked.
+    let steps = (target_date - last_x) / model.step_size;
+    if !steps.is_finite() || steps > crate::statistical::codcel_forecast_ets::MAX_FORECAST_STEPS {
+        return Err("#NUM! FORECAST.ETS.CONFINT: The target date is too far beyond the timeline".into());
+    }
 
     let z = codcel_norm_dot_s_dot_inv((1.0 + confidence_level) / 2.0)?;
 
@@ -741,5 +750,23 @@ mod tests {
     fn test_confint_insufficient_data() {
         let result = codcel_forecast_ets_confint(5.0, vec![1.0], vec![1.0], None, None, None, None);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_forecast_ets_confint_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =FORECAST.ETS.CONFINT(10,{1;2;3},{1;2;3},1.5)
+        let err = super::codcel_forecast_ets_confint(
+            10.0,
+            vec![1.0, 2.0, 3.0],
+            vec![1.0, 2.0, 3.0],
+            Some(1.5),
+            None,
+            None,
+            None,
+            DateSemantics::EXCEL_1900,
+        )
+        .unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

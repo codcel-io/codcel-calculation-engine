@@ -14,7 +14,7 @@ use std::error::Error;
 pub fn codcel_decimal(text: &str, radix: i32) -> Result<i32, Box<dyn Error + Send + Sync>> {
     // Ensure the radix is within the valid range
     if !(2..=36).contains(&radix) {
-        return Err(format!("DECIMAL: Radix must be between 2 and 36, got {radix}").into());
+        return Err(format!("#NUM! DECIMAL: Radix must be between 2 and 36, got {radix}").into());
     }
 
     // Check if the number is negative
@@ -23,7 +23,7 @@ pub fn codcel_decimal(text: &str, radix: i32) -> Result<i32, Box<dyn Error + Sen
 
     // Attempt to parse the input string as a number in the specified base
     let value = i32::from_str_radix(number_str, radix as u32)
-        .map_err(|e| format!("DECIMAL: Error parsing '{text}': {e}"))?;
+        .map_err(|e| format!("#NUM! DECIMAL: Error parsing '{text}': {e}"))?;
 
     // Adjust for negativity if applicable
     Ok(if is_negative { -value } else { value })
@@ -113,5 +113,14 @@ mod tests {
         // =DECIMAL("12A"; 10) in German format - should return an error
         let result = codcel_decimal("12A", 10);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_decimal("x", 0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+        let err = codcel_decimal("2", 2).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

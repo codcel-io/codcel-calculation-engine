@@ -34,7 +34,7 @@ pub fn codcel_irr(
     }
     if cash_flows.iter().all(|&cf| cf >= 0.0) || cash_flows.iter().all(|&cf| cf <= 0.0) {
         return Err(
-            "IRR: Cash flows must contain at least one positive and one negative value".into(),
+            "#NUM! IRR: Cash flows must contain at least one positive and one negative value".into(),
         );
     }
 
@@ -377,5 +377,17 @@ mod tests {
 
         // All negative cash flows
         assert!(codcel_irr(vec![-100.0, -200.0, -300.0], None).is_err());
+    }
+
+    #[test]
+    fn invalid_input_returns_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        #[allow(dead_code)]
+        fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
+            use chrono::TimeZone;
+            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+        }
+        let err = codcel_irr(vec![1.0, 2.0], None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

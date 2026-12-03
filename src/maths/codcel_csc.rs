@@ -13,7 +13,7 @@ use std::error::Error;
 pub fn codcel_csc(angle_in_radians: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
     let sine = crate::portable_math::sin(angle_in_radians);
     if sine == 0.0 {
-        return Err("CSC is undefined when sine of the angle is exactly zero".into());
+        return Err("#DIV/0! CSC is undefined when sine of the angle is exactly zero".into());
     }
     Ok(1.0 / sine)
 }
@@ -90,5 +90,12 @@ mod tests {
         // =CSC(PI()) in German format - should return an error
         let result = codcel_csc(PI).unwrap();
         assert_eq!(result, 8165619676597685.0);
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_csc(0.0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Div0, "{err}");
     }
 }

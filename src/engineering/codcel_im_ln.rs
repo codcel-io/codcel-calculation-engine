@@ -29,7 +29,7 @@ pub fn codcel_im_ln(
 
     // Check for zero magnitude
     if magnitude == 0.0 {
-        return Err("IMLN: Cannot compute logarithm of zero".into());
+        return Err("#NUM! IMLN: Cannot compute logarithm of zero".into());
     }
 
     // Calculate using the formula: ln(x + yi) = ln(sqrt(x² + y²)) + i*atan2(y, x)
@@ -132,5 +132,10 @@ mod tests {
         // =IMLN("not_a_complex_number") in German format
         let result = codcel_im_ln("not_a_complex_number".to_string(), ".", true);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn im_ln_error_kind() {
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_im_ln("0".to_string(), ".", true).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
     }
 }

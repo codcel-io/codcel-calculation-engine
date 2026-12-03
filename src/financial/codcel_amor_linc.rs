@@ -31,27 +31,27 @@ pub fn codcel_amor_linc(
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // Validate inputs
     if cost <= 0.0 {
-        return Err("AMORLINC: Cost must be positive".into());
+        return Err("#NUM! AMORLINC: Cost must be positive".into());
     }
     if salvage < 0.0 {
-        return Err("AMORLINC: Salvage value cannot be negative".into());
+        return Err("#NUM! AMORLINC: Salvage value cannot be negative".into());
     }
     if rate <= 0.0 {
-        return Err("AMORLINC: Rate must be positive".into());
+        return Err("#NUM! AMORLINC: Rate must be positive".into());
     }
     if period < 0 {
-        return Err("AMORLINC: Period must be non-negative".into());
+        return Err("#NUM! AMORLINC: Period must be non-negative".into());
     }
     if date_purchased > first_period_end {
         return Err(
-            "AMORLINC: Purchase date must be before or equal to first period end date".into(),
+            "#NUM! AMORLINC: Purchase date must be before or equal to first period end date".into(),
         );
     }
 
     // Handle basis (default is 0 for 30/360 basis)
     let basis = basis.unwrap_or(0);
     if !matches!(basis, 0..=4) {
-        return Err("AMORLINC: Invalid basis. Must be 0, 1, 2, 3, or 4".into());
+        return Err("#NUM! AMORLINC: Invalid basis. Must be 0, 1, 2, 3, or 4".into());
     }
 
     // Calculate days in first period
@@ -193,5 +193,17 @@ mod tests {
 
         // No depreciation after end of life
         assert!((result - 0.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn invalid_input_returns_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        #[allow(dead_code)]
+        fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
+            use chrono::TimeZone;
+            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+        }
+        let err = codcel_amor_linc(0.0, d(2024, 1, 1), d(2024, 12, 31), 0.0, 1, 0.15, None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

@@ -20,21 +20,21 @@ pub fn codcel_bin_2_hex<S: AsRef<str>>(
         return Err("BIN2HEX: Empty input string".into());
     }
     if binary_str.len() > 10 {
-        return Err("BIN2HEX: Binary number is too large".into());
+        return Err("#NUM! BIN2HEX: Binary number is too large".into());
     }
     if !binary_str.chars().all(|c| c == '0' || c == '1') {
-        return Err("BIN2HEX: Invalid binary number".into());
+        return Err("#NUM! BIN2HEX: Invalid binary number".into());
     }
 
     if let Some(p) = places {
         if !(1..=10).contains(&p) {
-            return Err("BIN2HEX: Places must be between 1 and 10".into());
+            return Err("#NUM! BIN2HEX: Places must be between 1 and 10".into());
         }
     }
 
     // Parse binary and apply 10-bit two's complement
     let raw_value = u64::from_str_radix(binary_str, 2)
-        .map_err(|_| "BIN2HEX: Failed to convert binary to decimal")?;
+        .map_err(|_| "#NUM! BIN2HEX: Failed to convert binary to decimal")?;
 
     let signed_value = if binary_str.len() == 10 && binary_str.starts_with('1') {
         // 10-bit two's complement: value >= 512 means negative
@@ -93,5 +93,11 @@ mod tests {
     #[test]
     fn test_bin_2_hex_invalid() {
         assert!(codcel_bin_2_hex("10102", None).is_err());
+    }
+
+    #[test]
+    fn bin_2_hex_error_kind() {
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_bin_2_hex("12", None).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_bin_2_hex("1", Some(0)).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
     }
 }

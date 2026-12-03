@@ -20,20 +20,20 @@ pub fn codcel_chisq_dist(
     cumulative: bool,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if x < 0.0 {
-        return Err("CHISQ.DIST: x must be >= 0.".into());
+        return Err("#NUM! CHISQ.DIST: x must be >= 0.".into());
     }
     if df <= 0.0 {
-        return Err("CHISQ.DIST: degrees_of_freedom must be > 0.".into());
+        return Err("#NUM! CHISQ.DIST: degrees_of_freedom must be > 0.".into());
     }
     // The density diverges at the origin for fewer than two degrees of freedom, where Excel
     // gives #NUM! rather than an infinity.
     if !cumulative && x == 0.0 && df < 2.0 {
-        return Err("CHISQ.DIST: density is undefined at x = 0 for df < 2.".into());
+        return Err("#NUM! CHISQ.DIST: density is undefined at x = 0 for df < 2.".into());
     }
 
     // Shared with CHISQ.DIST.RT, CHISQ.INV, CHISQ.INV.RT and CHISQ.TEST, so the five agree.
     let distribution = statrs::distribution::ChiSquared::new(df)
-        .map_err(|_| "CHISQ.DIST: Error creating chi-squared distribution.")?;
+        .map_err(|_| "#NUM! CHISQ.DIST: Error creating chi-squared distribution.")?;
 
     if cumulative {
         Ok(distribution.cdf(x))
@@ -179,5 +179,13 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn test_chisq_dist_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =CHISQ.DIST(-1,1,TRUE)
+        let err = codcel_chisq_dist(-1.0, 1.0, true).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

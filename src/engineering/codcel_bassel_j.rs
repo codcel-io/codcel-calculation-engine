@@ -56,12 +56,12 @@ pub fn codcel_bessel_j(x: f64, n: i32) -> Result<f64, Box<dyn Error + Send + Syn
 
         // Check for overflow
         if sum.total().is_infinite() {
-            return Err("BESSELJ: Computation overflow".into());
+            return Err("#NUM! BESSELJ: Computation overflow".into());
         }
     }
 
     if sum.total().is_nan() {
-        return Err("BESSELJ: Computation resulted in NaN".into());
+        return Err("#NUM! BESSELJ: Computation resulted in NaN".into());
     }
 
     Ok(sign_correction * sum.total())
@@ -123,5 +123,10 @@ mod tests {
         let result = codcel_bessel_j(0.0, 1).unwrap();
         println!("{result}");
         assert_eq!(result, 0.0);
+    }
+
+    #[test]
+    fn bessel_j_error_kind() {
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_bessel_j(f64::INFINITY, 0).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
     }
 }

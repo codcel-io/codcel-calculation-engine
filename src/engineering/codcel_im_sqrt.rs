@@ -33,7 +33,7 @@ pub fn codcel_im_sqrt(
             }
             // Negative reals fall through to the complex formula below
         } else {
-            return Err("IMSQRT: Invalid real number format".into());
+            return Err("#NUM! IMSQRT: Invalid real number format".into());
         }
     }
 
@@ -166,5 +166,10 @@ mod tests {
         // =IMSQRT("not_a_complex_number") in German format
         let result = codcel_im_sqrt("not_a_complex_number".to_string(), ".", true);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn im_sqrt_error_kind() {
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_im_sqrt("abc".to_string(), ".", true).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
     }
 }

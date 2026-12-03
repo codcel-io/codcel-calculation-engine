@@ -32,23 +32,23 @@ pub fn codcel_disc(
     basis: Option<i32>,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if price <= 0.0 {
-        return Err("DISC: Price must be greater than 0".into());
+        return Err("#NUM! DISC: Price must be greater than 0".into());
     }
     if redemption <= 0.0 {
-        return Err("DISC: Redemption must be greater than 0".into());
+        return Err("#NUM! DISC: Redemption must be greater than 0".into());
     }
     if settlement >= maturity {
-        return Err("DISC: Settlement date must be earlier than maturity date".into());
+        return Err("#NUM! DISC: Settlement date must be earlier than maturity date".into());
     }
 
     let basis = basis.unwrap_or(0);
     if !(0..=4).contains(&basis) {
-        return Err("DISC: Invalid basis".into());
+        return Err("#NUM! DISC: Invalid basis".into());
     }
 
     let year_frac = codcel_year_frac(settlement, maturity, Some(basis))?;
     if year_frac <= 0.0 {
-        return Err("DISC: Invalid date range".into());
+        return Err("#NUM! DISC: Invalid date range".into());
     }
 
     let discount_rate = (redemption - price) / redemption / year_frac;
@@ -147,5 +147,17 @@ mod tests {
             .expect("valid test date");
         let result = codcel_disc(settlement, maturity, 99.75, 100.0, Some(0)).unwrap();
         assert!((result - 0.00989010989010968).abs() < 1e-12);
+    }
+
+    #[test]
+    fn invalid_input_returns_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        #[allow(dead_code)]
+        fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
+            use chrono::TimeZone;
+            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+        }
+        let err = codcel_disc(d(2024, 1, 1), d(2025, 1, 1), 0.0, 100.0, None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

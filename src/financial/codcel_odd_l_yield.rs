@@ -42,29 +42,29 @@ pub fn codcel_odd_l_yield(
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // Validate inputs
     if settlement >= maturity {
-        return Err("ODDLYIELD: Settlement date must be before maturity date".into());
+        return Err("#NUM! ODDLYIELD: Settlement date must be before maturity date".into());
     }
     if last_interest > settlement {
         return Err(
-            "ODDLYIELD: Last interest date must be before or equal to settlement date".into(),
+            "#NUM! ODDLYIELD: Last interest date must be before or equal to settlement date".into(),
         );
     }
     if rate < 0.0 {
-        return Err("ODDLYIELD: Rate cannot be negative".into());
+        return Err("#NUM! ODDLYIELD: Rate cannot be negative".into());
     }
     if price <= 0.0 {
-        return Err("ODDLYIELD: Price must be positive".into());
+        return Err("#NUM! ODDLYIELD: Price must be positive".into());
     }
     if redemption <= 0.0 {
-        return Err("ODDLYIELD: Redemption value must be positive".into());
+        return Err("#NUM! ODDLYIELD: Redemption value must be positive".into());
     }
     if ![1, 2, 4].contains(&frequency) {
-        return Err("ODDLYIELD: Frequency must be 1, 2, or 4".into());
+        return Err("#NUM! ODDLYIELD: Frequency must be 1, 2, or 4".into());
     }
 
     let basis_val = basis.unwrap_or(0);
     if !(0..=4).contains(&basis_val) {
-        return Err("ODDLYIELD: Basis must be between 0 and 4".into());
+        return Err("#NUM! ODDLYIELD: Basis must be between 0 and 4".into());
     }
 
     // Helper closure: compute ODDLPRICE at a given yield
@@ -1482,5 +1482,17 @@ mod tests {
             Some(0)
         )
         .is_err());
+    }
+
+    #[test]
+    fn invalid_input_returns_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        #[allow(dead_code)]
+        fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
+            use chrono::TimeZone;
+            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+        }
+        let err = codcel_odd_l_yield(d(2030, 1, 1), d(2024, 1, 1), d(2023, 1, 1), 0.05, 95.0, 100.0, 2, None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

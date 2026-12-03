@@ -37,15 +37,15 @@ pub fn codcel_price(
     basis: Option<i32>,
 ) -> Result<f64, Box<dyn std::error::Error + Send + Sync>> {
     if settlement >= maturity {
-        return Err("Settlement must be before maturity".into());
+        return Err("#NUM! PRICE: Settlement must be before maturity".into());
     }
     if ![1, 2, 4].contains(&frequency) {
-        return Err("Frequency must be 1, 2, or 4".into());
+        return Err("#NUM! PRICE: Frequency must be 1, 2, or 4".into());
     }
 
     let basis = basis.unwrap_or(0);
     if !(0..=4).contains(&basis) {
-        return Err("Basis must be between 0 and 4".into());
+        return Err("#NUM! PRICE: Basis must be between 0 and 4".into());
     }
 
     let coupon = 100.0 * rate / frequency as f64;
@@ -862,5 +862,17 @@ mod tests {
         let result = codcel_price(settlement, maturity, 0.04, 0.045, 100.0, 2, Some(4)).unwrap();
         println!("{:?}", result);
         assert!((result - 91.8127618).abs() < 0.0001); // Approximate check
+    }
+
+    #[test]
+    fn invalid_input_returns_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        #[allow(dead_code)]
+        fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
+            use chrono::TimeZone;
+            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+        }
+        let err = codcel_price(d(2030, 1, 1), d(2024, 1, 1), 0.05, 0.05, 100.0, 2, None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

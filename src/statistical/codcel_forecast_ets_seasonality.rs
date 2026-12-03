@@ -27,28 +27,30 @@ pub fn codcel_forecast_ets_seasonality(
 ) -> Result<i32, Box<dyn Error + Send + Sync>> {
     if values.len() != timeline.len() {
         return Err(
-            "FORECAST.ETS.SEASONALITY: values and timeline must have the same length.".into(),
+            "#N/A FORECAST.ETS.SEASONALITY: values and timeline must have the same length.".into(),
         );
     }
     if values.len() < 3 {
-        return Err("FORECAST.ETS.SEASONALITY: at least 3 data points are required.".into());
+        return Err("#NUM! FORECAST.ETS.SEASONALITY: at least 3 data points are required.".into());
     }
 
     let data_completion = data_completion.unwrap_or(1);
     let aggregation = aggregation.unwrap_or(1);
 
     if data_completion != 0 && data_completion != 1 {
-        return Err("FORECAST.ETS.SEASONALITY: data_completion must be 0 or 1.".into());
+        return Err("#NUM! FORECAST.ETS.SEASONALITY: data_completion must be 0 or 1.".into());
     }
     if !(1..=7).contains(&aggregation) {
-        return Err("FORECAST.ETS.SEASONALITY: aggregation must be between 1 and 7.".into());
+        return Err("#NUM! FORECAST.ETS.SEASONALITY: aggregation must be between 1 and 7.".into());
     }
 
     let (proc_values, _proc_timeline, _month_day) =
         preprocess_data(&values, &timeline, data_completion, aggregation, dates)?;
 
     if proc_values.len() < 3 {
-        return Err("FORECAST.ETS.SEASONALITY: insufficient data after preprocessing.".into());
+        return Err(
+            "#NUM! FORECAST.ETS.SEASONALITY: insufficient data after preprocessing.".into(),
+        );
     }
 
     let period = detect_seasonality(&proc_values);
@@ -191,5 +193,20 @@ mod tests {
         // With all defaults (data_completion=1, aggregation=1)
         let result = codcel_forecast_ets_seasonality(values, timeline, None, None).unwrap();
         assert_eq!(result, 4, "Expected seasonality period 4 with defaults");
+    }
+
+    #[test]
+    fn test_forecast_ets_seasonality_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =FORECAST.ETS.SEASONALITY({1;2;3},{1;2})
+        let err = super::codcel_forecast_ets_seasonality(
+            vec![1.0, 2.0, 3.0],
+            vec![1.0, 2.0],
+            None,
+            None,
+            DateSemantics::EXCEL_1900,
+        )
+        .unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Na, "{err}");
     }
 }

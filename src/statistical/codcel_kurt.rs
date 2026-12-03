@@ -16,7 +16,7 @@ use std::error::Error;
 pub fn codcel_kurt(values: Vec<f64>) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // Need at least 4 values for kurtosis
     if values.len() < 4 {
-        return Err("KURT: Need at least 4 values to calculate kurtosis".into());
+        return Err("#DIV/0! KURT: Need at least 4 values to calculate kurtosis".into());
     }
 
     let n = values.len() as f64;
@@ -117,5 +117,17 @@ mod tests {
         let values = vec![5.0, 5.0, 5.0, 5.0, 5.0];
         let result = codcel_kurt(values);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_kurt_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =KURT(1,2,3)
+        let err = codcel_kurt(vec![1.0, 2.0, 3.0]).unwrap_err();
+        assert_eq!(
+            ExcelError::from_err(err.as_ref()),
+            ExcelError::Div0,
+            "{err}"
+        );
     }
 }

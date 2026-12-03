@@ -106,7 +106,7 @@ use crate::value::{
 use crate::value_format::ValueFormat;
 use nalgebra::{DMatrix, LU};
 use std::error::Error;
-use crate::aggregate_args::{collect_numbers, for_each_number, sum_product_operand, ArgPolicy};
+use crate::aggregate_args::{collect_number_pairs, collect_numbers, for_each_number, sum_product_operand, ArgPolicy};
 use std::fmt::{Debug, Display};
 
 fn remove_quotes(input: &str) -> String {
@@ -1514,7 +1514,7 @@ pub fn combina(
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let n = number.i32(value_format)?;
     let k = number_chosen.i32(value_format)?;
-    Ok(Value::I32(codcel_combina(n, k)?))
+    Ok(Value::F64(codcel_combina(n, k)?))
 }
 
 /// Excel-compatible `COMBIN` function.
@@ -1537,7 +1537,7 @@ pub fn combin(
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let n = number.i32(value_format)?;
     let k = number_chosen.i32(value_format)?;
-    Ok(Value::I32(codcel_combin(n, k)?))
+    Ok(Value::F64(codcel_combin(n, k)?))
 }
 
 // Example usage for acoth
@@ -1625,7 +1625,7 @@ pub fn m_inverse(
             .collect();
         Ok(Value::AreaValue(inverse_vec))
     } else {
-        Err("MINVERSE: Matrix is singular and cannot be inverted".into())
+        Err("#NUM! MINVERSE: Matrix is singular and cannot be inverted".into())
     }
 }
 
@@ -3063,7 +3063,7 @@ pub fn multinomial(
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let numbers = vec_value_to_vec_i32(numbers, value_format)?;
-    Ok(Value::I32(codcel_multinomial(numbers)?))
+    Ok(Value::F64(codcel_multinomial(numbers)?))
 }
 
 /// Excel-compatible `RANDARRAY` function.
@@ -3182,6 +3182,10 @@ pub fn series_sum(
     let x = x.f64(value_format)?;
     let n = n.f64(value_format)?;
     let m = m.f64(value_format)?;
+    // Excel reports 0 to the power 0 before it reads the coefficients.
+    if x == 0.0 && n == 0.0 {
+        return Err("#NUM! SERIESSUM: 0 to the power 0".into());
+    }
     let coefficients = vec_value_to_vec_f64(coefficients, value_format)?;
     Ok(Value::F64(codcel_series_sum(x, n, m, coefficients)?))
 }
@@ -3253,10 +3257,10 @@ pub fn sum_sq(
 pub fn sum_x2my2(
     x2: Value,
     y2: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let x2 = flatten_value_to_vec_f64(x2, value_format)?;
-    let y2 = flatten_value_to_vec_f64(y2, value_format)?;
+    let (x2, y2) = collect_number_pairs(&x2, &y2, &ArgPolicy::new("SUMX2MY2", strict_type_conversion), value_format)?;
     Ok(Value::F64(codcel_sum_x2my2(x2, y2)?))
 }
 
@@ -3299,10 +3303,10 @@ pub fn percentof(
 pub fn sum_x2py2(
     x2: Value,
     y2: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let x2 = flatten_value_to_vec_f64(x2, value_format)?;
-    let y2 = flatten_value_to_vec_f64(y2, value_format)?;
+    let (x2, y2) = collect_number_pairs(&x2, &y2, &ArgPolicy::new("SUMX2PY2", strict_type_conversion), value_format)?;
     Ok(Value::F64(codcel_sum_x2py2(x2, y2)?))
 }
 
@@ -3322,10 +3326,10 @@ pub fn sum_x2py2(
 pub fn sum_xmy2(
     x: Value,
     y2: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let x = flatten_value_to_vec_f64(x, value_format)?;
-    let y2 = flatten_value_to_vec_f64(y2, value_format)?;
+    let (x, y2) = collect_number_pairs(&x, &y2, &ArgPolicy::new("SUMXMY2", strict_type_conversion), value_format)?;
     Ok(Value::F64(codcel_sum_xmy2(x, y2)?))
 }
 
@@ -4751,7 +4755,7 @@ mod tests {
         let result = frequency(
             value_vec_f64(vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0]),
             value_vec_f64(vec![5.0, 10.0]),
-            &value_format,
+            false, &value_format,
         )
         .unwrap();
         println!("{result:?}");
@@ -4769,7 +4773,7 @@ mod tests {
             value_f64(5.0),
             value_vec_f64(vec![1.0, 2.0, 3.0]),
             value_vec_f64(vec![1.0, 2.0, 3.0]),
-            &value_format,
+            false, &value_format,
         )
         .unwrap();
         println!("{result:?}");
@@ -4784,7 +4788,7 @@ mod tests {
         let result = slope(
             value_vec_f64(vec![1.0, 2.0, 3.0]),
             value_vec_f64(vec![1.0, 2.0, 3.0]),
-            &value_format,
+            false, &value_format,
         )
         .unwrap();
         println!("{result:?}");
@@ -4799,7 +4803,7 @@ mod tests {
         let result = intercept(
             value_vec_f64(vec![1.0, 2.0, 3.0]),
             value_vec_f64(vec![1.0, 2.0, 3.0]),
-            &value_format,
+            false, &value_format,
         )
         .unwrap();
         println!("{result:?}");
@@ -4814,7 +4818,7 @@ mod tests {
         let result = rsq(
             value_vec_f64(vec![1.0, 2.0, 3.0]),
             value_vec_f64(vec![1.0, 2.0, 3.0]),
-            &value_format,
+            false, &value_format,
         )
         .unwrap();
         println!("{result:?}");
@@ -4829,7 +4833,7 @@ mod tests {
         let result = correl(
             value_vec_f64(vec![1.0, 2.0, 3.0]),
             value_vec_f64(vec![1.0, 2.0, 3.0]),
-            &value_format,
+            false, &value_format,
         )
         .unwrap();
         println!("{result:?}");
@@ -4844,7 +4848,7 @@ mod tests {
         let result = covariance_p(
             value_vec_f64(vec![1.0, 2.0, 3.0]),
             value_vec_f64(vec![1.0, 2.0, 3.0]),
-            &value_format,
+            false, &value_format,
         )
         .unwrap();
         println!("{result:?}");
@@ -4859,7 +4863,7 @@ mod tests {
         let result = covariance_s(
             value_vec_f64(vec![1.0, 2.0, 3.0]),
             value_vec_f64(vec![1.0, 2.0, 3.0]),
-            &value_format,
+            false, &value_format,
         )
         .unwrap();
         println!("{result:?}");

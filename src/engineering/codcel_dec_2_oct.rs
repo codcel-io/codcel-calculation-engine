@@ -21,7 +21,7 @@ pub fn codcel_dec_2_oct(
     let number = number as i64;
 
     if !(MIN_NUMBER..=MAX_NUMBER).contains(&number) {
-        return Err("DEC2OCT: Decimal number must be between -536,870,912 and 536,870,911".into());
+        return Err("#NUM! DEC2OCT: Decimal number must be between -536,870,912 and 536,870,911".into());
     }
 
     // Convert to octal representation
@@ -35,7 +35,7 @@ pub fn codcel_dec_2_oct(
     // Apply zero-padding if 'places' is specified
     let result = if let Some(p) = places {
         if oct.len() > p as usize {
-            return Err("DEC2OCT: Number exceeds specified places length".into());
+            return Err("#NUM! DEC2OCT: Number exceeds specified places length".into());
         }
         format!("{:0>width$}", oct, width = p as usize)
     } else {
@@ -100,5 +100,11 @@ mod tests {
         // =DEC2OCT(100; 2) in German format
         let result = codcel_dec_2_oct(100, Some(2));
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn dec_2_oct_error_kind() {
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_dec_2_oct(536_870_912, None).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_dec_2_oct(64, Some(1)).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
     }
 }

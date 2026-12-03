@@ -19,7 +19,7 @@ pub fn codcel_rank_eq(
     order: Option<bool>,
 ) -> Result<i32, Box<dyn Error + Send + Sync>> {
     if values.is_empty() {
-        return Err("RANK.EQ: The values list cannot be empty.".into());
+        return Err("#N/A RANK.EQ: The values list cannot be empty.".into());
     }
 
     // Default to descending order if `order` is None
@@ -29,7 +29,7 @@ pub fn codcel_rank_eq(
     // one pass, rather than by sorting a copy on every call.
     if !values.iter().any(|v| v.is_nan()) {
         if !values.contains(&value) {
-            return Err("RANK.EQ: The value is not found in the list.".into());
+            return Err("#N/A RANK.EQ: The value is not found in the list.".into());
         }
         let above = values
             .iter()
@@ -53,7 +53,7 @@ pub fn codcel_rank_eq(
         }
     }
 
-    Err("RANK.EQ: The value is not found in the list.".into())
+    Err("#N/A RANK.EQ: The value is not found in the list.".into())
 }
 
 #[cfg(test)]
@@ -138,5 +138,13 @@ mod tests {
         let values = vec![7.0, 3.5, 3.5, 1.0, 2.0];
         let result = codcel_rank_eq(value, values, Some(false));
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_rank_eq_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =RANK.EQ(9,{1;2;3})
+        let err = codcel_rank_eq(9.0, vec![1.0, 2.0, 3.0], None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Na, "{err}");
     }
 }

@@ -18,12 +18,12 @@ pub fn codcel_bin_2_oct<S: AsRef<str>>(
 
     // Validate input length (max 10 digits in Excel)
     if binary_str.len() > 10 {
-        return Err("BIN2OCT: Binary number is too large".into());
+        return Err("#NUM! BIN2OCT: Binary number is too large".into());
     }
 
     // Validate binary string contains only 0s and 1s
     if !binary_str.chars().all(|c| c == '0' || c == '1') {
-        return Err("BIN2OCT: Invalid binary number".into());
+        return Err("#NUM! BIN2OCT: Invalid binary number".into());
     }
 
     // Handle empty string
@@ -34,13 +34,13 @@ pub fn codcel_bin_2_oct<S: AsRef<str>>(
     // Validate places parameter
     if let Some(p) = places {
         if !(1..=10).contains(&p) {
-            return Err("BIN2OCT: Places must be between 1 and 10".into());
+            return Err("#NUM! BIN2OCT: Places must be between 1 and 10".into());
         }
     }
 
     // Parse binary and apply 10-bit two's complement
     let raw_value = u64::from_str_radix(binary_str, 2)
-        .map_err(|_| "BIN2OCT: Failed to convert binary to decimal")?;
+        .map_err(|_| "#NUM! BIN2OCT: Failed to convert binary to decimal")?;
 
     let signed_value = if binary_str.len() == 10 && binary_str.starts_with('1') {
         raw_value as i64 - 1024
@@ -59,7 +59,7 @@ pub fn codcel_bin_2_oct<S: AsRef<str>>(
     if let Some(p) = places {
         let p = p as usize;
         if oct.len() > p && signed_value >= 0 {
-            return Err("BIN2OCT: Number exceeds specified places length".into());
+            return Err("#NUM! BIN2OCT: Number exceeds specified places length".into());
         }
         Ok(format!("{:0>width$}", oct, width = p.max(oct.len())))
     } else {
@@ -147,5 +147,11 @@ mod tests {
         // =BIN2OCT("1010"; 11) in German format
         let result = codcel_bin_2_oct("1010", Some(11));
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn bin_2_oct_error_kind() {
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_bin_2_oct("12", None).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_bin_2_oct("1", Some(11)).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
     }
 }

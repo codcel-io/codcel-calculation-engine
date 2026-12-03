@@ -18,11 +18,11 @@ pub fn codcel_slope(
     known_xs: Vec<f64>,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if known_ys.len() != known_xs.len() {
-        return Err("SLOPE: The length of known_ys and known_xs must be the same.".into());
+        return Err("#N/A SLOPE: The length of known_ys and known_xs must be the same.".into());
     }
 
     if known_ys.is_empty() {
-        return Err("SLOPE: Input arrays must not be empty.".into());
+        return Err("#N/A SLOPE: Input arrays must not be empty.".into());
     }
 
     let n = known_ys.len() as f64;
@@ -44,7 +44,7 @@ pub fn codcel_slope(
     }
 
     if sum_variance_x.total() == 0.0 {
-        return Err("SLOPE: Variance of x is zero, slope cannot be computed.".into());
+        return Err("#DIV/0! SLOPE: Variance of x is zero, slope cannot be computed.".into());
     }
 
     // Calculate slope
@@ -123,5 +123,20 @@ mod tests {
         let known_xs = vec![5.0, 5.0, 5.0, 5.0, 5.0];
         let result = codcel_slope(known_ys, known_xs);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_slope_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =SLOPE({1;2},{1})
+        let err = codcel_slope(vec![1.0, 2.0], vec![1.0]).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Na, "{err}");
+        // =SLOPE({1;2;3},{2;2;2})
+        let err = codcel_slope(vec![1.0, 2.0, 3.0], vec![2.0, 2.0, 2.0]).unwrap_err();
+        assert_eq!(
+            ExcelError::from_err(err.as_ref()),
+            ExcelError::Div0,
+            "{err}"
+        );
     }
 }

@@ -93,7 +93,7 @@ pub fn codcel_tocol(
     }
 
     if result.is_empty() {
-        return Err("TOCOL: All values were filtered out".into());
+        return Err("#CALC! TOCOL: All values were filtered out".into());
     }
 
     // Return as single column (each element is its own row)
@@ -220,5 +220,10 @@ mod tests {
     fn tocol_keeps_a_blank_cell_as_zero() {
         let array = vec![vec![Value::I32(1), Value::None]];
         assert_eq!(area(codcel_tocol(array, None, None).unwrap()), vec![vec![Value::I32(1)], vec![Value::F64(0.0)]]);
+    }
+
+    #[test]
+    fn tocol_error_kind() {
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_tocol(vec![vec![Value::None]], Some(1), None).unwrap_err().as_ref()), crate::excel_error::ExcelError::Calc);
     }
 }

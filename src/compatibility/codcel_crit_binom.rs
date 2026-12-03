@@ -21,19 +21,19 @@ pub fn codcel_crit_binom(
     alpha: f64,
 ) -> Result<i32, Box<dyn Error + Send + Sync>> {
     if trials < 0 {
-        return Err("CRITBINOM: Number of trials must be non-negative".into());
+        return Err("#NUM! CRITBINOM: Number of trials must be non-negative".into());
     }
 
     if !(0.0..=1.0).contains(&probability) {
-        return Err("CRITBINOM: Probability must be between 0 and 1".into());
+        return Err("#NUM! CRITBINOM: Probability must be between 0 and 1".into());
     }
 
     if !(0.0..=1.0).contains(&alpha) {
-        return Err("CRITBINOM: Alpha must be between 0 and 1".into());
+        return Err("#NUM! CRITBINOM: Alpha must be between 0 and 1".into());
     }
 
     let binomial = statrs::distribution::Binomial::new(probability, trials as u64)
-        .map_err(|_| "CRITBINOM: Unable to create binomial distribution")?;
+        .map_err(|_| "#NUM! CRITBINOM: Unable to create binomial distribution")?;
 
     let mut cumulative = CompensatedSum::new();
 
@@ -169,5 +169,12 @@ mod tests {
         // Alpha > 1 should return an error
         let result = codcel_crit_binom(10, 0.5, 1.1);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_crit_binom(-1, 0.5, 0.5).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

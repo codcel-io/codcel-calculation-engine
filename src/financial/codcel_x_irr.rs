@@ -39,10 +39,10 @@ pub fn codcel_x_irr(
         return Err("XIRR: Dates and cash flows cannot be empty.".into());
     }
     if dates.len() != cash_flows.len() {
-        return Err("XIRR: Dates and cash flows must have the same length.".into());
+        return Err("#NUM! XIRR: Dates and cash flows must have the same length.".into());
     }
     if cash_flows.iter().all(|&cash| cash >= 0.0) || cash_flows.iter().all(|&cash| cash <= 0.0) {
-        return Err("XIRR: Cash flows must contain at least one negative (outflow) and one positive (inflow) value.".into());
+        return Err("#NUM! XIRR: Cash flows must contain at least one negative (outflow) and one positive (inflow) value.".into());
     }
 
     // Excel measures every cash flow from the first date in the schedule, not the earliest, so
@@ -308,5 +308,17 @@ mod tests {
             None
         )
         .is_err());
+    }
+
+    #[test]
+    fn invalid_input_returns_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        #[allow(dead_code)]
+        fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
+            use chrono::TimeZone;
+            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+        }
+        let err = codcel_x_irr(vec![1.0, 2.0], vec![d(2024, 1, 1), d(2025, 1, 1)], None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

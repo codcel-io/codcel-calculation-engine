@@ -22,10 +22,10 @@ pub fn codcel_log_inv(
     // Validated here rather than left to LOGNORM.INV so the message names the function the
     // caller actually wrote.
     if !(p > 0.0 && p < 1.0) {
-        return Err("LOGINV: p must be between 0 and 1 (exclusive)".into());
+        return Err("#NUM! LOGINV: p must be between 0 and 1 (exclusive)".into());
     }
     if std_dev <= 0.0 {
-        return Err("LOGINV: standard deviation must be greater than 0".into());
+        return Err("#NUM! LOGINV: standard deviation must be greater than 0".into());
     }
 
     // LOGINV is the old name for LOGNORM.INV.
@@ -110,5 +110,12 @@ mod tests {
         // Negative standard deviation should return an error
         let result = codcel_log_inv(0.5, 3.0, -1.0);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_log_inv(0.0, 0.0, 0.0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

@@ -4,14 +4,14 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
-use statrs::function::erf::erf;
+// libm (musl) erf: correct to the last bit, as Excel is (statrs is off by 3E-14).
 use std::error::Error;
 
 /// Excel-compatible `ERF.PRECISE` that returns the error function integrated from 0 to x.
 /// - `x`: the upper integration bound.
 ///   Returns the error function value erf(x).
 pub fn codcel_erf_precise(x: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
-    Ok(erf(x))
+    Ok(libm::erf(x))
 }
 
 #[cfg(test)]

@@ -12,7 +12,7 @@ use std::error::Error;
 /// Returns log₁₀(value) or an error when value ≤ 0.
 pub fn codcel_log10(value: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if value <= 0.0 {
-        return Err("LOG10: Input must be a positive number".into());
+        return Err("#NUM! LOG10: Input must be a positive number".into());
     }
 
     Ok(crate::portable_math::log10(value))
@@ -76,5 +76,12 @@ mod tests {
         // =LOG10(-10) in German format (returns #NUM! error)
         let result = codcel_log10(-10.0);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_log10(0.0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

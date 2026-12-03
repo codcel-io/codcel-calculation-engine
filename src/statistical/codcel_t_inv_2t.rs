@@ -17,11 +17,12 @@ pub fn codcel_t_inv_2t(
     probability: f64,
     degrees_freedom: f64,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
+    crate::maths::check_values::check_distribution_parameters("T.INV.2T", &[degrees_freedom])?;
     if probability <= 0.0 || probability >= 1.0 {
-        return Err("T.INV.2T: Probability must be between 0 and 1 (exclusive).".into());
+        return Err("#NUM! T.INV.2T: Probability must be between 0 and 1 (exclusive).".into());
     }
     if degrees_freedom <= 0.0 {
-        return Err("T.INV.2T: Degrees of freedom must be greater than 0.".into());
+        return Err("#NUM! T.INV.2T: Degrees of freedom must be greater than 0.".into());
     }
 
     // For two-tailed, split the probability into one tail
@@ -119,5 +120,13 @@ mod tests {
         // Negative degrees of freedom should return an error
         let result = codcel_t_inv_2t(0.05, -1.0);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_t_inv_2t_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =T.INV.2T(0,1)
+        let err = codcel_t_inv_2t(0.0, 1.0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

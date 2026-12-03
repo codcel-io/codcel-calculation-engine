@@ -23,10 +23,10 @@ pub fn codcel_t_bill_price(
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // Validate inputs
     if discount <= 0.0 || discount >= 1.0 {
-        return Err("TBILLPRICE: Discount must be greater than 0 and less than 1.".into());
+        return Err("#NUM! TBILLPRICE: Discount must be greater than 0 and less than 1.".into());
     }
     if maturity <= settlement {
-        return Err("TBILLPRICE: Maturity date must be after settlement date.".into());
+        return Err("#NUM! TBILLPRICE: Maturity date must be after settlement date.".into());
     }
 
     // Calculate the number of days between settlement and maturity
@@ -34,7 +34,7 @@ pub fn codcel_t_bill_price(
 
     // Validate the number of days (Excel allows up to ~366 for leap years)
     if days <= 0.0 || days > 366.0 {
-        return Err("TBILLPRICE: The number of days between settlement and maturity must be greater than zero and less than or equal to 366.".into());
+        return Err("#NUM! TBILLPRICE: The number of days between settlement and maturity must be greater than zero and less than or equal to 366.".into());
     }
 
     // Calculate the T-bill price using the formula:
@@ -84,5 +84,17 @@ mod tests {
             .expect("valid test date");
         assert!(codcel_t_bill_price(settlement, maturity, 0.0).is_err());
         assert!(codcel_t_bill_price(settlement, maturity, 1.0).is_err());
+    }
+
+    #[test]
+    fn invalid_input_returns_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        #[allow(dead_code)]
+        fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
+            use chrono::TimeZone;
+            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+        }
+        let err = codcel_t_bill_price(d(2024, 1, 1), d(2024, 6, 1), 0.0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

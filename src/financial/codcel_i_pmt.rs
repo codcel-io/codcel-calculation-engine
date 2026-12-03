@@ -40,10 +40,10 @@ pub fn codcel_i_pmt(
         return Err("IPMT: Rate must be greater than -1".into());
     }
     if per < 1 || per > nper {
-        return Err("IPMT: Period must be between 1 and total number of periods".into());
+        return Err("#NUM! IPMT: Period must be between 1 and total number of periods".into());
     }
     if nper <= 0 {
-        return Err("IPMT: Number of periods must be positive".into());
+        return Err("#NUM! IPMT: Number of periods must be positive".into());
     }
 
     // Set default values for optional parameters
@@ -118,5 +118,17 @@ mod tests {
 
         // Type must be 0 or 1
         assert!(codcel_i_pmt(0.1, 1, 3, 1000.0, None, Some(2)).is_err());
+    }
+
+    #[test]
+    fn invalid_input_returns_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        #[allow(dead_code)]
+        fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
+            use chrono::TimeZone;
+            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+        }
+        let err = codcel_i_pmt(0.1, 11, 10, 1000.0, None, None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

@@ -16,7 +16,7 @@ pub fn codcel_geo_mean(values: Vec<f64>) -> Result<f64, Box<dyn Error + Send + S
         return Err("GEOMEAN: Input vector must not be empty.".into());
     }
     if values.iter().any(|&x| x <= 0.0) {
-        return Err("GEOMEAN: All input values must be greater than 0.".into());
+        return Err("#NUM! GEOMEAN: All input values must be greater than 0.".into());
     }
 
     let product: f64 = values.iter().product();
@@ -100,5 +100,13 @@ mod tests {
         let values: Vec<f64> = vec![];
         let result = codcel_geo_mean(values);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_geo_mean_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =GEOMEAN(1,0)
+        let err = codcel_geo_mean(vec![1.0, 0.0]).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

@@ -26,7 +26,7 @@ pub fn codcel_ddb(
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // Input validation
     if cost <= 0.0 || salvage < 0.0 || life <= 0.0 || period <= 0.0 {
-        return Err("DDB: Invalid input parameters".into());
+        return Err("#NUM! DDB: Invalid input parameters".into());
     }
     if period > life {
         return Ok(0.0);
@@ -101,5 +101,17 @@ mod tests {
         // Test with custom factor (1.5 instead of 2)
         let result = codcel_ddb(10000.0, 1000.0, 5.0, 1.0, Some(1.5)).unwrap();
         assert!((result - 3000.0).abs() < 0.01); // 30% of cost
+    }
+
+    #[test]
+    fn invalid_input_returns_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        #[allow(dead_code)]
+        fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
+            use chrono::TimeZone;
+            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+        }
+        let err = codcel_ddb(1000.0, 100.0, 0.0, 1.0, None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

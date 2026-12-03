@@ -22,7 +22,7 @@ pub fn codcel_m_irr(
     reinvest_rate: f64,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if cash_flows.len() < 2 {
-        return Err("MIRR: At least two cash flows are required".into());
+        return Err("#DIV/0! MIRR: At least two cash flows are required".into());
     }
 
     let n_periods = (cash_flows.len() - 1) as f64;
@@ -47,7 +47,7 @@ pub fn codcel_m_irr(
         .compensated_sum();
 
     if npv_negative == 0.0 {
-        return Err("MIRR: No negative cash flows found".into());
+        return Err("#DIV/0! MIRR: No negative cash flows found".into());
     }
 
     // Calculate future value of positive cash flows at reinvestment rate
@@ -58,7 +58,7 @@ pub fn codcel_m_irr(
         .compensated_sum();
 
     if fv_positive == 0.0 {
-        return Err("MIRR: No positive cash flows found".into());
+        return Err("#DIV/0! MIRR: No positive cash flows found".into());
     }
 
     // Calculate MIRR
@@ -453,5 +453,17 @@ mod tests {
 
         // No positive cash flows
         assert!(codcel_m_irr(vec![-100.0, -200.0, -300.0], 0.1, 0.12).is_err());
+    }
+
+    #[test]
+    fn invalid_input_returns_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        #[allow(dead_code)]
+        fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
+            use chrono::TimeZone;
+            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+        }
+        let err = codcel_m_irr(vec![1.0, 2.0, 3.0], 0.1, 0.1).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Div0, "{err}");
     }
 }

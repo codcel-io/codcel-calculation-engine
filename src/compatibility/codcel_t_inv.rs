@@ -17,17 +17,18 @@ pub fn codcel_t_inv(
     probability: f64,
     degrees_freedom: f64,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
+    crate::maths::check_values::check_distribution_parameters("TINV", &[degrees_freedom])?;
     if probability <= 0.0 || probability >= 1.0 {
-        return Err("TINV: Probability must be between 0 and 1 (exclusive).".into());
+        return Err("#NUM! TINV: Probability must be between 0 and 1 (exclusive).".into());
     }
     if degrees_freedom <= 0.0 {
-        return Err("TINV: Degrees of freedom must be greater than 0.".into());
+        return Err("#NUM! TINV: Degrees of freedom must be greater than 0.".into());
     }
 
     // One-tailed probability
     let one_tailed_p = 1.0 - probability / 2.0;
 
-    // Create a t-distribution
+    // Create a t-distribution with specified degrees of freedom
     let t_distribution = statrs::distribution::StudentsT::new(0.0, 1.0, degrees_freedom)?;
 
     // Calculate the inverse cumulative distribution function (inverse CDF or quantile)
@@ -134,5 +135,12 @@ mod tests {
         let inputs = vec![0.05, 10.0, 2.0];
         let result = codcel_t_inv_vec(inputs);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_t_inv(0.0, 0.0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

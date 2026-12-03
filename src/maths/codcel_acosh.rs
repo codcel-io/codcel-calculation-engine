@@ -13,7 +13,7 @@ use std::error::Error;
 pub fn codcel_acosh(value: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // Check if the number is less than 1.0
     if value < 1.0 {
-        Err(format!("ACOSH: Number {value:} supplied is less than 1").into())
+        Err(format!("#NUM! ACOSH: Number {value:} supplied is less than 1").into())
     } else {
         Ok(crate::portable_math::acosh(value))
     }
@@ -71,5 +71,12 @@ mod tests {
         // =ACOSH(-1) in German format - should return an error
         let result = codcel_acosh(-1.0);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_acosh(0.0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

@@ -30,29 +30,30 @@ pub fn codcel_hypgeom_dot_dist(
     let m = m.floor();
     let k = k.floor();
 
-    if k <= 0.0 {
-        return Err("HYPGEOM.DIST: k (population size) must be greater than 0.".into());
+    // An empty population is allowed: HYPGEOM.DIST(0, 0, 0, 0, FALSE) is 1 in Excel.
+    if k < 0.0 {
+        return Err("#NUM! HYPGEOM.DIST: k (population size) must not be negative.".into());
     }
     if x < 0.0 {
-        return Err("HYPGEOM.DIST: x must be non-negative.".into());
+        return Err("#NUM! HYPGEOM.DIST: x must be non-negative.".into());
     }
     if n < 0.0 || n > k {
         return Err(
-            "HYPGEOM.DIST: n (sample size) must be between 0 and k (population size).".into(),
+            "#NUM! HYPGEOM.DIST: n (sample size) must be between 0 and k (population size).".into(),
         );
     }
     if m < 0.0 || m > k {
         return Err(
-            "HYPGEOM.DIST: m (population successes) must be between 0 and k (population size)."
+            "#NUM! HYPGEOM.DIST: m (population successes) must be between 0 and k (population size)."
                 .into(),
         );
     }
     if x > n.min(m) {
-        return Err("HYPGEOM.DIST: x must be less than or equal to min(n, m).".into());
+        return Err("#NUM! HYPGEOM.DIST: x must be less than or equal to min(n, m).".into());
     }
     let lower_bound = (n + m - k).max(0.0);
     if x < lower_bound {
-        return Err("HYPGEOM.DIST: x is too small given n, m, and k.".into());
+        return Err("#NUM! HYPGEOM.DIST: x is too small given n, m, and k.".into());
     }
 
     let x_int = x as u64;
@@ -144,5 +145,13 @@ mod tests {
         let result = codcel_hypgeom_dot_dist(1.9, 4.7, 8.3, 20.1, false).unwrap();
         let expected = codcel_hypgeom_dot_dist(1.0, 4.0, 8.0, 20.0, false).unwrap();
         assert!((result - expected).abs() < 1e-10);
+    }
+
+    #[test]
+    fn test_hypgeom_dot_dist_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =HYPGEOM.DIST(1,4,2,0,FALSE)
+        let err = codcel_hypgeom_dot_dist(1.0, 4.0, 2.0, 0.0, false).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

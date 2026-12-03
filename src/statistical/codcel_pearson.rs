@@ -18,10 +18,10 @@ pub fn codcel_pearson(
     array2: Vec<f64>,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if array1.len() != array2.len() {
-        return Err("PEARSON: Both arrays must have the same length.".into());
+        return Err("#N/A PEARSON: Both arrays must have the same length.".into());
     }
     if array1.is_empty() || array2.is_empty() {
-        return Err("PEARSON: Input arrays must not be empty.".into());
+        return Err("#N/A PEARSON: Input arrays must not be empty.".into());
     }
 
     let len = array1.len() as f64;
@@ -45,7 +45,7 @@ pub fn codcel_pearson(
 
     // Handle edge cases for zero variance
     if variance1.total() == 0.0 || variance2.total() == 0.0 {
-        return Err("PEARSON: One of the inputs has zero variance.".into());
+        return Err("#DIV/0! PEARSON: One of the inputs has zero variance.".into());
     }
 
     // Pearson correlation coefficient
@@ -138,5 +138,20 @@ mod tests {
         let array2 = vec![1.0, 2.0, 3.0, 4.0, 5.0];
         let result = codcel_pearson(array1, array2);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_pearson_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =PEARSON({1;2},{1})
+        let err = codcel_pearson(vec![1.0, 2.0], vec![1.0]).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Na, "{err}");
+        // =PEARSON({1;2;3},{2;2;2})
+        let err = codcel_pearson(vec![1.0, 2.0, 3.0], vec![2.0, 2.0, 2.0]).unwrap_err();
+        assert_eq!(
+            ExcelError::from_err(err.as_ref()),
+            ExcelError::Div0,
+            "{err}"
+        );
     }
 }

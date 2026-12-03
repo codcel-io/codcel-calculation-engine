@@ -20,7 +20,7 @@ pub fn codcel_t_dot_dist(
     cumulative: bool,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if degrees_freedom <= 0.0 {
-        return Err("T.DIST: Degrees of freedom must be greater than 0.".into());
+        return Err("#NUM! T.DIST: Degrees of freedom must be greater than 0.".into());
     }
 
     if cumulative {
@@ -119,5 +119,13 @@ mod tests {
         // Negative degrees of freedom should return an error
         let result = codcel_t_dot_dist(2.0, -5.0, true);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_t_dot_dist_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =T.DIST(1,0,TRUE)
+        let err = codcel_t_dot_dist(1.0, 0.0, true).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

@@ -16,7 +16,7 @@ use super::order_statistic::select_ascending;
 pub fn codcel_large(values: Vec<f64>, k: i32) -> Result<f64, Box<dyn Error + Send + Sync>> {
     let k = k as usize;
     if k < 1 || k > values.len() {
-        return Err("LARGE: k is out of the range of the input values.".into());
+        return Err("#NUM! LARGE: k is out of the range of the input values.".into());
     }
 
     // The k-th largest is the (len - k)-th smallest: selected, not sorted, where that gives the
@@ -122,5 +122,13 @@ mod tests {
         let values = vec![1.0, 2.0, 3.0, 4.0, 5.0];
         let result = codcel_large(values, -1);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_large_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =LARGE({1;2;3},0)
+        let err = codcel_large(vec![1.0, 2.0, 3.0], 0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

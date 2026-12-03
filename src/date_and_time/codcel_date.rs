@@ -24,7 +24,7 @@ pub fn codcel_date(
 
     // Validate year range (Excel's limitation)
     if !(1..=9999).contains(&year) {
-        return Err("Year must be between 1 and 9999".into());
+        return Err("#NUM! DATE: Year must be between 1 and 9999".into());
     }
 
     // Adjust month if out of standard range
@@ -70,7 +70,7 @@ pub fn codcel_date(
     // Create final date
     match NaiveDate::from_ymd_opt(year, month as u32, day as u32) {
         Some(final_date) => Ok(Utc.from_utc_datetime(&final_date.and_time(NaiveTime::MIN))),
-        None => Err("Invalid date calculation".into()),
+        None => Err("#NUM! DATE: Invalid date calculation".into()),
     }
 }
 
@@ -144,5 +144,17 @@ mod tests {
         // =DATE(10000; 5; 15) in German format
         let result = codcel_date(10000, 5, 15);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn invalid_input_returns_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        #[allow(dead_code)]
+        fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
+            use chrono::TimeZone;
+            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+        }
+        let err = codcel_date(10000, 1, 1).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

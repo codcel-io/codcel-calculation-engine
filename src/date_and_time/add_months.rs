@@ -52,7 +52,7 @@ pub fn add_months(
     };
 
     let shifted = NaiveDate::from_ymd_opt(year, month, day)
-        .ok_or_else(|| format!("Date {year}-{month:02}-{day:02} is outside the usable range"))?;
+        .ok_or_else(|| format!("#NUM! Date {year}-{month:02}-{day:02} is outside the usable range"))?;
     Ok(Utc.from_utc_datetime(&shifted.and_time(NaiveTime::MIN)))
 }
 
@@ -99,5 +99,17 @@ mod tests {
     fn reports_an_error_instead_of_panicking_out_of_range() {
         // Previously `LocalResult::unwrap()`, which aborted the process.
         assert!(add_months(date(2024, 1, 15), i32::MAX / 2).is_err());
+    }
+
+    #[test]
+    fn invalid_input_returns_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        #[allow(dead_code)]
+        fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
+            use chrono::TimeZone;
+            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+        }
+        let err = add_months(d(2024, 1, 15), i32::MAX / 2).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

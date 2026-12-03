@@ -30,7 +30,7 @@ pub fn codcel_im_exp(
                 use_excel_rounding,
             ));
         }
-        return Err("IMEXP: Invalid real number format".into());
+        return Err("#NUM! IMEXP: Invalid real number format".into());
     }
 
     // Parse out the real and imaginary parts
@@ -121,5 +121,10 @@ mod tests {
         // =IMEXP("not_a_complex_number") in German format
         let result = codcel_im_exp("not_a_complex_number".to_string(), ".", true);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn im_exp_error_kind() {
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_im_exp("abc".to_string(), ".", true).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
     }
 }

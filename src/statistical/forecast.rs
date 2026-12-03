@@ -1310,7 +1310,7 @@ pub(super) fn preprocess_data(
     let (agg_timeline, agg_values) = aggregate_duplicates(&pairs, aggregation);
 
     if agg_timeline.len() < 2 {
-        return Err("FORECAST.ETS: need at least 2 unique timeline points.".into());
+        return Err("#NUM! FORECAST.ETS: need at least 2 unique timeline points.".into());
     }
 
     // Detect monthly dates: all dates on the same day-of-month
@@ -1376,7 +1376,7 @@ pub(super) fn convert_x_to_months(serial: f64, _month_day: i32, dates: DateSeman
 /// Compute minimum positive step in a sorted timeline.
 pub(super) fn compute_min_step(timeline: &[f64]) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if timeline.len() < 2 {
-        return Err("FORECAST.ETS: need at least 2 timeline points to compute step.".into());
+        return Err("#NUM! FORECAST.ETS: need at least 2 timeline points to compute step.".into());
     }
 
     let mut min_step = f64::MAX;
@@ -1388,7 +1388,7 @@ pub(super) fn compute_min_step(timeline: &[f64]) -> Result<f64, Box<dyn Error + 
     }
 
     if min_step == f64::MAX || min_step <= 0.0 {
-        return Err("FORECAST.ETS: timeline must be strictly increasing.".into());
+        return Err("#NUM! FORECAST.ETS: timeline must be strictly increasing.".into());
     }
 
     Ok(min_step)

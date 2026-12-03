@@ -34,7 +34,7 @@ pub fn codcel_time(
         normalized_minute as u32,
         normalized_second as u32,
     )
-    .ok_or_else(|| format!("Error: Invalid time components after {hour}:{minute}:{second}").into())
+    .ok_or_else(|| format!("#NUM! TIME: Invalid time components after {hour}:{minute}:{second}").into())
 }
 
 #[cfg(test)]

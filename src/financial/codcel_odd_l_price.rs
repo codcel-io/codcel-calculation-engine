@@ -47,27 +47,27 @@ pub fn codcel_odd_l_price(
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // Validate inputs
     if settlement >= maturity {
-        return Err("ODDLPRICE: Settlement date must be before maturity date".into());
+        return Err("#NUM! ODDLPRICE: Settlement date must be before maturity date".into());
     }
     if last_interest > settlement {
         return Err(
-            "ODDLPRICE: Last interest date must be before or equal to settlement date".into(),
+            "#NUM! ODDLPRICE: Last interest date must be before or equal to settlement date".into(),
         );
     }
     if rate < 0.0 {
-        return Err("ODDLPRICE: Rate cannot be negative".into());
+        return Err("#NUM! ODDLPRICE: Rate cannot be negative".into());
     }
 
     if redemption <= 0.0 {
-        return Err("ODDLPRICE: Redemption value must be positive".into());
+        return Err("#NUM! ODDLPRICE: Redemption value must be positive".into());
     }
     if ![1, 2, 4].contains(&frequency) {
-        return Err("ODDLPRICE: Frequency must be 1, 2, or 4".into());
+        return Err("#NUM! ODDLPRICE: Frequency must be 1, 2, or 4".into());
     }
 
     let basis = basis.unwrap_or(0);
     if !(0..=4).contains(&basis) {
-        return Err("ODDLPRICE: Basis must be between 0 and 4".into());
+        return Err("#NUM! ODDLPRICE: Basis must be between 0 and 4".into());
     }
 
     let freq = frequency as f64;
@@ -1127,5 +1127,17 @@ mod tests {
             Some(0)
         )
         .is_err());
+    }
+
+    #[test]
+    fn invalid_input_returns_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        #[allow(dead_code)]
+        fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
+            use chrono::TimeZone;
+            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+        }
+        let err = codcel_odd_l_price(d(2030, 1, 1), d(2024, 1, 1), d(2023, 1, 1), 0.05, 0.05, 100.0, 2, None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

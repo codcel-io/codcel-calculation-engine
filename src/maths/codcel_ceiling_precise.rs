@@ -17,8 +17,9 @@ pub fn codcel_ceiling_precise(
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     let significance = significance.unwrap_or(1.0).abs();
 
+    // Excel returns 0 for a significance of 0 (=CEILING.PRECISE(2.5, 0) is 0).
     if significance == 0.0 {
-        return Err("CEILING.PRECISE: Significance cannot be zero.".into());
+        return Ok(0.0);
     }
 
     let quotient = number / significance;
@@ -104,9 +105,7 @@ mod tests {
 
     #[test]
     fn test_ceiling_precise_zero_significance() {
-        // =CEILING.PRECISE(2.5, 0) in US format - should return an error
-        // =CEILING.PRECISE(2,5; 0) in German format - should return an error
-        let result = codcel_ceiling_precise(2.5, Some(0.0));
-        assert!(result.is_err());
+        // =CEILING.PRECISE(2.5, 0) is 0 in Excel.
+        assert_eq!(codcel_ceiling_precise(2.5, Some(0.0)).unwrap(), 0.0);
     }
 }

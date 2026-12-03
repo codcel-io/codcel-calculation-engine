@@ -35,7 +35,7 @@ pub fn codcel_take(
     // Validate rows
     if let Some(r) = rows {
         if r == 0 {
-            return Err("TAKE: Rows argument must not be zero".into());
+            return Err("#CALC! TAKE: Rows argument must not be zero".into());
         }
         let abs_rows = r.unsigned_abs() as usize;
         if abs_rows > total_rows {
@@ -46,7 +46,7 @@ pub fn codcel_take(
     // Validate columns
     if let Some(cols) = columns {
         if cols == 0 {
-            return Err("TAKE: Columns argument must not be zero".into());
+            return Err("#CALC! TAKE: Columns argument must not be zero".into());
         }
         let abs_cols = cols.unsigned_abs() as usize;
         if abs_cols > total_cols {
@@ -298,5 +298,10 @@ mod tests {
         assert_eq!(result.len(), 2);
         assert_eq!(i(&result[0][0]), 20);
         assert_eq!(i(&result[1][0]), 30);
+    }
+
+    #[test]
+    fn take_error_kind() {
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_take(vec![vec![Value::I32(1)]], Some(0), None).unwrap_err().as_ref()), crate::excel_error::ExcelError::Calc);
     }
 }

@@ -11,7 +11,7 @@ use std::error::Error;
 /// Uses the logarithm of factorial to avoid overflow with large numbers.
 pub(crate) fn ln_binomial_coefficient(n: i32, k: i32) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if k < 0 || k > n {
-        return Err("Invalid binomial coefficient parameters".into());
+        return Err("#NUM! Invalid binomial coefficient parameters".into());
     }
 
     // Use symmetry to reduce computation: C(n,k) = C(n,n-k)
@@ -32,4 +32,17 @@ pub(crate) fn ln_binomial_coefficient(n: i32, k: i32) -> Result<f64, Box<dyn Err
     }
 
     Ok(ln_result.total())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::excel_error::ExcelError;
+
+    #[test]
+    fn test_ln_binomial_coefficient_error_kind() {
+        // k > n, as for =BINOM.DIST(3,2,0.5,FALSE)
+        let err = ln_binomial_coefficient(2, 3).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+    }
 }

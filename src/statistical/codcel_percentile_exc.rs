@@ -15,11 +15,11 @@ use std::error::Error;
 /// or an error when the array is empty or k is out of range.
 pub fn codcel_percentile_exc(array: Vec<f64>, k: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if array.is_empty() {
-        return Err("PERCENTILE.EXC: Input array must not be empty.".into());
+        return Err("#NUM! PERCENTILE.EXC: Input array must not be empty.".into());
     }
 
     if k <= 0.0 || k >= 1.0 {
-        return Err("PERCENTILE.EXC: k must be between 0 and 1 (exclusive).".into());
+        return Err("#NUM! PERCENTILE.EXC: k must be between 0 and 1 (exclusive).".into());
     }
 
     let mut sorted_array = array;
@@ -34,11 +34,11 @@ pub fn codcel_percentile_exc(array: Vec<f64>, k: f64) -> Result<f64, Box<dyn Err
     let pos = k * (n + 1.0);
 
     if pos <= 1.0 {
-        return Err("PERCENTILE.EXC: k is too small for the given array.".into());
+        return Err("#NUM! PERCENTILE.EXC: k is too small for the given array.".into());
     }
 
     if pos >= n {
-        return Err("PERCENTILE.EXC: k is too large for the given array.".into());
+        return Err("#NUM! PERCENTILE.EXC: k is too large for the given array.".into());
     }
 
     let lower_index = pos.floor() as usize - 1;
@@ -144,5 +144,13 @@ mod tests {
         ];
         let result = codcel_percentile_exc(array, 0.4).unwrap();
         assert!((result - 6.4).abs() < 0.0001);
+    }
+
+    #[test]
+    fn test_percentile_exc_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =PERCENTILE.EXC({1;2;3},0)
+        let err = codcel_percentile_exc(vec![1.0, 2.0, 3.0], 0.0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

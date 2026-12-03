@@ -27,7 +27,7 @@ pub fn codcel_beta_dist(
     let b = b.unwrap_or(1.0);
 
     if x < a || x > b || alpha <= 0.0 || beta <= 0.0 {
-        return Err(format!("BETADIST: Invalid input parameters x={x:}, alpha={alpha:}, beta={beta:}, cumulative={cumulative:} a={a:}, b={b:}").into());
+        return Err(format!("#NUM! BETADIST: Invalid input parameters x={x:}, alpha={alpha:}, beta={beta:}, cumulative={cumulative:} a={a:}, b={b:}").into());
     }
 
     let scaled_x = (x - a) / (b - a); // Rescale x to [0, 1]
@@ -138,5 +138,13 @@ mod tests {
         // =BETA.DIST(0,5;2;-1;TRUE) in German format (returns #NUM! error)
         let result = codcel_beta_dist(0.5, 2.0, -1.0, true, None, None);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_beta_dist_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =BETA.DIST(2,1,1,TRUE)
+        let err = codcel_beta_dist(2.0, 1.0, 1.0, true, None, None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

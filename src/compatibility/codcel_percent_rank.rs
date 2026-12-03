@@ -17,14 +17,14 @@ pub fn codcel_percent_rank(
     significance: Option<i32>,
 ) -> Result<f64, Box<dyn std::error::Error + Send + Sync>> {
     if array.is_empty() {
-        return Err("PERCENTRANK: Array cannot be empty".into());
+        return Err("#NUM! PERCENTRANK: Array cannot be empty".into());
     }
 
     let mut sorted_array = array.clone();
     sorted_array.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
 
     if value < sorted_array[0] || value > sorted_array[sorted_array.len() - 1] {
-        return Err("PERCENTRANK: Value is outside the bounds of the array".into());
+        return Err("#N/A PERCENTRANK: Value is outside the bounds of the array".into());
     }
 
     let mut rank = None;
@@ -42,7 +42,7 @@ pub fn codcel_percent_rank(
 
     let percentage = rank
         .map(|r| r / (sorted_array.len() as f64 - 1.0))
-        .ok_or("PERCENTRANK: Unable to calculate rank")?;
+        .ok_or("#N/A PERCENTRANK: Unable to calculate rank")?;
 
     let sig = significance.unwrap_or(3);
     let factor = 10f64.powi(sig);
@@ -116,5 +116,14 @@ mod tests {
         // =PERCENTRANK({1;2;3;4;5}; 6) in German format
         let result = codcel_percent_rank(vec![1.0, 2.0, 3.0, 4.0, 5.0], 6.0, None);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_percent_rank(vec![1.0, 2.0, 3.0], 4.0, None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Na, "{err}");
+        let err = codcel_percent_rank(vec![], 1.0, None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

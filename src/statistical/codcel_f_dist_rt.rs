@@ -16,20 +16,22 @@ use std::error::Error;
 pub fn codcel_f_dist_rt(x: f64, df1: f64, df2: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // Input validation
     if x < 0.0 {
-        return Err("F.DIST.RT: x must be non-negative.".into());
+        return Err("#NUM! F.DIST.RT: x must be non-negative.".into());
     }
     if df1 <= 0.0 {
-        return Err("F.DIST.RT: df1 (numerator degrees of freedom) must be greater than 0.".into());
+        return Err(
+            "#NUM! F.DIST.RT: df1 (numerator degrees of freedom) must be greater than 0.".into(),
+        );
     }
     if df2 <= 0.0 {
         return Err(
-            "F.DIST.RT: df2 (denominator degrees of freedom) must be greater than 0.".into(),
+            "#NUM! F.DIST.RT: df2 (denominator degrees of freedom) must be greater than 0.".into(),
         );
     }
 
     // Calculate the F distribution
     let f_dist = statrs::distribution::FisherSnedecor::new(df1, df2)
-        .map_err(|_| "F.DIST.RT: Error creating F distribution.")?;
+        .map_err(|_| "#NUM! F.DIST.RT: Error creating F distribution.")?;
 
     // Right-tailed probability (1 - CDF)
     Ok(1.0 - f_dist.cdf(x))
@@ -168,5 +170,13 @@ mod tests {
         let inputs = vec![2.0, 5.0];
         let result = codcel_f_dist_rt_vec(inputs);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_f_dist_rt_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =F.DIST.RT(-1,1,1)
+        let err = codcel_f_dist_rt(-1.0, 1.0, 1.0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

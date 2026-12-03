@@ -21,11 +21,11 @@ pub fn codcel_norm_inv(
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // Excel gives #NUM! at both endpoints, where the result is infinite.
     if !(probability > 0.0 && probability < 1.0) {
-        return Err("NORMINV: Probability must be between 0 and 1 exclusive".into());
+        return Err("#NUM! NORMINV: Probability must be between 0 and 1 exclusive".into());
     }
 
     if std_dev <= 0.0 {
-        return Err("NORMINV: Standard deviation must be greater than 0".into());
+        return Err("#NUM! NORMINV: Standard deviation must be greater than 0".into());
     }
 
     Ok(mean + std_dev * std_normal_inv(probability))
@@ -136,5 +136,12 @@ mod tests {
         // =NORMINV(0,5; 0; 0) in German format
         let result = codcel_norm_inv(0.5, 0.0, 0.0);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_norm_inv(0.0, 0.0, 0.0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

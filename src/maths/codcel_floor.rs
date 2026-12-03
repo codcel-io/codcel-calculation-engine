@@ -12,13 +12,17 @@ use std::error::Error;
 ///
 /// Returns the rounded value or an error when significance is zero or signs conflict.
 pub fn codcel_floor(number: f64, significance: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
+    // Excel: FLOOR(0, 0) is 0; any other number with a significance of 0 is #DIV/0!.
+    if significance == 0.0 && number == 0.0 {
+        return Ok(0.0);
+    }
     if significance == 0.0 {
-        return Err("FLOOR: Significance cannot be zero".into());
+        return Err("#DIV/0! FLOOR: Significance cannot be zero".into());
     }
 
     // Excel returns an error only when number is positive and significance is negative
     if number > 0.0 && significance < 0.0 {
-        return Err("FLOOR: Significance must be positive if number is positive".into());
+        return Err("#NUM! FLOOR: Significance must be positive if number is positive".into());
     }
 
     Ok((number / significance).floor() * significance)
@@ -87,10 +91,20 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "FLOOR: Significance cannot be zero")]
+    #[should_panic(expected = "#DIV/0! FLOOR: Significance cannot be zero")]
     fn test_floor_zero_significance() {
+        assert_eq!(codcel_floor(0.0, 0.0).unwrap(), 0.0);
         // =FLOOR(2.5, 0) in US format - should return an error
         // =FLOOR(2,5; 0) in German format - should return an error
         let _ = codcel_floor(2.5, 0.0).unwrap();
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_floor(5.0, 0.0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Div0, "{err}");
+        let err = codcel_floor(5.0, -1.0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

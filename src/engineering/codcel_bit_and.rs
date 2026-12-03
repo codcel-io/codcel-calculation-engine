@@ -12,7 +12,7 @@ use std::error::Error;
 ///   Returns the bitwise AND result, or an error when either operand is negative.
 pub fn codcel_bit_and(n1: i32, n2: i32) -> Result<i32, Box<dyn Error + Send + Sync>> {
     if n1 < 0 || n2 < 0 {
-        return Err("BITAND: Both numbers must be non-negative".into());
+        return Err("#NUM! BITAND: Both numbers must be non-negative".into());
     }
 
     Ok(n1 & n2)
@@ -92,5 +92,10 @@ mod tests {
         // =BITAND(13; 25; 7) in German format (invalid in Excel)
         let result = codcel_bit_and_vec(vec![13, 25, 7]);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn bit_and_error_kind() {
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_bit_and(-1, 1).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
     }
 }

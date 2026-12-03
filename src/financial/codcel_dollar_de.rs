@@ -19,7 +19,9 @@ pub fn codcel_dollar_de(
     fraction: i32,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if fraction <= 0 {
-        return Err("DOLLARDE: Fraction must be greater than 0".into());
+        // Excel: a negative fraction is #NUM!, a zero fraction is #DIV/0!.
+        let kind = if fraction < 0 { "#NUM!" } else { "#DIV/0!" };
+        return Err(format!("{kind} DOLLARDE: Fraction must be greater than 0").into());
     }
 
     let sign = if fractional_dollar < 0.0 { -1.0 } else { 1.0 };
@@ -51,5 +53,19 @@ mod tests {
         // Test with larger fraction (32)
         let result = codcel_dollar_de(1.02, 32).unwrap();
         assert!((result - 1.0625).abs() < 0.0001); // 1.02 in thirty-seconds is 1.0625 in decimal
+    }
+
+    #[test]
+    fn invalid_input_returns_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        #[allow(dead_code)]
+        fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
+            use chrono::TimeZone;
+            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+        }
+        let err = codcel_dollar_de(1.02, 0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Div0, "{err}");
+        let err = codcel_dollar_de(1.02, -1).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

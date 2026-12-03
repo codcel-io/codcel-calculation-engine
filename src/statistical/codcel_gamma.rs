@@ -13,7 +13,7 @@ use std::error::Error;
 /// or an error when x is a non-positive integer.
 pub fn codcel_gamma(x: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if x <= 0.0 && x == x.floor() {
-        return Err("GAMMA: x must not be a non-positive integer.".into());
+        return Err("#NUM! GAMMA: x must not be a non-positive integer.".into());
     }
 
     Ok(libm::tgamma(x))
@@ -96,5 +96,13 @@ mod tests {
         let inputs = vec![2.5, 3.0];
         let result = codcel_gamma_vec(inputs);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_gamma_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =GAMMA(0)
+        let err = codcel_gamma(0.0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

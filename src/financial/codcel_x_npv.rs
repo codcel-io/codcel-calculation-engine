@@ -27,10 +27,10 @@ pub fn codcel_x_npv(
         return Err("XNPV: Dates and cash flows cannot be empty.".into());
     }
     if dates.len() != cash_flows.len() {
-        return Err("XNPV: Dates and cash flows must have the same length.".into());
+        return Err("#NUM! XNPV: Dates and cash flows must have the same length.".into());
     }
     if rate < -1.0 {
-        return Err("XNPV: Discount rate must be greater than or equal to -100%.".into());
+        return Err("#NUM! XNPV: Discount rate must be greater than or equal to -100%.".into());
     }
 
     // Reference date (the first date in the series)
@@ -395,5 +395,17 @@ mod tests {
             ],
         )
         .is_err());
+    }
+
+    #[test]
+    fn invalid_input_returns_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        #[allow(dead_code)]
+        fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
+            use chrono::TimeZone;
+            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+        }
+        let err = codcel_x_npv(0.1, vec![1.0, 2.0], vec![d(2024, 1, 1)]).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

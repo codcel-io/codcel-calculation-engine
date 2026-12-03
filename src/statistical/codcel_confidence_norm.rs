@@ -21,14 +21,14 @@ pub fn codcel_confidence_norm(
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // Input validation. The bound is exclusive at both ends: alpha = 0 has no finite z-score.
     if !(alpha > 0.0 && alpha < 1.0) {
-        return Err("CONFIDENCE.NORM: Alpha must be in the range (0, 1).".into());
+        return Err("#NUM! CONFIDENCE.NORM: Alpha must be in the range (0, 1).".into());
     }
     if standard_deviation <= 0.0 {
-        return Err("CONFIDENCE.NORM: Standard deviation must be greater than 0.".into());
+        return Err("#NUM! CONFIDENCE.NORM: Standard deviation must be greater than 0.".into());
     }
     // Guards negative sizes too, which would otherwise reach sqrt() and return NaN.
     if size < 1 {
-        return Err("CONFIDENCE.NORM: Sample size must be greater than 0.".into());
+        return Err("#NUM! CONFIDENCE.NORM: Sample size must be greater than 0.".into());
     }
 
     // Calculate the z-score for the given alpha
@@ -105,5 +105,13 @@ mod tests {
         // Zero sample size
         let result = codcel_confidence_norm(0.05, 2.5, 0);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_confidence_norm_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =CONFIDENCE.NORM(0,1,10)
+        let err = codcel_confidence_norm(0.0, 1.0, 10).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

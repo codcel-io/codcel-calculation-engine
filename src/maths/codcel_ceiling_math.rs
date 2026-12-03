@@ -21,8 +21,9 @@ pub fn codcel_ceiling_math(
     check_value_f64("CEILING.MATH", number)?;
     let significance = significance.unwrap_or(1.0);
 
+    // Excel returns 0 for a significance of 0 (=CEILING.MATH(2.5, 0) is 0).
     if significance == 0.0 {
-        return Err("CEILING.MATH: Significance cannot be zero.".into());
+        return Ok(0.0);
     }
 
     Ok(if mode.unwrap_or(0) != 0 && number < 0.0 {
@@ -94,9 +95,7 @@ mod tests {
 
     #[test]
     fn test_ceiling_math_zero_significance() {
-        // =CEILING.MATH(2.5, 0) in US format - should return an error
-        // =CEILING.MATH(2,5; 0) in German format - should return an error
-        let result = codcel_ceiling_math(2.5, Some(0.0), None);
-        assert!(result.is_err());
+        // =CEILING.MATH(2.5, 0) is 0 in Excel.
+        assert_eq!(codcel_ceiling_math(2.5, Some(0.0), None).unwrap(), 0.0);
     }
 }

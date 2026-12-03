@@ -30,16 +30,16 @@ pub fn codcel_received(
 
     // Validate inputs
     if investment <= 0.0 {
-        return Err("RECEIVED: Investment must be greater than zero.".into());
+        return Err("#NUM! RECEIVED: Investment must be greater than zero.".into());
     }
     if discount <= 0.0 || discount >= 1.0 {
-        return Err("RECEIVED: Discount must be greater than 0 and less than 1.".into());
+        return Err("#NUM! RECEIVED: Discount must be greater than 0 and less than 1.".into());
     }
     if maturity <= settlement {
-        return Err("RECEIVED: Maturity date must be after settlement date.".into());
+        return Err("#NUM! RECEIVED: Maturity date must be after settlement date.".into());
     }
     if !(0..=4).contains(&basis) {
-        return Err("RECEIVED: Basis must be between 0 and 4.".into());
+        return Err("#NUM! RECEIVED: Basis must be between 0 and 4.".into());
     }
 
     let year_frac = codcel_year_frac(settlement, maturity, Some(basis))?;
@@ -132,5 +132,17 @@ mod tests {
 
         // Invalid basis
         assert!(codcel_received(settlement, maturity, 1000.0, 0.05, Some(5)).is_err());
+    }
+
+    #[test]
+    fn invalid_input_returns_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        #[allow(dead_code)]
+        fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
+            use chrono::TimeZone;
+            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+        }
+        let err = codcel_received(d(2024, 1, 1), d(2025, 1, 1), 0.0, 0.05, None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

@@ -18,11 +18,11 @@ use std::error::Error;
 pub fn codcel_rri(nper: f64, pv: f64, fv: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // Validate inputs
     if nper <= 0.0 {
-        return Err("RRI: The number of periods (nper) must be greater than zero.".into());
+        return Err("#NUM! RRI: The number of periods (nper) must be greater than zero.".into());
     }
     if pv <= 0.0 || fv <= 0.0 {
         return Err(
-            "RRI: Both present value (pv) and future value (fv) must be greater than zero.".into(),
+            "#NUM! RRI: Both present value (pv) and future value (fv) must be greater than zero.".into(),
         );
     }
 
@@ -84,5 +84,17 @@ mod tests {
         // Test vector with wrong number of parameters
         let result = codcel_rri_vec(vec![10.0, 1000.0]);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn invalid_input_returns_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        #[allow(dead_code)]
+        fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
+            use chrono::TimeZone;
+            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+        }
+        let err = codcel_rri(0.0, 100.0, 200.0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

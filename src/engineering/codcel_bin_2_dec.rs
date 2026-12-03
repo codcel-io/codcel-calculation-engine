@@ -19,7 +19,7 @@ pub fn codcel_bin_2_dec<S: AsRef<str>>(binary: S) -> Result<i32, Box<dyn Error +
     // Handle negative binary numbers (two's complement notation with up to 10 bits)
     let is_negative = binary.starts_with('1') && binary.len() == 10;
     let unsigned_value = i32::from_str_radix(binary, 2)
-        .map_err(|_| "BIN2DEC: Invalid binary string, must only contain 0s and 1s")?;
+        .map_err(|_| "#NUM! BIN2DEC: Invalid binary string, must only contain 0s and 1s")?;
 
     if is_negative {
         // For a 10-bit two's complement binary, subtract 2^10 to obtain the signed value
@@ -92,5 +92,10 @@ mod tests {
         // =BIN2DEC("") in German format
         let result = codcel_bin_2_dec("");
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn bin_2_dec_error_kind() {
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_bin_2_dec("102").unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
     }
 }

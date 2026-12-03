@@ -23,7 +23,7 @@ pub fn codcel_power(base: f64, exponent: f64) -> Result<f64, Box<dyn Error + Sen
 
     // Special case: negative base with a fractional exponent is invalid
     if base < 0.0 && exponent.fract() != 0.0 {
-        return Err("POWER: Negative base with a fractional exponent is not allowed".into());
+        return Err("#NUM! POWER: Negative base with a fractional exponent is not allowed".into());
     }
 
     // Calculate the power
@@ -143,5 +143,12 @@ mod tests {
         // =POWER(2) in German format (returns #VALUE! error)
         let result = codcel_power_vec(vec![2.0]);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_power(-8.0, 0.5).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

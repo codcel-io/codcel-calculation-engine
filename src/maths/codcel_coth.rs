@@ -13,7 +13,7 @@ use std::error::Error;
 pub fn codcel_coth(x: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // Hyperbolic cotangent is undefined for x = 0
     if x == 0.0 {
-        return Err("COTH is undefined for x = 0".into());
+        return Err("#DIV/0! COTH is undefined for x = 0".into());
     }
 
     // Calculate coth(x) using the formula: cosh(x) / sinh(x)
@@ -90,5 +90,12 @@ mod tests {
         // COTH is an odd function, so COTH(-x) = -COTH(x)
         let epsilon = 1e-14;
         assert!((result_positive + result_negative).abs() < epsilon);
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_coth(0.0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Div0, "{err}");
     }
 }

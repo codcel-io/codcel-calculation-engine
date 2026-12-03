@@ -14,7 +14,7 @@ pub fn codcel_atanh(value: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // Check if the number is within the valid range for the atanh function
     if value <= -1.0 || value >= 1.0 {
         Err(
-            format!("ATANH: Number {value:} supplied is outside the exclusive range -1 to +1")
+            format!("#NUM! ATANH: Number {value:} supplied is outside the exclusive range -1 to +1")
                 .into(),
         )
     } else {
@@ -101,5 +101,12 @@ mod tests {
         // =ATANH(-2) in German format - should return an error
         let result = codcel_atanh(-2.0);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_atanh(1.0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

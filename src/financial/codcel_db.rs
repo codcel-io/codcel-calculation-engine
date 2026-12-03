@@ -27,15 +27,15 @@ pub fn codcel_db(
     let m = month.unwrap_or(12);
 
     if cost <= 0.0 || salvage < 0.0 || life <= 0.0 || period < 1 {
-        return Err("DB: Invalid input parameters".into());
+        return Err("#NUM! DB: Invalid input parameters".into());
     }
     if !(1..=12).contains(&m) {
-        return Err("DB: Month must be between 1 and 12".into());
+        return Err("#NUM! DB: Month must be between 1 and 12".into());
     }
 
     let max_period = if m < 12 { life as i32 + 1 } else { life as i32 };
     if period > max_period {
-        return Err("DB: Invalid input parameters".into());
+        return Err("#NUM! DB: Invalid input parameters".into());
     }
 
     let rate =
@@ -58,4 +58,21 @@ pub fn codcel_db(
     }
 
     Ok(0.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn invalid_input_returns_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        #[allow(dead_code)]
+        fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
+            use chrono::TimeZone;
+            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+        }
+        let err = codcel_db(1000.0, 100.0, 5.0, 1, Some(13)).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+    }
 }

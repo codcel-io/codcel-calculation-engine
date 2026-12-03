@@ -19,7 +19,8 @@ use std::error::Error;
 pub fn codcel_stdevpa(values: Vec<f64>) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if values.is_empty() {
         return Err(
-            "STDEVPA: At least one value is required to calculate standard deviation.".into(),
+            "#DIV/0! STDEVPA: At least one value is required to calculate standard deviation."
+                .into(),
         );
     }
 
@@ -118,5 +119,17 @@ mod tests {
         let result = codcel_stdevpa(values).unwrap();
         assert!(result < 3.1623);
         assert!((result - 2.8284).abs() < 0.0001);
+    }
+
+    #[test]
+    fn test_stdevpa_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =STDEVPA of an empty range
+        let err = codcel_stdevpa(vec![]).unwrap_err();
+        assert_eq!(
+            ExcelError::from_err(err.as_ref()),
+            ExcelError::Div0,
+            "{err}"
+        );
     }
 }

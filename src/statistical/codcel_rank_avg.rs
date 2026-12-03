@@ -19,7 +19,7 @@ pub fn codcel_rank_avg(
     order: Option<bool>,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if values.is_empty() {
-        return Err("RANK.AVG: The values list cannot be empty.".into());
+        return Err("#N/A RANK.AVG: The values list cannot be empty.".into());
     }
 
     // Default to descending order if `order` is None
@@ -37,7 +37,7 @@ pub fn codcel_rank_avg(
             }
         }
         if tied == 0 {
-            return Err("RANK.AVG: The value is not found in the list.".into());
+            return Err("#N/A RANK.AVG: The value is not found in the list.".into());
         }
         // The sum of the ranks above+1 ..= above+tied, exact as the sum of the ranks was.
         let rank_sum = tied * above + tied * (tied + 1) / 2;
@@ -64,7 +64,7 @@ pub fn codcel_rank_avg(
     }
 
     if count == 0 {
-        return Err("RANK.AVG: The value is not found in the list.".into());
+        return Err("#N/A RANK.AVG: The value is not found in the list.".into());
     }
 
     // Average the ranks for tied values
@@ -209,5 +209,13 @@ mod tests {
         let values = vec![7.0, 3.5, 3.5, 1.0, 2.0];
         let result = codcel_rank_avg(value, values, Some(false));
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_rank_avg_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =RANK.AVG(9,{1;2;3})
+        let err = codcel_rank_avg(9.0, vec![1.0, 2.0, 3.0], None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Na, "{err}");
     }
 }

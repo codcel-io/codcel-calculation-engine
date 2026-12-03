@@ -63,7 +63,7 @@ pub fn codcel_im_power(
                 ));
             };
         }
-        return Err("IMPOWER: Invalid real number format".into());
+        return Err("#NUM! IMPOWER: Invalid real number format".into());
     }
 
     // Parse out the real and imaginary parts
@@ -193,5 +193,10 @@ mod tests {
         // =IMPOWER("3+4i"; "invalid") in German format
         let result = codcel_im_power("3+4i".to_string(), "invalid".to_string(), ".", true);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn im_power_error_kind() {
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_im_power("abc".to_string(), "2".to_string(), ".", true).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
     }
 }

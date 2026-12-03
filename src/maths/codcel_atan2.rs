@@ -10,8 +10,11 @@ use std::error::Error;
 /// - `x`: the x-coordinate of the point.
 /// - `y`: the y-coordinate of the point.
 ///
-/// Returns the angle in radians between -π and π.
+/// Returns the angle in radians between -π and π; `#DIV/0!` when both are 0, as in Excel.
 pub fn codcel_atan2(x: f64, y: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
+    if x == 0.0 && y == 0.0 {
+        return Err("#DIV/0! ATAN2: x_num and y_num are both 0".into());
+    }
     Ok(crate::portable_math::atan2(y, x))
 }
 
@@ -19,6 +22,13 @@ pub fn codcel_atan2(x: f64, y: f64) -> Result<f64, Box<dyn Error + Send + Sync>>
 mod tests {
     use super::*;
     use std::f64::consts::PI;
+
+    #[test]
+    fn both_zero_is_div0() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_atan2(0.0, 0.0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Div0);
+    }
 
     #[test]
     fn test_atan2_x1_y0() {

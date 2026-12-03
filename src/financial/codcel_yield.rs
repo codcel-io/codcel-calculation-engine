@@ -37,17 +37,17 @@ pub fn codcel_yield(
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if frequency != 1 && frequency != 2 && frequency != 4 {
         return Err(
-            "YIELD: Frequency must be 1 (annual), 2 (semiannual), or 4 (quarterly).".into(),
+            "#NUM! YIELD: Frequency must be 1 (annual), 2 (semiannual), or 4 (quarterly).".into(),
         );
     }
 
     let basis_val = basis.unwrap_or(0);
     if basis_val > 4 {
-        return Err("YIELD: Basis must be between 0 and 4.".into());
+        return Err("#NUM! YIELD: Basis must be between 0 and 4.".into());
     }
 
     if settlement >= maturity {
-        return Err("YIELD: Maturity date must be after settlement date.".into());
+        return Err("#NUM! YIELD: Maturity date must be after settlement date.".into());
     }
 
     // Initial guess: simple current yield approximation
@@ -583,5 +583,17 @@ mod tests {
 
         // Basis must be between 0 and 4
         assert!(codcel_yield(settlement, maturity, 0.05, 95.0, 100.0, 2, Some(5)).is_err());
+    }
+
+    #[test]
+    fn invalid_input_returns_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        #[allow(dead_code)]
+        fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
+            use chrono::TimeZone;
+            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+        }
+        let err = codcel_yield(d(2024, 1, 1), d(2030, 1, 1), 0.05, 95.0, 100.0, 3, None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

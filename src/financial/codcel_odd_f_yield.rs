@@ -44,17 +44,17 @@ pub fn codcel_odd_f_yield(
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // Validate inputs
     if settlement >= maturity {
-        return Err("Settlement date must be before maturity date".into());
+        return Err("#NUM! ODDFYIELD: Settlement date must be before maturity date".into());
     }
     if rate < 0.0 || price <= 0.0 || redemption <= 0.0 {
-        return Err("Rate, price and redemption must be positive".into());
+        return Err("#NUM! ODDFYIELD: Rate, price and redemption must be positive".into());
     }
     if ![1, 2, 4].contains(&frequency) {
-        return Err("Frequency must be 1, 2, or 4".into());
+        return Err("#NUM! ODDFYIELD: Frequency must be 1, 2, or 4".into());
     }
     let basis_val = basis.unwrap_or(0);
     if !(0..=4).contains(&basis_val) {
-        return Err("Basis must be 0, 1, 2, 3, or 4".into());
+        return Err("#NUM! ODDFYIELD: Basis must be 0, 1, 2, 3, or 4".into());
     }
 
     // Helper closure: compute ODDFPRICE at a given yield
@@ -1496,5 +1496,17 @@ mod tests {
             Some(0)
         )
         .is_err());
+    }
+
+    #[test]
+    fn invalid_input_returns_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        #[allow(dead_code)]
+        fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
+            use chrono::TimeZone;
+            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+        }
+        let err = codcel_odd_f_yield(d(2030, 1, 1), d(2024, 1, 1), d(2023, 1, 1), d(2025, 1, 1), 0.05, 95.0, 100.0, 2, None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

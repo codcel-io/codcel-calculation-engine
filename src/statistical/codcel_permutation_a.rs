@@ -14,7 +14,7 @@ use std::error::Error;
 /// or an error when n or k is negative.
 pub fn codcel_permutation_a(n: i32, k: i32) -> Result<i32, Box<dyn Error + Send + Sync>> {
     if n < 0 || k < 0 {
-        return Err("PERMUTATIONA: n and k must be non-negative.".into());
+        return Err("#NUM! PERMUTATIONA: n and k must be non-negative.".into());
     }
 
     // n^k
@@ -101,5 +101,13 @@ mod tests {
         let inputs = vec![3];
         let result = codcel_permutation_a_vec(inputs);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_permutation_a_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =PERMUTATIONA(-1,2)
+        let err = codcel_permutation_a(-1, 2).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

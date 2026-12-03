@@ -6,6 +6,12 @@
 
 use std::error::Error;
 
+/// Parses one part of a complex number; text that is not a number is Excel's `#NUM!`.
+pub(crate) fn parse_complex_part(part: &str) -> Result<f64, Box<dyn Error + Send + Sync>> {
+    part.parse::<f64>()
+        .map_err(|e| format!("#NUM! Invalid complex number format: {e}").into())
+}
+
 /// Parses a complex number string into its real and imaginary parts
 pub(crate) fn parse_complex(complex: &str) -> Result<(f64, f64), Box<dyn Error + Send + Sync>> {
     let complex = complex.trim();
@@ -15,7 +21,7 @@ pub(crate) fn parse_complex(complex: &str) -> Result<(f64, f64), Box<dyn Error +
         if let Ok(num) = complex.parse::<f64>() {
             return Ok((num, 0.0));
         }
-        return Err("Invalid complex number format".into());
+        return Err("#NUM! Invalid complex number format".into());
     }
 
     // Remove the imaginary symbol
@@ -51,19 +57,19 @@ pub(crate) fn parse_complex(complex: &str) -> Result<(f64, f64), Box<dyn Error +
     match separator_pos {
         None => {
             // Purely imaginary: "5", "-5" (from "5i", "-5i")
-            Ok((0.0, s.parse::<f64>()?))
+            Ok((0.0, parse_complex_part(s)?))
         }
         Some(pos) => {
             let real_str = &s[..pos];
             let imag_str = &s[pos..];
 
-            let real = real_str.parse::<f64>()?;
+            let real = parse_complex_part(real_str)?;
             let imag = if imag_str == "+" {
                 1.0
             } else if imag_str == "-" {
                 -1.0
             } else {
-                imag_str.parse::<f64>()?
+                parse_complex_part(imag_str)?
             };
 
             Ok((real, imag))

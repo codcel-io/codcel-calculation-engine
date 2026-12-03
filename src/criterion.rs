@@ -34,6 +34,9 @@ pub(crate) struct Criterion {
     number: Option<f64>,
     whole_number: Option<i32>,
     boolean: Option<bool>,
+    /// The criteria's value is a number (`">2"`, not `">TRUE"` or `">a"`). Excel compares a
+    /// number only with numbers: `COUNTIF(A1:A5, ">2")` counts no text and no TRUE.
+    numeric: bool,
 }
 
 impl Criterion {
@@ -44,7 +47,9 @@ impl Criterion {
         let rhs = Value::String(text.clone());
         let wildcard = (operator == Condition::Equal && (text.contains('*') || text.contains('?')))
             .then(|| text.chars().collect());
+        let numeric = !matches!(text.as_str(), "true" | "false") && rhs.f64(value_format).is_ok();
         Criterion {
+            numeric,
             number: rhs.f64(value_format).ok(),
             whole_number: rhs.i32(value_format).ok(),
             boolean: rhs.bool(value_format).ok(),
@@ -64,12 +69,21 @@ impl Criterion {
             Value::I32(lhs) => self.with_text_fallback(cell, value_format, |c| {
                 c.whole_number.map(|rhs| c.holds(lhs.partial_cmp(&rhs)))
             }),
+            // A logical value or a blank is never equal to, less or greater than a number
+            // (`COUNTIF(A1:A5, "<5")` counts no blank).
+            Value::Bool(_) | Value::None if self.numeric && self.wildcard.is_none() => {
+                self.operator == Condition::NotEqual
+            }
             Value::Bool(lhs) => self.with_text_fallback(cell, value_format, |c| {
                 c.boolean.map(|rhs| c.holds(lhs.partial_cmp(&rhs)))
             }),
             Value::String(text) => {
                 if let Some(pattern) = &self.wildcard {
                     return wildcard_matches(pattern, &text.to_lowercase());
+                }
+                // Text is never less or greater than a number (`=2` still matches the text "2").
+                if self.numeric && self.is_ordering() {
+                    return false;
                 }
                 if text.is_ascii() {
                     let lowered = text.bytes().map(|b| b.to_ascii_lowercase());
@@ -98,8 +112,20 @@ impl Criterion {
         if let Some(result) = typed(self) {
             return result;
         }
+        // A number is never less or greater than text.
+        if self.is_ordering() {
+            return false;
+        }
         cell.string(value_format)
             .is_ok_and(|text| self.holds(Some(text.as_str().cmp(self.text.as_str()))))
+    }
+
+    /// `<`, `>`, `<=` or `>=`.
+    fn is_ordering(&self) -> bool {
+        matches!(
+            self.operator,
+            Condition::LessThan | Condition::GreaterThan | Condition::LessThanOrEqual | Condition::GreaterThanOrEqual
+        )
     }
 
     /// Whether the operator holds for `ordering` (`None`: the values are unordered, as NaN is).
@@ -297,6 +323,22 @@ mod tests {
             for criteria in criteria() {
                 let criterion = Criterion::new(&criteria, &value_format);
                 for cell in cells() {
+                    // Where Excel compares a number only with numbers, the earlier comparison
+                    // (which read both as text) was wrong: see `numbers_compare_only_with_numbers`.
+                    let by_design = criterion.wildcard.is_none()
+                        && match &cell {
+                            Value::Bool(_) | Value::OptionBool(Some(_)) => {
+                                criterion.numeric || (criterion.boolean.is_none() && criterion.is_ordering())
+                            }
+                            Value::None => criterion.numeric,
+                            Value::String(_) | Value::OptionString(Some(_)) => criterion.numeric && criterion.is_ordering(),
+                            Value::F64(_) => criterion.number.is_none() && criterion.is_ordering(),
+                            Value::I32(_) => criterion.whole_number.is_none() && criterion.is_ordering(),
+                            _ => false,
+                        };
+                    if by_design {
+                        continue;
+                    }
                     assert_eq!(
                         criterion.matches(&cell, &value_format),
                         earlier(&cell, &criteria, &value_format),
@@ -305,6 +347,24 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn numbers_compare_only_with_numbers() {
+        let vf = ValueFormat::default();
+        let count = |criteria: &str| {
+            let c = Criterion::new(criteria, &vf);
+            let cells = [Value::F64(1.0), Value::String("x".into()), Value::Bool(true), Value::None, Value::F64(3.0)];
+            cells.iter().filter(|cell| c.matches(cell, &vf)).count()
+        };
+        // Excel: COUNTIF({1;"x";TRUE;blank;3}, ">2") is 1.
+        assert_eq!(count(">2"), 1);
+        assert_eq!(count("<5"), 2);
+        // "<>2" counts everything that isn't 2, text, logical values and blanks included.
+        assert_eq!(count("<>2"), 5);
+        // Text compares with text: "x" > "a".
+        assert_eq!(count(">a"), 1);
+        assert!(Criterion::new("2", &vf).matches(&Value::String("2".into()), &vf));
     }
 
     #[test]

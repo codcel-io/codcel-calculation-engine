@@ -27,24 +27,24 @@ pub fn codcel_int_rate(
     basis: Option<i32>,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if settlement >= maturity {
-        return Err("INTRATE: Settlement date must be before the maturity date".into());
+        return Err("#NUM! INTRATE: Settlement date must be before the maturity date".into());
     }
     if investment <= 0.0 {
-        return Err("INTRATE: Investment must be greater than 0".into());
+        return Err("#NUM! INTRATE: Investment must be greater than 0".into());
     }
     if redemption <= 0.0 {
-        return Err("INTRATE: Redemption must be greater than 0".into());
+        return Err("#NUM! INTRATE: Redemption must be greater than 0".into());
     }
 
     let basis = basis.unwrap_or(0);
     if ![0, 1, 2, 3, 4].contains(&basis) {
-        return Err("INTRATE: Basis must be 0, 1, 2, 3, or 4".into());
+        return Err("#NUM! INTRATE: Basis must be 0, 1, 2, 3, or 4".into());
     }
 
     let years = codcel_year_frac(settlement, maturity, Some(basis))?;
 
     if years <= 0.0 {
-        return Err("INTRATE: Maturity date and settlement date do not result in a positive year difference".into());
+        return Err("#NUM! INTRATE: Maturity date and settlement date do not result in a positive year difference".into());
     }
 
     // Calculate the interest rate
@@ -98,5 +98,17 @@ mod tests {
 
         // Basis must be 0, 1, 2, 3, or 4
         assert!(codcel_int_rate(settlement, maturity, 1000.0, 1100.0, Some(5)).is_err());
+    }
+
+    #[test]
+    fn invalid_input_returns_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        #[allow(dead_code)]
+        fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
+            use chrono::TimeZone;
+            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+        }
+        let err = codcel_int_rate(d(2030, 1, 1), d(2024, 1, 1), 1000.0, 1100.0, None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

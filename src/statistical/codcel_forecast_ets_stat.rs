@@ -35,13 +35,15 @@ pub fn codcel_forecast_ets_stat(
     dates: DateSemantics,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if values.len() != timeline.len() {
-        return Err("FORECAST.ETS.STAT: values and timeline must have the same length.".into());
+        return Err(
+            "#N/A FORECAST.ETS.STAT: values and timeline must have the same length.".into(),
+        );
     }
     if values.len() < 3 {
-        return Err("FORECAST.ETS.STAT: at least 3 data points are required.".into());
+        return Err("#NUM! FORECAST.ETS.STAT: at least 3 data points are required.".into());
     }
     if !(1..=8).contains(&stat_type) {
-        return Err("FORECAST.ETS.STAT: stat_type must be between 1 and 8.".into());
+        return Err("#NUM! FORECAST.ETS.STAT: stat_type must be between 1 and 8.".into());
     }
 
     let seasonality = seasonality.unwrap_or(1);
@@ -49,13 +51,15 @@ pub fn codcel_forecast_ets_stat(
     let aggregation = aggregation.unwrap_or(1);
 
     if seasonality < 0 {
-        return Err("FORECAST.ETS.STAT: seasonality must be 0, 1, or a positive integer.".into());
+        return Err(
+            "#NUM! FORECAST.ETS.STAT: seasonality must be 0, 1, or a positive integer.".into(),
+        );
     }
     if data_completion != 0 && data_completion != 1 {
-        return Err("FORECAST.ETS.STAT: data_completion must be 0 or 1.".into());
+        return Err("#NUM! FORECAST.ETS.STAT: data_completion must be 0 or 1.".into());
     }
     if !(1..=7).contains(&aggregation) {
-        return Err("FORECAST.ETS.STAT: aggregation must be between 1 and 7.".into());
+        return Err("#NUM! FORECAST.ETS.STAT: aggregation must be between 1 and 7.".into());
     }
 
     let (proc_values, proc_timeline, month_day) =
@@ -63,7 +67,7 @@ pub fn codcel_forecast_ets_stat(
 
     let n = proc_values.len();
     if n < 3 {
-        return Err("FORECAST.ETS.STAT: insufficient data after preprocessing.".into());
+        return Err("#NUM! FORECAST.ETS.STAT: insufficient data after preprocessing.".into());
     }
 
     let season_length = match seasonality {
@@ -72,7 +76,9 @@ pub fn codcel_forecast_ets_stat(
         s => {
             let s = s as usize;
             if n < 2 * s {
-                return Err("FORECAST.ETS.STAT: need at least 2 complete seasonal periods.".into());
+                return Err(
+                    "#NUM! FORECAST.ETS.STAT: need at least 2 complete seasonal periods.".into(),
+                );
             }
             s
         }
@@ -615,5 +621,22 @@ mod tests {
         assert!(mae.is_finite(), "MAE should be finite, got {mae}");
         assert!(rmse.is_finite(), "RMSE should be finite, got {rmse}");
         assert!(smape.is_finite(), "SMAPE should be finite, got {smape}");
+    }
+
+    #[test]
+    fn test_forecast_ets_stat_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =FORECAST.ETS.STAT({1;2;3},{1;2;3},9)
+        let err = super::codcel_forecast_ets_stat(
+            vec![1.0, 2.0, 3.0],
+            vec![1.0, 2.0, 3.0],
+            9,
+            None,
+            None,
+            None,
+            DateSemantics::EXCEL_1900,
+        )
+        .unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

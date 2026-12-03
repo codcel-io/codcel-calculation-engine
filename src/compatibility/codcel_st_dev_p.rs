@@ -12,7 +12,7 @@ use crate::compensated_sum::CompensatedSumExt;
 /// Returns an error when the array is empty.
 pub fn codcel_st_dev_p(array: Vec<f64>) -> Result<f64, Box<dyn std::error::Error + Send + Sync>> {
     if array.is_empty() {
-        return Err("STDEVP: Array cannot be empty".into());
+        return Err("#DIV/0! STDEVP: Array cannot be empty".into());
     }
 
     let mean = array.iter().compensated_sum() / array.len() as f64;
@@ -91,5 +91,12 @@ mod tests {
         // =STDEVP({}) in German format
         let result = codcel_st_dev_p(vec![]);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_st_dev_p(vec![]).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Div0, "{err}");
     }
 }

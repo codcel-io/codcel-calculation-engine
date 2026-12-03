@@ -21,7 +21,7 @@ pub fn codcel_z_test(
     sigma: Option<f64>,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if data.is_empty() {
-        return Err("ZTEST: Data set cannot be empty.".into());
+        return Err("#N/A ZTEST: Data set cannot be empty.".into());
     }
 
     // Calculate the mean of the data set
@@ -46,7 +46,7 @@ pub fn codcel_z_test(
 
     // Check if the standard deviation is positive
     if std_dev <= 0.0 {
-        return Err("ZTEST: Standard deviation cannot be zero or negative.".into());
+        return Err("#DIV/0! ZTEST: Standard deviation cannot be zero or negative.".into());
     }
 
     // Calculate the z-score
@@ -162,5 +162,14 @@ mod tests {
         let data = vec![5.0, 5.0, 5.0, 5.0, 5.0];
         let result = codcel_z_test(data, 4.0, None);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_z_test(vec![], 0.0, None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Na, "{err}");
+        let err = codcel_z_test(vec![2.0, 2.0], 0.0, None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Div0, "{err}");
     }
 }

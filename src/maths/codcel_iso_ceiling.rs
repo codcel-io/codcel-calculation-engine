@@ -18,8 +18,9 @@ pub fn codcel_iso_ceiling(
     check_value_f64("ISO.CEILING", number)?;
     let significance = significance.unwrap_or(1.0).abs();
 
+    // Excel returns 0 for a significance of 0 (=ISO.CEILING(2.5, 0) is 0).
     if significance == 0.0 {
-        return Err("ISO.CEILING: Significance cannot be zero.".into());
+        return Ok(0.0);
     }
 
     if number == 0.0 {
@@ -105,9 +106,7 @@ mod tests {
 
     #[test]
     fn test_iso_ceiling_zero_significance() {
-        // =ISO.CEILING(2.5, 0) in US format - should return an error
-        // =ISO.CEILING(2,5; 0) in German format - should return an error
-        let result = codcel_iso_ceiling(2.5, Some(0.0));
-        assert!(result.is_err());
+        // =ISO.CEILING(2.5, 0) is 0 in Excel.
+        assert_eq!(codcel_iso_ceiling(2.5, Some(0.0)).unwrap(), 0.0);
     }
 }

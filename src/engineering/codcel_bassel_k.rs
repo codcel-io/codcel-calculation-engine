@@ -17,10 +17,10 @@ const GAMMA: f64 = 0.5772156649015329;
 ///   Returns K_n(x), or an error when `x` is not positive or `n` is negative.
 pub fn codcel_bessel_k(x: f64, n: i32) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if x <= 0.0 {
-        return Err("x must be positive".into());
+        return Err("#NUM! BESSELK: x must be positive".into());
     }
     if n < 0 {
-        return Err("n must be non-negative".into());
+        return Err("#NUM! BESSELK: n must be non-negative".into());
     }
 
     let k0 = bessel_k0(x);
@@ -243,5 +243,11 @@ mod tests {
     #[test]
     fn test_bessel_k_negative_order() {
         assert!(codcel_bessel_k(1.0, -1).is_err());
+    }
+
+    #[test]
+    fn bessel_k_error_kind() {
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_bessel_k(0.0, 0).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_bessel_k(1.0, -1).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
     }
 }

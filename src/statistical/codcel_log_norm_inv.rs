@@ -21,10 +21,10 @@ pub fn codcel_log_norm_inv(
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // Input validation
     if p <= 0.0 || p >= 1.0 {
-        return Err("LOGNORM.INV: p must be between 0 and 1 (exclusive)".into());
+        return Err("#NUM! LOGNORM.INV: p must be between 0 and 1 (exclusive)".into());
     }
     if std_dev <= 0.0 {
-        return Err("LOGNORM.INV: standard deviation must be greater than 0".into());
+        return Err("#NUM! LOGNORM.INV: standard deviation must be greater than 0".into());
     }
 
     // Invert the standard normal, then undo the log.
@@ -149,5 +149,13 @@ mod tests {
         let inputs = vec![0.5, 0.0];
         let result = codcel_log_norm_inv_vec(inputs);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_log_norm_inv_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =LOGNORM.INV(0,0,1)
+        let err = codcel_log_norm_inv(0.0, 0.0, 1.0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

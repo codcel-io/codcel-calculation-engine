@@ -106,7 +106,7 @@ use crate::statistical::codcel_z_dot_test::codcel_z_dot_test;
 use crate::value::{area_f64, flatten_value_to_vec_f64, vec_f64, Value};
 use crate::value_format::ValueFormat;
 use std::error::Error;
-use crate::aggregate_args::{collect_numbers, collect_numbers_a, for_each_number, ArgPolicy, collect_numbers_in_ref};
+use crate::aggregate_args::{collect_number_pairs, collect_numbers, collect_numbers_a, for_each_number, ArgPolicy, collect_numbers_in_ref};
 
 // Probability Distributions (29 functions)
 
@@ -784,11 +784,10 @@ pub fn weibull_dist(
 pub fn correl(
     x: Value,
     y: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let x = flatten_value_to_vec_f64(x, value_format)?;
-    let y = flatten_value_to_vec_f64(y, value_format)?;
-
+    let (x, y) = collect_number_pairs(&x, &y, &ArgPolicy::new("CORREL", strict_type_conversion), value_format)?;
     Ok(Value::F64(codcel_correl(x, y)?))
 }
 
@@ -803,11 +802,10 @@ pub fn correl(
 pub fn covariance_p(
     x: Value,
     y: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let x = flatten_value_to_vec_f64(x, value_format)?;
-    let y = flatten_value_to_vec_f64(y, value_format)?;
-
+    let (x, y) = collect_number_pairs(&x, &y, &ArgPolicy::new("COVARIANCE.P", strict_type_conversion), value_format)?;
     Ok(Value::F64(codcel_covariance_p(x, y)?))
 }
 
@@ -822,11 +820,10 @@ pub fn covariance_p(
 pub fn covariance_s(
     x: Value,
     y: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let x = flatten_value_to_vec_f64(x, value_format)?;
-    let y = flatten_value_to_vec_f64(y, value_format)?;
-
+    let (x, y) = collect_number_pairs(&x, &y, &ArgPolicy::new("COVARIANCE.S", strict_type_conversion), value_format)?;
     Ok(Value::F64(codcel_covariance_s(x, y)?))
 }
 
@@ -843,12 +840,11 @@ pub fn forecast(
     x: Value,
     known_ys: Value,
     known_xs: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    let (known_ys, known_xs) = collect_number_pairs(&known_ys, &known_xs, &ArgPolicy::new("FORECAST", strict_type_conversion).numbered_from(2), value_format)?;
     let x = x.f64(value_format)?;
-    let known_ys = flatten_value_to_vec_f64(known_ys, value_format)?;
-    let known_xs = flatten_value_to_vec_f64(known_xs, value_format)?;
-
     Ok(Value::F64(codcel_forecast(x, known_ys, known_xs)?))
 }
 
@@ -865,10 +861,13 @@ pub fn forecast_linear(
     x: Value,
     known_ys: Value,
     known_xs: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     // FORECAST.LINEAR is the newer version of FORECAST, it is exactly the same
-    forecast(x, known_ys, known_xs, value_format)
+    let x = x.f64(value_format)?;
+    let (known_ys, known_xs) = collect_number_pairs(&known_ys, &known_xs, &ArgPolicy::new("FORECAST.LINEAR", strict_type_conversion).numbered_from(2), value_format)?;
+    Ok(Value::F64(codcel_forecast(x, known_ys, known_xs)?))
 }
 
 /// Excel-compatible `FORECAST.ETS` function.
@@ -879,6 +878,7 @@ pub fn forecast_linear(
 /// - `seasonality`: 0=none, 1=auto (default), positive int=manual period.
 /// - `data_completion`: 0=missing as zero, 1=interpolate (default).
 /// - `aggregation`: 1=AVERAGE (default), 2=COUNT, 3=COUNTA, 4=MAX, 5=MEDIAN, 6=MIN, 7=SUM.
+#[allow(clippy::too_many_arguments)]
 pub fn forecast_ets(
     target_date: Value,
     values: Value,
@@ -886,15 +886,14 @@ pub fn forecast_ets(
     seasonality: Value,
     data_completion: Value,
     aggregation: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    let (values, timeline) = collect_number_pairs(&values, &timeline, &ArgPolicy::new("FORECAST.ETS", strict_type_conversion).numbered_from(2), value_format)?;
     let target_date = target_date.f64(value_format)?;
-    let values = flatten_value_to_vec_f64(values, value_format)?;
-    let timeline = flatten_value_to_vec_f64(timeline, value_format)?;
     let seasonality = seasonality.option_i32(value_format)?;
     let data_completion = data_completion.option_i32(value_format)?;
     let aggregation = aggregation.option_i32(value_format)?;
-
     Ok(Value::F64(codcel_forecast_ets(
         target_date,
         values,
@@ -924,16 +923,15 @@ pub fn forecast_ets_confint(
     seasonality: Value,
     data_completion: Value,
     aggregation: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    let (values, timeline) = collect_number_pairs(&values, &timeline, &ArgPolicy::new("FORECAST.ETS.CONFINT", strict_type_conversion).numbered_from(2), value_format)?;
     let target_date = target_date.f64(value_format)?;
-    let values = flatten_value_to_vec_f64(values, value_format)?;
-    let timeline = flatten_value_to_vec_f64(timeline, value_format)?;
     let confidence_level = confidence_level.option_f64(value_format)?;
     let seasonality = seasonality.option_i32(value_format)?;
     let data_completion = data_completion.option_i32(value_format)?;
     let aggregation = aggregation.option_i32(value_format)?;
-
     Ok(Value::F64(codcel_forecast_ets_confint(
         target_date,
         values,
@@ -957,13 +955,12 @@ pub fn forecast_ets_seasonality(
     timeline: Value,
     data_completion: Value,
     aggregation: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let values = flatten_value_to_vec_f64(values, value_format)?;
-    let timeline = flatten_value_to_vec_f64(timeline, value_format)?;
+    let (values, timeline) = collect_number_pairs(&values, &timeline, &ArgPolicy::new("FORECAST.ETS.SEASONALITY", strict_type_conversion), value_format)?;
     let data_completion = data_completion.option_i32(value_format)?;
     let aggregation = aggregation.option_i32(value_format)?;
-
     Ok(Value::I32(codcel_forecast_ets_seasonality(
         values,
         timeline,
@@ -981,6 +978,7 @@ pub fn forecast_ets_seasonality(
 /// - `seasonality`: 0=none, 1=auto (default), positive int=manual period.
 /// - `data_completion`: 0=missing as zero, 1=interpolate (default).
 /// - `aggregation`: 1=AVERAGE (default), 2=COUNT, 3=COUNTA, 4=MAX, 5=MEDIAN, 6=MIN, 7=SUM.
+#[allow(clippy::too_many_arguments)]
 pub fn forecast_ets_stat(
     values: Value,
     timeline: Value,
@@ -988,15 +986,14 @@ pub fn forecast_ets_stat(
     seasonality: Value,
     data_completion: Value,
     aggregation: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let values = flatten_value_to_vec_f64(values, value_format)?;
-    let timeline = flatten_value_to_vec_f64(timeline, value_format)?;
+    let (values, timeline) = collect_number_pairs(&values, &timeline, &ArgPolicy::new("FORECAST.ETS.STAT", strict_type_conversion), value_format)?;
     let stat_type = stat_type.i32(value_format)?;
     let seasonality = seasonality.option_i32(value_format)?;
     let data_completion = data_completion.option_i32(value_format)?;
     let aggregation = aggregation.option_i32(value_format)?;
-
     Ok(Value::F64(codcel_forecast_ets_stat(
         values,
         timeline,
@@ -1066,11 +1063,10 @@ pub fn growth(
 pub fn intercept(
     known_ys: Value,
     known_xs: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let known_ys = known_ys.to_flatterned_vec_f64(value_format)?;
-    let known_xs = known_xs.to_flatterned_vec_f64(value_format)?;
-
+    let (known_ys, known_xs) = collect_number_pairs(&known_ys, &known_xs, &ArgPolicy::new("INTERCEPT", strict_type_conversion), value_format)?;
     Ok(Value::F64(codcel_intercept(known_ys, known_xs)?))
 }
 
@@ -1165,10 +1161,10 @@ pub fn logest(
 pub fn pearson(
     array1: Value,
     array2: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let array1 = array1.to_flatterned_vec_f64(value_format)?;
-    let array2 = array2.to_flatterned_vec_f64(value_format)?;
+    let (array1, array2) = collect_number_pairs(&array1, &array2, &ArgPolicy::new("PEARSON", strict_type_conversion), value_format)?;
     Ok(Value::F64(codcel_pearson(array1, array2)?))
 }
 
@@ -1183,11 +1179,10 @@ pub fn pearson(
 pub fn rsq(
     known_ys: Value,
     known_xs: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let known_ys = known_ys.to_flatterned_vec_f64(value_format)?;
-    let known_xs = known_xs.to_flatterned_vec_f64(value_format)?;
-
+    let (known_ys, known_xs) = collect_number_pairs(&known_ys, &known_xs, &ArgPolicy::new("RSQ", strict_type_conversion), value_format)?;
     Ok(Value::F64(codcel_rsq(known_ys, known_xs)?))
 }
 
@@ -1202,11 +1197,10 @@ pub fn rsq(
 pub fn slope(
     known_ys: Value,
     known_xs: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let known_ys = known_ys.to_flatterned_vec_f64(value_format)?;
-    let known_xs = known_xs.to_flatterned_vec_f64(value_format)?;
-
+    let (known_ys, known_xs) = collect_number_pairs(&known_ys, &known_xs, &ArgPolicy::new("SLOPE", strict_type_conversion), value_format)?;
     Ok(Value::F64(codcel_slope(known_ys, known_xs)?))
 }
 
@@ -1221,11 +1215,10 @@ pub fn slope(
 pub fn steyx(
     known_ys: Value,
     known_xs: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let known_ys = known_ys.to_flatterned_vec_f64(value_format)?;
-    let known_xs = known_xs.to_flatterned_vec_f64(value_format)?;
-
+    let (known_ys, known_xs) = collect_number_pairs(&known_ys, &known_xs, &ArgPolicy::new("STEYX", strict_type_conversion), value_format)?;
     Ok(Value::F64(codcel_steyx(known_ys, known_xs)?))
 }
 
@@ -1429,10 +1422,12 @@ pub fn confidence_t(
 pub fn chisq_test(
     actual_range: Value,
     expected_range: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    // The positions where both ranges hold a number; the others are skipped.
+    let (observed, expected) = collect_number_pairs(&actual_range, &expected_range, &ArgPolicy::new("CHISQ.TEST", strict_type_conversion), value_format)?;
     let actual_area = actual_range.into_area_of_value()?;
-    let expected_area = expected_range.into_area_of_value()?;
 
     // Use original range dimensions for degrees of freedom
     let num_rows = actual_area.len();
@@ -1442,23 +1437,17 @@ pub fn chisq_test(
         0
     };
 
-    // Compute chi-squared statistic, skipping non-numeric cells
+    // Compute chi-squared statistic
     let mut chi_squared_statistic = CompensatedSum::new();
-    for (obs_row, exp_row) in actual_area.iter().zip(expected_area.iter()) {
-        for (obs_cell, exp_cell) in obs_row.iter().zip(exp_row.iter()) {
-            let obs_val = match obs_cell.f64(value_format) {
-                Ok(v) => v,
-                Err(_) => continue,
-            };
-            let exp_val = match exp_cell.f64(value_format) {
-                Ok(v) => v,
-                Err(_) => continue,
-            };
-            if exp_val <= 0.0 {
-                return Err("CHISQ.TEST: Expected values must be greater than 0.".into());
-            }
-            chi_squared_statistic.add((obs_val - exp_val).powi(2) / exp_val);
+    for (obs_val, exp_val) in observed.into_iter().zip(expected) {
+        if exp_val <= 0.0 {
+            // A zero expected value divides by zero; a negative one gives Excel #NUM!.
+            let kind = if exp_val == 0.0 { "#DIV/0!" } else { "#NUM!" };
+            return Err(
+                format!("{kind} CHISQ.TEST: Expected values must be greater than 0.").into(),
+            );
         }
+        chi_squared_statistic.add((obs_val - exp_val).powi(2) / exp_val);
     }
 
     // Degrees of freedom based on original range dimensions
@@ -1475,7 +1464,7 @@ pub fn chisq_test(
     use statrs::distribution::ContinuousCDF;
     match statrs::distribution::ChiSquared::new(degrees_of_freedom as f64) {
         Ok(dist) => Ok(Value::F64(1.0 - dist.cdf(chi_squared_statistic.total()))),
-        Err(_) => Err("CHISQ.TEST: Error creating chi-squared distribution.".into()),
+        Err(_) => Err("#NUM! CHISQ.TEST: Error creating chi-squared distribution.".into()),
     }
 }
 
@@ -1490,10 +1479,12 @@ pub fn chisq_test(
 pub fn f_dot_test(
     array1: Value,
     array2: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let array1 = array1.to_flatterned_vec_f64(value_format)?;
-    let array2 = array2.to_flatterned_vec_f64(value_format)?;
+    let policy = ArgPolicy::new("F.TEST", strict_type_conversion);
+    let array1 = collect_numbers_in_ref(&array1, &policy, value_format)?;
+    let array2 = collect_numbers_in_ref(&array2, &policy.numbered_from(2), value_format)?;
 
     Ok(Value::F64(codcel_f_dot_test(array1, array2)?))
 }
@@ -1543,10 +1534,12 @@ pub fn fisher_inv(
 pub fn frequency(
     data_array: Value,
     bins_array: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let data_array = data_array.to_flatterned_vec_f64(value_format)?;
-    let bins_array = bins_array.to_flatterned_vec_f64(value_format)?;
+    let policy = ArgPolicy::new("FREQUENCY", strict_type_conversion);
+    let data_array = collect_numbers_in_ref(&data_array, &policy, value_format)?;
+    let bins_array = collect_numbers_in_ref(&bins_array, &policy.numbered_from(2), value_format)?;
 
     let array = codcel_frequency(data_array, bins_array)?;
 
@@ -1791,10 +1784,10 @@ pub fn prob(
     probabilities: Value,
     lower_limit: Value,
     upper_limit: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let values = values.to_flatterned_vec_f64(value_format)?;
-    let probabilities = probabilities.to_flatterned_vec_f64(value_format)?;
+    let (values, probabilities) = collect_number_pairs(&values, &probabilities, &ArgPolicy::new("PROB", strict_type_conversion), value_format)?;
     let lower_limit = lower_limit.f64(value_format)?;
     let upper_limit = upper_limit.option_f64(value_format)?;
     Ok(Value::F64(codcel_prob(
@@ -1999,7 +1992,7 @@ pub fn stdeva(
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     if values.is_empty() {
         return Err(
-            "STDEVA: At least two values are required to calculate standard deviation.".into(),
+            "#DIV/0! STDEVA: At least two values are required to calculate standard deviation.".into(),
         );
     }
 
@@ -2023,7 +2016,7 @@ pub fn stdevpa(
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     if values.is_empty() {
         return Err(
-            "STDEVPA: At least one value is required to calculate standard deviation.".into(),
+            "#DIV/0! STDEVPA: At least one value is required to calculate standard deviation.".into(),
         );
     }
 
@@ -2093,6 +2086,26 @@ pub fn t_dot_inv(
     )
 }
 
+/// The two arrays of a T.TEST or TTEST, as Excel reads them: the paired test (type 1) keeps the
+/// positions where both arrays hold a number; the two-sample tests read each array's numbers on
+/// their own.
+pub(crate) fn t_test_arrays(
+    array1: &Value,
+    array2: &Value,
+    type_value: i32,
+    policy: &ArgPolicy,
+    value_format: &ValueFormat,
+) -> Result<(Vec<f64>, Vec<f64>), Box<dyn Error + Send + Sync>> {
+    if type_value == 1 {
+        collect_number_pairs(array1, array2, policy, value_format)
+    } else {
+        Ok((
+            collect_numbers_in_ref(array1, policy, value_format)?,
+            collect_numbers_in_ref(array2, &policy.numbered_from(policy.first_argument + 1), value_format)?,
+        ))
+    }
+}
+
 /// Excel-compatible `T.TEST` function.
 /// Returns the probability associated with a Student's t-test.
 /// - `array1`: first data set (array of numeric values).
@@ -2106,12 +2119,12 @@ pub fn t_dot_test(
     array2: Value,
     tails: Value,
     type_value: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let array1 = array1.to_flatterned_vec_f64(value_format)?;
-    let array2 = array2.to_flatterned_vec_f64(value_format)?;
     let tails = tails.i32(value_format)?;
     let type_value = type_value.i32(value_format)?;
+    let (array1, array2) = t_test_arrays(&array1, &array2, type_value, &ArgPolicy::new("T.TEST", strict_type_conversion), value_format)?;
 
     Ok(Value::F64(codcel_t_dot_test(
         array1, array2, tails, type_value,
@@ -2200,7 +2213,7 @@ pub fn vara(
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     if values.is_empty() {
-        return Err("VARA: At least two values are required to calculate variance.".into());
+        return Err("#DIV/0! VARA: At least two values are required to calculate variance.".into());
     }
 
     let collected_values = collect_numbers_a(&values, "VARA", value_format)?;
@@ -2218,7 +2231,7 @@ pub fn varpa(
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     if values.is_empty() {
-        return Err("VARPA: At least one value is required to calculate variance.".into());
+        return Err("#DIV/0! VARPA: At least one value is required to calculate variance.".into());
     }
 
     let collected_values = collect_numbers_a(&values, "VARPA", value_format)?;
@@ -2237,9 +2250,10 @@ pub fn z_dot_test(
     data: Value,
     hyp_mean: Value,
     sigma: Value,
+    strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let data = data.to_flatterned_vec_f64(value_format)?;
+    let data = collect_numbers_in_ref(&data, &ArgPolicy::new("Z.TEST", strict_type_conversion), value_format)?;
     let hyp_mean = hyp_mean.f64(value_format)?;
     let sigma = sigma.option_f64(value_format)?;
 
@@ -2450,5 +2464,155 @@ mod tests {
         .unwrap();
         let m = coefficients(result);
         assert!((m[0] - 3.0).abs() < 1e-9 && (m[1] - 2.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn test_statistical_base_error_kinds() {
+        let value_format = create_value_format();
+
+        // =STDEVA() / =STDEVPA() / =VARA() / =VARPA() with nothing to average
+        for result in [
+            stdeva(vec![], &value_format),
+            stdevpa(vec![], &value_format),
+            vara(vec![], &value_format),
+            varpa(vec![], &value_format),
+        ] {
+            let err = result.unwrap_err();
+            assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Div0, "{err}");
+        }
+
+        // =CHISQ.TEST({1;2},{0;2}) divides by the zero expected value
+        let err = chisq_test(
+            value_area_f64(vec![vec![1.0], vec![2.0]]),
+            value_area_f64(vec![vec![0.0], vec![2.0]]),
+            false, &value_format,
+        )
+        .unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Div0, "{err}");
+    }
+}
+
+/// Excel skips text, logical values and blanks in the ranges these functions read: with
+/// W2:W6 = {1, "x", TRUE, blank, 3} as both arrays, the paired functions read the pairs (1, 1)
+/// and (3, 3), and the others the numbers {1, 3}. The expected results are Excel's. Strict type
+/// conversion makes the text a `#VALUE!` instead.
+#[cfg(test)]
+mod range_skipping_tests {
+    use crate::arithmetic_base as ab;
+    use crate::compatibility_base as compat;
+    use crate::excel_error::ExcelError;
+    use crate::statistical_base as st;
+    use crate::value::Value;
+    use crate::value_format::ValueFormat;
+    use std::error::Error;
+
+    type R = Result<Value, Box<dyn Error + Send + Sync>>;
+
+    fn w() -> Value {
+        Value::VecValue(vec![
+            Value::F64(1.0),
+            Value::String("x".to_string()),
+            Value::Bool(true),
+            Value::None,
+            Value::F64(3.0),
+        ])
+    }
+
+    fn n(v: f64) -> Value {
+        Value::F64(v)
+    }
+
+    fn fmt() -> ValueFormat {
+        ValueFormat::default()
+    }
+
+    /// The result with strict off, after checking strict on is `#VALUE!` naming the text.
+    fn lenient(name: &str, call: impl Fn(bool) -> R) -> R {
+        let strict = call(true).expect_err(name);
+        assert_eq!(ExcelError::from_err(strict.as_ref()), ExcelError::Value, "{name}: {strict}");
+        assert!(strict.to_string().contains("\"x\""), "{name}: {strict}");
+        call(false)
+    }
+
+    fn assert_number(name: &str, call: impl Fn(bool) -> R, expected: f64) {
+        let value = lenient(name, call).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let actual = value.f64(&fmt()).unwrap();
+        assert!((actual - expected).abs() < 1e-12, "{name}: {actual} != {expected}");
+    }
+
+    fn assert_error(name: &str, call: impl Fn(bool) -> R, expected: ExcelError) {
+        let error = lenient(name, call).expect_err(name);
+        assert_eq!(ExcelError::from_err(error.as_ref()), expected, "{name}: {error}");
+    }
+
+    #[test]
+    fn paired_functions_keep_positions_where_both_are_numbers() {
+        let f = &fmt();
+        assert_number("CORREL", |s| st::correl(w(), w(), s, f), 1.0);
+        assert_number("PEARSON", |s| st::pearson(w(), w(), s, f), 1.0);
+        assert_number("RSQ", |s| st::rsq(w(), w(), s, f), 1.0);
+        assert_number("SLOPE", |s| st::slope(w(), w(), s, f), 1.0);
+        assert_number("INTERCEPT", |s| st::intercept(w(), w(), s, f), 0.0);
+        assert_number("COVAR", |s| compat::co_var(w(), w(), s, f), 1.0);
+        assert_number("COVARIANCE.P", |s| st::covariance_p(w(), w(), s, f), 1.0);
+        assert_number("COVARIANCE.S", |s| st::covariance_s(w(), w(), s, f), 2.0);
+        assert_number("FORECAST", |s| st::forecast(n(0.0), w(), w(), s, f), 0.0);
+        assert_number("FORECAST.LINEAR", |s| st::forecast_linear(n(0.0), w(), w(), s, f), 0.0);
+        assert_number("SUMX2MY2", |s| ab::sum_x2my2(w(), w(), s, f), 0.0);
+        assert_number("SUMX2PY2", |s| ab::sum_x2py2(w(), w(), s, f), 20.0);
+        assert_number("SUMXMY2", |s| ab::sum_xmy2(w(), w(), s, f), 0.0);
+        assert_error("STEYX", |s| st::steyx(w(), w(), s, f), ExcelError::Div0);
+    }
+
+    #[test]
+    fn tests_skip_what_is_not_a_number() {
+        let f = &fmt();
+        assert_number("CHITEST", |s| compat::chi_test(w(), w(), s, f), 1.0);
+        assert_number("CHISQ.TEST", |s| st::chisq_test(w(), w(), s, f), 1.0);
+        assert_number("FTEST", |s| compat::f_test(w(), w(), s, f), 0.9999999999999998);
+        assert_number("F.TEST", |s| st::f_dot_test(w(), w(), s, f), 0.9999999999999998);
+        assert_number("ZTEST", |s| compat::z_test(w(), n(0.0), Value::None, s, f), 0.02275013194817919);
+        assert_number("Z.TEST", |s| st::z_dot_test(w(), n(0.0), Value::None, s, f), 0.02275013194817919);
+        // Tails and type 0 are not allowed.
+        assert_error("TTEST", |s| compat::t_test(w(), w(), n(0.0), n(0.0), s, f), ExcelError::Num);
+        assert_error("T.TEST", |s| st::t_dot_test(w(), w(), n(0.0), n(0.0), s, f), ExcelError::Num);
+    }
+
+    #[test]
+    fn t_test_pairs_only_the_paired_test() {
+        let f = &fmt();
+        let a = || Value::VecValue(vec![n(1.0), n(2.0), Value::String("x".into()), n(4.0), n(8.0)]);
+        let b = || Value::VecValue(vec![n(2.0), Value::None, n(5.0), n(6.0), n(11.0)]);
+        let t_test = crate::statistical::codcel_t_dot_test::codcel_t_dot_test;
+        // Paired: (1, 2), (4, 6), (8, 11).
+        let paired = st::t_dot_test(a(), b(), n(2.0), n(1.0), false, f).unwrap().f64(f).unwrap();
+        assert_eq!(paired, t_test(vec![1.0, 4.0, 8.0], vec![2.0, 6.0, 11.0], 2, 1).unwrap());
+        // Two samples: {1, 2, 4, 8} and {2, 5, 6, 11} each on their own.
+        let two = st::t_dot_test(a(), b(), n(2.0), n(2.0), false, f).unwrap().f64(f).unwrap();
+        assert_eq!(two, t_test(vec![1.0, 2.0, 4.0, 8.0], vec![2.0, 5.0, 6.0, 11.0], 2, 2).unwrap());
+    }
+
+    #[test]
+    fn prob_frequency_and_ets_skip_what_is_not_a_number() {
+        let f = &fmt();
+        // PROB(W, dates, 0, 0): the probabilities of the pairs (dates) do not sum to 1.
+        let dates = || Value::VecValue((45000..45005).map(|d| n(f64::from(d))).collect());
+        assert_error("PROB", |s| st::prob(w(), dates(), n(0.0), n(0.0), s, f), ExcelError::Num);
+        // FREQUENCY(W, {300;400}) reads the data {1, 3}.
+        let bins = || Value::VecValue(vec![n(300.0), n(400.0)]);
+        let counts = lenient("FREQUENCY", |s| st::frequency(w(), bins(), s, f)).unwrap();
+        assert_eq!(counts.vec_i32(f).unwrap(), vec![2, 0, 0]);
+        let none = || Value::None;
+        // Excel gives 0 for FORECAST.ETS(0, W, W) and FORECAST.ETS.SEASONALITY(W, W), from two
+        // pairs; the engine's ETS model needs three points and gives #NUM!. Pinned here so a
+        // change is noticed; strict still rejects the text first.
+        assert_error("FORECAST.ETS", |s| st::forecast_ets(n(0.0), w(), w(), none(), none(), none(), s, f), ExcelError::Num);
+        assert_error("FORECAST.ETS.SEASONALITY", |s| st::forecast_ets_seasonality(w(), w(), none(), none(), s, f), ExcelError::Num);
+        assert_error(
+            "FORECAST.ETS.CONFINT",
+            |s| st::forecast_ets_confint(n(0.0), w(), w(), none(), none(), none(), none(), s, f),
+            ExcelError::Num,
+        );
+        assert_error("FORECAST.ETS.STAT", |s| st::forecast_ets_stat(w(), w(), n(1.0), none(), none(), none(), s, f), ExcelError::Num);
     }
 }

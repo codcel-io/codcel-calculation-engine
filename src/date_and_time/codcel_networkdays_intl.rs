@@ -29,7 +29,7 @@ pub fn parse_weekend_mask(code: i32) -> Result<WeekendMask, Box<dyn Error + Send
         15 => Ok([false, false, false, true, false, false, false]), // Thu only
         16 => Ok([false, false, false, false, true, false, false]), // Fri only
         17 => Ok([false, false, false, false, false, true, false]), // Sat only
-        _ => Err(format!("NETWORKDAYS.INTL: Invalid weekend argument {code}").into()),
+        _ => Err(format!("#NUM! NETWORKDAYS.INTL: Invalid weekend argument {code}").into()),
     }
 }
 
@@ -39,7 +39,7 @@ pub fn parse_weekend_string(
     weekend_str: &str,
 ) -> Result<WeekendMask, Box<dyn Error + Send + Sync>> {
     if weekend_str.len() != 7 {
-        return Err("NETWORKDAYS.INTL: Weekend string must be exactly 7 characters".into());
+        return Err("#VALUE! NETWORKDAYS.INTL: Weekend string must be exactly 7 characters".into());
     }
     let mut mask = [false; 7];
     let mut all_ones = true;
@@ -49,11 +49,11 @@ pub fn parse_weekend_string(
             '0' => {
                 all_ones = false;
             }
-            _ => return Err("NETWORKDAYS.INTL: Weekend string must contain only 0 and 1".into()),
+            _ => return Err("#VALUE! NETWORKDAYS.INTL: Weekend string must contain only 0 and 1".into()),
         }
     }
     if all_ones {
-        return Err("NETWORKDAYS.INTL: Weekend string cannot be all 1s (no workdays)".into());
+        return Err("#VALUE! NETWORKDAYS.INTL: Weekend string cannot be all 1s (no workdays)".into());
     }
     Ok(mask)
 }
@@ -312,5 +312,19 @@ mod tests {
     #[test]
     fn test_invalid_weekend_string_all_ones() {
         assert!(parse_weekend_string("1111111").is_err());
+    }
+
+    #[test]
+    fn invalid_input_returns_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        #[allow(dead_code)]
+        fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
+            use chrono::TimeZone;
+            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+        }
+        let err = parse_weekend_mask(0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+        let err = parse_weekend_string("11").unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Value, "{err}");
     }
 }

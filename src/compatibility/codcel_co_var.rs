@@ -20,11 +20,11 @@ pub fn codcel_co_var(
     array2: Vec<f64>,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if array1.len() != array2.len() {
-        return Err("COVAR: Arrays must have the same length".into());
+        return Err("#N/A COVAR: Arrays must have the same length".into());
     }
 
     if array1.is_empty() {
-        return Err("COVAR: Arrays cannot be empty".into());
+        return Err("#DIV/0! COVAR: Arrays cannot be empty".into());
     }
 
     let mean1: f64 = array1.iter().compensated_sum() / array1.len() as f64;
@@ -114,5 +114,14 @@ mod tests {
         let array2: Vec<f64> = vec![];
         let result = codcel_co_var(array1, array2);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_co_var(vec![1.0, 2.0], vec![1.0]).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Na, "{err}");
+        let err = codcel_co_var(vec![], vec![]).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Div0, "{err}");
     }
 }

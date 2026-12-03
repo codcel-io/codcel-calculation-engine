@@ -19,12 +19,12 @@ pub fn codcel_bit_r_shift(n: i32, shift: i32) -> Result<i32, Box<dyn Error + Sen
 
     // Validate input number
     if n < 0 || n as i64 > MAX_NUMBER {
-        return Err("BITRSHIFT: Number must be between 0 and 2^48 - 1".into());
+        return Err("#NUM! BITRSHIFT: Number must be between 0 and 2^48 - 1".into());
     }
 
     // Validate shift amount
     if !(-53..=53).contains(&shift) {
-        return Err("BITRSHIFT: Shift must be between -53 and 53".into());
+        return Err("#NUM! BITRSHIFT: Shift must be between -53 and 53".into());
     }
 
     // Handle negative shifts (left shift)
@@ -32,7 +32,7 @@ pub fn codcel_bit_r_shift(n: i32, shift: i32) -> Result<i32, Box<dyn Error + Sen
         // Check if negative shift would cause overflow
         let shifted = (n as i64) << -shift;
         if shifted > MAX_NUMBER {
-            return Err("BITRSHIFT: Result exceeds maximum allowed value (2^48 - 1)".into());
+            return Err("#NUM! BITRSHIFT: Result exceeds maximum allowed value (2^48 - 1)".into());
         }
         shifted as i32
     } else {
@@ -133,5 +133,11 @@ mod tests {
         // =BITRSHIFT(16; 2; 1) in German format (invalid in Excel)
         let result = codcel_bit_r_shift_vec(vec![16, 2, 1]);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn bit_r_shift_error_kind() {
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_bit_r_shift(-1, 1).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_bit_r_shift(1, 54).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
     }
 }

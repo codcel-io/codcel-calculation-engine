@@ -80,7 +80,7 @@ pub fn codcel_aggregate(
         1 => {
             // AVERAGE
             if filtered_values.is_empty() {
-                return Err("AGGREGATE: No values for AVERAGE.".into());
+                return Err("#DIV/0! AGGREGATE: No values for AVERAGE.".into());
             }
             Ok(filtered_values.iter().compensated_sum() / filtered_values.len() as f64)
         }
@@ -109,7 +109,7 @@ pub fn codcel_aggregate(
         7 => {
             // STDEV.S (sample standard deviation)
             if filtered_values.len() < 2 {
-                return Err("AGGREGATE: At least two values are required for STDEV.S.".into());
+                return Err("#DIV/0! AGGREGATE: At least two values are required for STDEV.S.".into());
             }
             let mean = filtered_values.iter().compensated_sum() / filtered_values.len() as f64;
             let variance = filtered_values
@@ -122,7 +122,7 @@ pub fn codcel_aggregate(
         8 => {
             // STDEV.P (population standard deviation)
             if filtered_values.is_empty() {
-                return Err("AGGREGATE: No values for STDEV.P.".into());
+                return Err("#DIV/0! AGGREGATE: No values for STDEV.P.".into());
             }
             let n = filtered_values.len() as f64;
             let mean = filtered_values.iter().compensated_sum() / n;
@@ -137,7 +137,7 @@ pub fn codcel_aggregate(
         10 => {
             // VAR.S (sample variance)
             if filtered_values.len() < 2 {
-                return Err("AGGREGATE: At least two values are required for VAR.S.".into());
+                return Err("#DIV/0! AGGREGATE: At least two values are required for VAR.S.".into());
             }
             let mean = filtered_values.iter().compensated_sum() / filtered_values.len() as f64;
             Ok(filtered_values
@@ -149,7 +149,7 @@ pub fn codcel_aggregate(
         11 => {
             // VAR.P (population variance)
             if filtered_values.is_empty() {
-                return Err("AGGREGATE: No values for VAR.P.".into());
+                return Err("#DIV/0! AGGREGATE: No values for VAR.P.".into());
             }
             let n = filtered_values.len() as f64;
             let mean = filtered_values.iter().compensated_sum() / n;
@@ -162,7 +162,7 @@ pub fn codcel_aggregate(
         12 => {
             // MEDIAN
             if filtered_values.is_empty() {
-                return Err("AGGREGATE: No values for MEDIAN.".into());
+                return Err("#NUM! AGGREGATE: No values for MEDIAN.".into());
             }
 
             let mut sorted_values = filtered_values;
@@ -180,7 +180,7 @@ pub fn codcel_aggregate(
         13 => {
             // MODE.SNGL (most common value)
             if filtered_values.is_empty() {
-                return Err("AGGREGATE: No values for MODE.SNGL.".into());
+                return Err("#N/A AGGREGATE: No values for MODE.SNGL.".into());
             }
 
             let mut value_counts: std::collections::HashMap<String, usize> =
@@ -196,7 +196,7 @@ pub fn codcel_aggregate(
             let (max_value_str, _) = value_counts
                 .iter()
                 .max_by_key(|(_, count)| *count)
-                .ok_or("AGGREGATE: Could not determine mode.")?;
+                .ok_or("#N/A AGGREGATE: Could not determine mode.")?;
 
             // Convert back to f64
             max_value_str
@@ -206,7 +206,7 @@ pub fn codcel_aggregate(
         14 => {
             // LARGE - k parameter is the last element in filtered_values
             if filtered_values.len() < 2 {
-                return Err("AGGREGATE: Not enough values for LARGE.".into());
+                return Err("#NUM! AGGREGATE: Not enough values for LARGE.".into());
             }
             let (parameter, rest) = filtered_values
                 .split_last()
@@ -216,14 +216,14 @@ pub fn codcel_aggregate(
             let mut sorted = data;
             sorted.sort_by(|a, b| b.partial_cmp(a).unwrap_or(Ordering::Equal));
             if k == 0 || k > sorted.len() {
-                return Err("AGGREGATE: Invalid k for LARGE.".into());
+                return Err("#NUM! AGGREGATE: Invalid k for LARGE.".into());
             }
             Ok(sorted[k - 1])
         }
         15 => {
             // SMALL - k parameter is the last element in filtered_values
             if filtered_values.len() < 2 {
-                return Err("AGGREGATE: Not enough values for SMALL.".into());
+                return Err("#NUM! AGGREGATE: Not enough values for SMALL.".into());
             }
             let (parameter, rest) = filtered_values
                 .split_last()
@@ -233,14 +233,14 @@ pub fn codcel_aggregate(
             let mut sorted = data;
             sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(Ordering::Equal));
             if k == 0 || k > sorted.len() {
-                return Err("AGGREGATE: Invalid k for SMALL.".into());
+                return Err("#NUM! AGGREGATE: Invalid k for SMALL.".into());
             }
             Ok(sorted[k - 1])
         }
         16 => {
             // PERCENTILE.INC - k parameter is the last element in filtered_values
             if filtered_values.len() < 2 {
-                return Err("AGGREGATE: Not enough values for PERCENTILE.INC.".into());
+                return Err("#NUM! AGGREGATE: Not enough values for PERCENTILE.INC.".into());
             }
             let (parameter, rest) = filtered_values
                 .split_last()
@@ -267,7 +267,7 @@ pub fn codcel_aggregate(
         17 => {
             // QUARTILE.INC - quart parameter is the last element in filtered_values
             if filtered_values.len() < 2 {
-                return Err("AGGREGATE: Not enough values for QUARTILE.INC.".into());
+                return Err("#NUM! AGGREGATE: Not enough values for QUARTILE.INC.".into());
             }
             let (parameter, rest) = filtered_values
                 .split_last()
@@ -277,7 +277,7 @@ pub fn codcel_aggregate(
 
             if !(0..=4).contains(&quart) {
                 return Err(
-                    "AGGREGATE: Invalid quartile parameter. Must be between 0 and 4.".into(),
+                    "#NUM! AGGREGATE: Invalid quartile parameter. Must be between 0 and 4.".into(),
                 );
             }
 
@@ -301,7 +301,7 @@ pub fn codcel_aggregate(
         18 => {
             // PERCENTILE.EXC - k parameter is the last element in filtered_values
             if filtered_values.len() < 3 {
-                return Err("AGGREGATE: Not enough values for PERCENTILE.EXC.".into());
+                return Err("#NUM! AGGREGATE: Not enough values for PERCENTILE.EXC.".into());
             }
             let (parameter, rest) = filtered_values
                 .split_last()
@@ -310,7 +310,7 @@ pub fn codcel_aggregate(
             let data: Vec<f64> = rest.to_vec();
 
             if k <= 0.0 || k >= 1.0 {
-                return Err("AGGREGATE: Invalid k parameter for PERCENTILE.EXC. Must be between 0 and 1 exclusive.".into());
+                return Err("#NUM! AGGREGATE: Invalid k parameter for PERCENTILE.EXC. Must be between 0 and 1 exclusive.".into());
             }
 
             let mut sorted_values = data;
@@ -321,7 +321,7 @@ pub fn codcel_aggregate(
 
             if position < 0.0 || position >= n {
                 return Err(
-                    "AGGREGATE: The k value results in a position outside array bounds.".into(),
+                    "#NUM! AGGREGATE: The k value results in a position outside array bounds.".into(),
                 );
             }
 
@@ -339,7 +339,7 @@ pub fn codcel_aggregate(
         19 => {
             // QUARTILE.EXC - quart parameter is the last element in filtered_values
             if filtered_values.len() < 4 {
-                return Err("AGGREGATE: Not enough values for QUARTILE.EXC.".into());
+                return Err("#NUM! AGGREGATE: Not enough values for QUARTILE.EXC.".into());
             }
             let (parameter, rest) = filtered_values
                 .split_last()
@@ -348,7 +348,7 @@ pub fn codcel_aggregate(
             let data: Vec<f64> = rest.to_vec();
 
             if !(1..=3).contains(&quart) {
-                return Err("AGGREGATE: Invalid quartile parameter for QUARTILE.EXC. Must be between 1 and 3.".into());
+                return Err("#NUM! AGGREGATE: Invalid quartile parameter for QUARTILE.EXC. Must be between 1 and 3.".into());
             }
 
             let mut sorted_values = data;
@@ -360,7 +360,7 @@ pub fn codcel_aggregate(
 
             if position < 0.0 || position >= n {
                 return Err(
-                    "AGGREGATE: The quartile value results in a position outside array bounds."
+                    "#NUM! AGGREGATE: The quartile value results in a position outside array bounds."
                         .into(),
                 );
             }
@@ -561,5 +561,14 @@ mod tests {
         // Since we can't directly represent Excel errors in Rust, we'll use f64::INFINITY as a proxy
         let result = codcel_aggregate(1, 2, vec![2.0, 4.0, 6.0, 8.0, 10.0, f64::INFINITY]).unwrap();
         assert_eq!(result, 6.0);
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_aggregate(7, 0, vec![1.0]).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Div0, "{err}");
+        let err = codcel_aggregate(14, 0, vec![1.0, 5.0]).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

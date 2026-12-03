@@ -18,7 +18,7 @@ pub fn codcel_standardize(
     standard_dev: f64,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if standard_dev <= 0.0 {
-        return Err("STANDARDIZE: Standard deviation must be a positive value.".into());
+        return Err("#NUM! STANDARDIZE: Standard deviation must be a positive value.".into());
     }
 
     Ok((x - mean) / standard_dev)
@@ -97,5 +97,13 @@ mod tests {
         let inputs = vec![42.0, 40.0];
         let result = codcel_standardize_vec(inputs);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_standardize_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =STANDARDIZE(1,0,0)
+        let err = codcel_standardize(1.0, 0.0, 0.0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

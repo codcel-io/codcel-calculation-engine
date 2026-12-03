@@ -36,7 +36,7 @@ pub fn codcel_eo_month(
 
     // Create the naive date for the last day of the month
     let naive_date = NaiveDate::from_ymd_opt(target_year, target_month as u32, last_day)
-        .ok_or("EOMONTH: Invalid date")?;
+        .ok_or("#NUM! EOMONTH: Invalid date")?;
 
     // Preserve the original time
     let naive_datetime = naive_date.and_time(start_time);
@@ -165,5 +165,17 @@ mod tests {
         assert_eq!(result.year(), 2025);
         assert_eq!(result.month(), 5);
         assert_eq!(result.day(), 31); // May has 31 days
+    }
+
+    #[test]
+    fn invalid_input_returns_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        #[allow(dead_code)]
+        fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
+            use chrono::TimeZone;
+            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+        }
+        let err = codcel_eo_month(d(2024, 1, 1), 1_000_000_000).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

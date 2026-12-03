@@ -30,7 +30,7 @@ pub fn codcel_trend(
     let known_x = match known_x {
         Some(x) => {
             if x.len() != known_y.len() {
-                return Err("TREND: known_x and known_y must have the same length.".into());
+                return Err("#REF! TREND: known_x and known_y must have the same length.".into());
             }
             x
         }
@@ -182,5 +182,13 @@ mod tests {
         let known_x = Some(vec![2.0, 2.0, 2.0]);
         let result = codcel_trend(known_y, known_x, None, None);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_trend_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =TREND({1;2;3},{1;2})
+        let err = codcel_trend(vec![1.0, 2.0, 3.0], Some(vec![1.0, 2.0]), None, None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Ref, "{err}");
     }
 }

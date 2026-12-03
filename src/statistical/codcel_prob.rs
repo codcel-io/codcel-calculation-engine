@@ -23,13 +23,15 @@ pub fn codcel_prob(
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // Ensure the lengths of values and probabilities are the same
     if values.len() != probabilities.len() {
-        return Err("PROB: Values and probabilities vectors must have the same length.".into());
+        return Err(
+            "#N/A PROB: Values and probabilities vectors must have the same length.".into(),
+        );
     }
 
     // Ensure probabilities sum to 1
     let prob_sum: f64 = probabilities.iter().compensated_sum();
     if (prob_sum - 1.0).abs() > f64::EPSILON {
-        return Err("PROB: Probabilities must sum to 1.".into());
+        return Err("#NUM! PROB: Probabilities must sum to 1.".into());
     }
 
     // Calculate the probability within the range
@@ -116,5 +118,16 @@ mod tests {
         let probabilities = vec![0.2, 0.3, 0.1, 0.3]; // Sum is 0.9
         let result = codcel_prob(values, probabilities, 1.0, Some(3.0));
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_prob_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =PROB({1;2},{0.5},1)
+        let err = codcel_prob(vec![1.0, 2.0], vec![0.5], 1.0, None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Na, "{err}");
+        // =PROB({1;2},{0.2;0.2},1)
+        let err = codcel_prob(vec![1.0, 2.0], vec![0.2, 0.2], 1.0, None).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

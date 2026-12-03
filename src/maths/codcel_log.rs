@@ -15,13 +15,14 @@ use std::error::Error;
 pub fn codcel_log(number: f64, base: Option<f64>) -> Result<f64, Box<dyn Error + Send + Sync>> {
     check_value_f64("LOG", number)?;
     if number <= 0.0 {
-        return Err("LOG: Number must be greater than 0.".into());
+        return Err("#NUM! LOG: Number must be greater than 0.".into());
     }
 
     let base = base.unwrap_or(10.0);
 
     if base <= 0.0 || base == 1.0 {
-        return Err(format!("LOG: Invalid base {base}. Base must be > 0 and ≠ 1.").into());
+        let kind = if base == 1.0 { "#DIV/0!" } else { "#NUM!" };
+        return Err(format!("{kind} LOG: Invalid base {base}. Base must be > 0 and ≠ 1.").into());
     }
 
     Ok(crate::portable_math::ln(number) / crate::portable_math::ln(base))
@@ -109,5 +110,14 @@ mod tests {
         // =LOG(10;0) in German format (returns #NUM! error)
         let result = codcel_log(10.0, Some(0.0));
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_log(0.0, Some(0.0)).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+        let err = codcel_log(5.0, Some(1.0)).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Div0, "{err}");
     }
 }

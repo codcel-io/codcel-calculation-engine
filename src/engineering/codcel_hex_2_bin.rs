@@ -18,12 +18,12 @@ pub fn codcel_hex_2_bin(
     let hex_trimmed = hex.trim().trim_start_matches("0x").trim_start_matches("0X");
 
     if hex_trimmed.is_empty() || hex_trimmed.len() > 10 {
-        return Err("HEX2BIN: Invalid hexadecimal input".into());
+        return Err("#NUM! HEX2BIN: Invalid hexadecimal input".into());
     }
 
     // Parse as unsigned 64-bit
     let value =
-        u64::from_str_radix(hex_trimmed, 16).map_err(|_| "HEX2BIN: Invalid hexadecimal input")?;
+        u64::from_str_radix(hex_trimmed, 16).map_err(|_| "#NUM! HEX2BIN: Invalid hexadecimal input")?;
 
     // Apply 40-bit two's complement to get signed value
     const TWO_POW_39: u64 = 1u64 << 39;
@@ -36,7 +36,7 @@ pub fn codcel_hex_2_bin(
 
     // Check range for binary output: must be -512 to 511
     if !(-512..=511).contains(&signed_value) {
-        return Err("HEX2BIN: Number must be between -512 and 511 decimal".into());
+        return Err("#NUM! HEX2BIN: Number must be between -512 and 511 decimal".into());
     }
 
     // Convert to 10-bit two's complement binary
@@ -49,7 +49,7 @@ pub fn codcel_hex_2_bin(
     // Apply zero-padding if 'places' is specified
     if let Some(p) = places {
         if bin.len() > p as usize {
-            return Err("HEX2BIN: Number exceeds specified places length".into());
+            return Err("#NUM! HEX2BIN: Number exceeds specified places length".into());
         }
         Ok(format!("{:0>width$}", bin, width = p as usize))
     } else {
@@ -95,5 +95,11 @@ mod tests {
     #[test]
     fn test_hex_2_bin_invalid_input() {
         assert!(codcel_hex_2_bin("XYZ".to_string(), None).is_err());
+    }
+
+    #[test]
+    fn hex_2_bin_error_kind() {
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_hex_2_bin("G".to_string(), None).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
+        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_hex_2_bin("200".to_string(), None).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
     }
 }

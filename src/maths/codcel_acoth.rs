@@ -12,7 +12,7 @@ use std::error::Error;
 /// Returns the inverse hyperbolic cotangent or an error when `value` is in (-1, 1).
 pub fn codcel_acoth(value: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if value.abs() <= 1.0 {
-        Err(format!("ACOTH: Number {value} supplied must be less than -1 or greater than 1").into())
+        Err(format!("#NUM! ACOTH: Number {value} supplied must be less than -1 or greater than 1").into())
     } else if value > 1.0 {
         Ok(0.5 * crate::portable_math::ln((value + 1.0) / (value - 1.0)))
     } else {
@@ -86,5 +86,12 @@ mod tests {
         // =ACOTH(-0,5) in German format - should return an error
         let result = codcel_acoth(-0.5);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn failing_input_gives_the_excel_error_kind() {
+        use crate::excel_error::ExcelError;
+        let err = codcel_acoth(0.0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

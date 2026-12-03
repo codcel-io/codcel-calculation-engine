@@ -16,10 +16,10 @@ use std::error::Error;
 pub fn codcel_correl(x: Vec<f64>, y: Vec<f64>) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // Input validation
     if x.is_empty() || y.is_empty() {
-        return Err("CORREL: Input arrays must not be empty.".into());
+        return Err("#DIV/0! CORREL: Input arrays must not be empty.".into());
     }
     if x.len() != y.len() {
-        return Err("CORREL: Input arrays must have the same length.".into());
+        return Err("#N/A CORREL: Input arrays must have the same length.".into());
     }
 
     // Calculate means
@@ -131,5 +131,20 @@ mod tests {
         let y = vec![8.0, 9.0, 10.0, 11.0];
         let result = codcel_correl(x, y);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_correl_error_kinds() {
+        use crate::excel_error::ExcelError;
+        // =CORREL of two empty ranges
+        let err = codcel_correl(vec![], vec![]).unwrap_err();
+        assert_eq!(
+            ExcelError::from_err(err.as_ref()),
+            ExcelError::Div0,
+            "{err}"
+        );
+        // =CORREL({1;2},{1})
+        let err = codcel_correl(vec![1.0, 2.0], vec![1.0]).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Na, "{err}");
     }
 }
