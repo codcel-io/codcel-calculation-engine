@@ -32,6 +32,9 @@
 //! CLDR override would silently change the output of every generated project
 //! on upgrade. The CLDR values remain readable here as reference data.
 //!
+//! A country `ValueFormat` has no settings of its own for does take them from
+//! CLDR, through `region_format`.
+//!
 //! [`ValueFormat`]: crate::value_format::ValueFormat
 
 mod data;
@@ -295,6 +298,95 @@ pub fn lookup_parts(language: &str, region: Option<&str>) -> &'static Locale {
         .unwrap_or(&data::EN)
 }
 
+/// Decimal separator, thousands separator and currency symbol of a country.
+///
+/// [`ValueFormat`](crate::value_format::ValueFormat) asks for a country it has
+/// no settings of its own for. Spaces are plain ones, as it writes them.
+pub(crate) fn region_format(
+    language: &str,
+    region: &str,
+) -> Option<(&'static str, &'static str, &'static str)> {
+    let find = |key: &str| {
+        data::REGION_FORMATS
+            .binary_search_by(|(k, _)| (*k).cmp(key))
+            .ok()
+            .map(|i| data::REGION_FORMATS[i].1)
+    };
+    find(&format!("{language}-{region}")).or_else(|| find(region))
+}
+
+/// A language's script in this table and its main country.
+fn language_defaults(language: &str) -> Option<(&'static str, &'static str)> {
+    let find = |key: &str| {
+        data::LANGUAGES
+            .binary_search_by(|(k, _)| (*k).cmp(key))
+            .ok()
+            .map(|i| data::LANGUAGES[i].1)
+    };
+    find(language).or_else(|| alias(data::LANGUAGE_ALIASES, language).and_then(find))
+}
+
+/// The main country of a language: `RS` for `sr`.
+pub(crate) fn main_region(language: &str) -> Option<&'static str> {
+    language_defaults(language).map(|(_, region)| region)
+}
+
+/// The tag of every locale there is data for.
+pub fn tags() -> impl Iterator<Item = &'static str> {
+    data::LOCALES.iter().map(|(tag, _)| *tag)
+}
+
+/// How well a language tag is supported. See [`support`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Support {
+    /// There is data for the language as used in the country.
+    Full,
+    /// There is data for the language, but not as used in that country or
+    /// written in that script: its names are right, its date patterns may not be.
+    OtherRegion,
+    /// There is no data for the language. The names and date patterns are those
+    /// of the country's main language.
+    NoLanguage,
+    /// Neither the language nor the country is known: everything is English.
+    Unknown,
+}
+
+/// How well [`lookup`] can answer for a tag.
+///
+/// `lookup` is total and falls back silently, which is right while formatting a
+/// value. This is for the moment someone chooses a locale.
+pub fn support(tag: &str) -> Support {
+    let (language, region) = parse_tag(tag);
+
+    let Some((script, main_region)) = language_defaults(&language) else {
+        let known = region.is_some_and(|r| alias(data::REGION_ALIASES, &r).is_some());
+        return if known { Support::NoLanguage } else { Support::Unknown };
+    };
+
+    let found = lookup_parts(&language, region.as_deref());
+    let region_known = region.as_deref().is_none_or(|region| {
+        let exact = format!("{language}-{region}");
+        region == main_region
+            || probe(data::LOCALES, &exact).is_some()
+            || alias(data::LOCALE_ALIASES, &exact).is_some()
+    });
+
+    // `parse_tag` drops the script (`sr-Cyrl`) and a UN area code (`es-419`).
+    let used_script = found.tag.split('-').find(|p| p.len() == 4).unwrap_or(script);
+    let cleaned = tag.split(['.', '@']).next().unwrap_or(tag);
+    let rest_known = cleaned.split(['-', '_']).skip(1).all(|part| {
+        let is_script = part.len() == 4 && part.chars().all(|c| c.is_ascii_alphabetic());
+        let is_area = part.len() == 3 && part.chars().all(|c| c.is_ascii_digit());
+        !is_area && (!is_script || part.eq_ignore_ascii_case(used_script))
+    });
+
+    if region_known && rest_known {
+        Support::Full
+    } else {
+        Support::OtherRegion
+    }
+}
+
 /// The English locale. The fallback for every tag that does not resolve.
 pub fn english() -> &'static Locale {
     &data::EN
@@ -329,6 +421,38 @@ pub fn builtin_format(id: u16, locale: &'static Locale) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn region_formats_are_sorted_and_usable() {
+        assert!(data::REGION_FORMATS.windows(2).all(|w| w[0].0 < w[1].0));
+        assert!(data::LANGUAGES.windows(2).all(|w| w[0].0 < w[1].0));
+        for (key, (decimal, thousands, currency)) in data::REGION_FORMATS {
+            assert!([",", "."].contains(decimal), "{key}: decimal {decimal:?}");
+            assert!([",", ".", " ", "'"].contains(thousands), "{key}: thousands {thousands:?}");
+            assert_ne!(decimal, thousands, "{key}");
+            assert!(!currency.trim().is_empty(), "{key}: currency");
+        }
+    }
+
+    #[cfg(feature = "locale-data")]
+    #[test]
+    fn support_says_what_lookup_falls_back_to() {
+        for tag in [
+            "en", "en-US", "en-GB", "de_DE.UTF-8", "de-AT", "es-MX", "es-PE", "en-NG", "ar-BH",
+            "sr-RS", "sr-Latn-RS", "kk-KZ", "zh-TW", "zh-Hant-TW", "zh-Hans-CN", "nb-NO", "no-NO",
+            "az-Latn-AZ", "pt-BR", "he-IL", "iw-IL",
+        ] {
+            assert_eq!(support(tag), Support::Full, "{tag}");
+        }
+        for tag in ["en-DE", "es-419", "sr-Cyrl-RS", "uz-Cyrl-UZ", "zh-Hans-HK", "de-JP", "en-XX"] {
+            assert_eq!(support(tag), Support::OtherRegion, "{tag}");
+        }
+        assert_eq!(support("xx-JP"), Support::NoLanguage);
+        assert_eq!(support("rw-RW"), Support::NoLanguage);
+        for tag in ["xx", "xx-XX", "", "german"] {
+            assert_eq!(support(tag), Support::Unknown, "{tag}");
+        }
+    }
 
     /// `lookup` binary-searches all three tables, so a generator change that
     /// disturbed their order would silently start missing locales.

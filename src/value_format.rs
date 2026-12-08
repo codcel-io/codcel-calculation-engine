@@ -120,7 +120,9 @@ impl ValueFormat {
         // Try region-based formatting first (if region exists)
         // This handles cases like en-PT, en-DE where the user's language is English
         // but their region determines number/currency formatting.
-        let format_from_region = region.as_deref().and_then(Self::format_for_region);
+        let format_from_region = region.as_deref().and_then(|region| {
+            Self::format_for_region(region).or_else(|| locale::region_format(&lang, region))
+        });
 
         let (decimal, thousands, currency) = if let Some(fmt) = format_from_region {
             fmt
@@ -148,9 +150,12 @@ impl ValueFormat {
                 "hi" | "bn" | "ta" | "te" | "mr" | "gu" | "kn" | "ml" => (".", ",", "₹"),
                 "ar" => (".", ",", "د.إ"),
                 "he" | "iw" => (".", ",", "₪"),
-                // Unknown — use fallback formatting
-                _ => {
-                    return ValueFormat {
+                // Any other language: its main country's. Unknown — use fallback formatting
+                _ => match locale::main_region(&lang).and_then(|region| {
+                    Self::format_for_region(region).or_else(|| locale::region_format(&lang, region))
+                }) {
+                    Some(format) => format,
+                    None => return ValueFormat {
                         language: if lang.is_empty() {
                             fallback.language.clone()
                         } else {
@@ -158,8 +163,8 @@ impl ValueFormat {
                         },
                         region: region.unwrap_or_default(),
                         ..fallback.clone()
-                    };
-                }
+                    },
+                },
             }
         };
 
@@ -189,6 +194,9 @@ impl ValueFormat {
     }
 
     /// Returns (decimal_separator, thousands_separator, currency_symbol) for a region code.
+    ///
+    /// These were chosen by hand and generated projects rely on them. Every other
+    /// country is in [`locale::region_format`], from CLDR.
     fn format_for_region(region: &str) -> Option<(&'static str, &'static str, &'static str)> {
         match region {
             // Eurozone — comma decimal, period thousands
@@ -217,7 +225,8 @@ impl ValueFormat {
             // Americas
             "US" => Some((".", ",", "$")),
             "CA" => Some((".", ",", "$")),
-            "MX" | "CO" | "CL" | "AR" => Some((",", ".", "$")),
+            "MX" => Some((".", ",", "$")),
+            "CO" | "CL" | "AR" => Some((",", ".", "$")),
             "BR" => Some((",", ".", "R$")),
             // Asia-Pacific
             "JP" => Some((".", ",", "¥")),
@@ -225,7 +234,8 @@ impl ValueFormat {
             "KR" => Some((".", ",", "₩")),
             "IN" => Some((".", ",", "₹")),
             "TH" => Some((".", ",", "฿")),
-            "MY" | "SG" => Some((".", ",", "RM")),
+            "MY" => Some((".", ",", "RM")),
+            "SG" => Some((".", ",", "$")),
             "ID" => Some((",", ".", "Rp")),
             "VN" => Some((",", ".", "₫")),
             "PH" => Some((".", ",", "₱")),
@@ -616,6 +626,83 @@ mod tests {
         let pt = ValueFormat::from_language("pt-PT");
         assert_eq!(pt.currency_symbol, "€");
         assert_eq!(pt.locale().currency.symbol, "€");
+    }
+
+    fn settings(tag: &str) -> (String, String, String) {
+        let f = ValueFormat::from_language(tag);
+        (f.decimal_separator, f.thousands_separator, f.currency_symbol)
+    }
+
+    #[test]
+    fn countries_have_their_own_separators_and_currency() {
+        for (tag, decimal, thousands, currency) in [
+            ("es-MX", ".", ",", "$"),
+            ("en-SG", ".", ",", "$"),
+            ("ms-MY", ".", ",", "RM"),
+            ("es-PE", ".", ",", "S/"),
+            ("en-NG", ".", ",", "₦"),
+            ("sr-RS", ",", ".", "RSD"),
+            ("kk-KZ", ",", " ", "₸"),
+            ("pt-AO", ",", " ", "Kz"),
+            // The language decides where a country has two conventions.
+            ("en-MO", ".", ",", "MOP$"),
+            ("pt-MO", ",", " ", "MOP$"),
+            // A language alone: its main country.
+            ("sr", ",", ".", "RSD"),
+            ("vi", ",", ".", "₫"),
+        ] {
+            let expected = (decimal.to_string(), thousands.to_string(), currency.to_string());
+            assert_eq!(settings(tag), expected, "{tag}");
+        }
+    }
+
+    /// Generated projects rely on these: the countries Codcel had before the
+    /// CLDR table, whatever CLDR says. Austria, Portugal and South Africa differ
+    /// from CLDR and stay until they are checked in Excel.
+    #[test]
+    fn countries_chosen_by_hand_do_not_follow_cldr() {
+        let groups = [
+            ((",", ".", "€"), "DE AT ES IT NL PT GR CY LU HR SI"),
+            ((",", " ", "€"), "FR BE FI SK EE LV LT"),
+            ((".", ",", "€"), "IE MT"),
+            ((".", ",", "£"), "GB"),
+            ((".", "'", "CHF"), "CH"),
+            ((",", " ", "kr"), "SE NO"),
+            ((",", ".", "kr"), "DK IS"),
+            ((",", " ", "zł"), "PL"),
+            ((",", " ", "Kč"), "CZ"),
+            ((",", " ", "Ft"), "HU"),
+            ((",", ".", "lei"), "RO"),
+            ((",", " ", "лв"), "BG"),
+            ((",", " ", "₴"), "UA"),
+            ((",", " ", "₽"), "RU"),
+            ((",", ".", "₺"), "TR"),
+            ((".", ",", "$"), "US CA AU NZ"),
+            ((",", ".", "$"), "CO CL AR"),
+            ((",", ".", "R$"), "BR"),
+            ((".", ",", "¥"), "JP CN"),
+            ((".", ",", "₩"), "KR"),
+            ((".", ",", "₹"), "IN"),
+            ((".", ",", "฿"), "TH"),
+            ((".", ",", "RM"), "MY"),
+            ((",", ".", "Rp"), "ID"),
+            ((",", ".", "₫"), "VN"),
+            ((".", ",", "₱"), "PH"),
+            ((".", ",", "NT$"), "TW"),
+            ((".", ",", "HK$"), "HK"),
+            ((".", ",", "₪"), "IL"),
+            ((".", ",", "﷼"), "SA AE"),
+            ((".", ",", "R"), "ZA"),
+        ];
+        for ((decimal, thousands, currency), regions) in groups {
+            for region in regions.split(' ') {
+                for language in ["en", "fr", "zu"] {
+                    let tag = format!("{language}-{region}");
+                    let expected = (decimal.to_string(), thousands.to_string(), currency.to_string());
+                    assert_eq!(settings(&tag), expected, "{tag}");
+                }
+            }
+        }
     }
 
     #[test]

@@ -48,6 +48,12 @@ SPDX-License-Identifier: MIT OR Apache-2.0
   SUMX2PY2, SUMXMY2, CHITEST, CHISQ.TEST, PROB, T.TEST/TTEST, F.TEST/FTEST,
   Z.TEST/ZTEST and FREQUENCY. New `aggregate_args::collect_number_pairs`.
 - `multinomial` returns `Value::F64` (it was an `I32` that overflowed).
+- `ValueFormat::from_language`: Mexico has a decimal point and a thousands comma
+  (it had them the other way round), and Singapore's currency symbol is `$`
+  (it was `RM`).
+- `ValueFormat::from_language`: a country without settings of its own takes its
+  separators and currency symbol from CLDR, not from the language (`es-PE` had
+  Spain's), and so does a language without any (`vi`, `is`, `sr`).
 
 ### Fixed (found by the Excel-built formula corpus, `codcel-tests/functions/`)
 
@@ -145,6 +151,10 @@ exact one).
 
 ### Added
 
+- 95 more locales (172 in all): 42 languages, and the regional variants of
+  countries that had none. Existing locales are unchanged.
+- `locale::support` says how well a tag is supported, and `locale::tags` lists
+  the locales there is data for.
 - `Input::clone_sharing_caches`: a copy of the request that shares its caches.
   `Input::clone` still gives empty caches.
 - `codcel_cached!`, with `Input::range_cache_get` and `range_cache_insert`, to

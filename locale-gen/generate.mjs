@@ -21,7 +21,7 @@ const ERROR_ORDER = ['Null', 'Div0', 'Value', 'Ref', 'Name', 'Num', 'Na', 'Spill
 // Deprecated or macro-language codes that CLDR does not ship under their own
 // id. `ValueFormat` normalises `nb`/`nn` to the macro-language `no`, and older
 // locale strings still use the pre-1989 ISO codes `iw` and `in`.
-const LANGUAGE_SYNONYMS = { no: 'nb', iw: 'he', in: 'id', mo: 'ro' };
+const LANGUAGE_SYNONYMS = { no: 'nb', iw: 'he', in: 'id', mo: 'ro', sr: 'sr-Latn', tl: 'fil' };
 
 // --- Rust string literal escaping -----------------------------------------
 // Format characters (RTL marks, non-breaking spaces) are escaped rather than
@@ -282,6 +282,26 @@ ${localeAliases.map(([k, v]) => `    (${rustStr(k)}, ${rustStr(v)}),`).join('\n'
 /// keeping English names.
 pub(super) static REGION_ALIASES: &[(&str, &str)] = &[
 ${regionAliases.map(([k, v]) => `    (${rustStr(k)}, ${rustStr(v)}),`).join('\n')}
+];
+`);
+
+const regionFormats = Object.entries(cldr.regionFormats).sort(([a], [b]) => (a < b ? -1 : 1));
+const languageDefaults = Object.entries(cldr.languages).sort(([a], [b]) => (a < b ? -1 : 1));
+
+parts.push(`
+/// Decimal separator, thousands separator and currency symbol of a country,
+/// sorted by key. A \`lang-REGION\` row is a language that separates numbers
+/// differently from the country's main one.
+///
+/// Compiled in without \`locale-data\` too: a wrong decimal separator changes
+/// numbers, not just how they look.
+pub(super) static REGION_FORMATS: &[(&str, (&str, &str, &str))] = &[
+${regionFormats.map(([k, v]) => `    (${rustStr(k)}, (${v.map(rustStr).join(', ')})),`).join('\n')}
+];
+
+/// A language's script in this table and its main country, sorted by key.
+pub(super) static LANGUAGES: &[(&str, (&str, &str))] = &[
+${languageDefaults.map(([k, v]) => `    (${rustStr(k)}, (${v.map(rustStr).join(', ')})),`).join('\n')}
 ];
 `);
 

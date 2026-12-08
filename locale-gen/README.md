@@ -16,8 +16,9 @@ excel/excel-locale.json  ───┴──────────────�
 ```
 
 ```bash
-node fetch.mjs      # ~230 downloads; rewrites cldr/cldr-condensed.json
+node fetch.mjs      # ~1,000 downloads; rewrites cldr/cldr-condensed.json
 node generate.mjs   # rewrites ../src/locale/data.rs
+rustfmt --edition 2021 ../src/locale/data.rs
 ```
 
 `fetch.mjs --reuse` recomputes only the alias maps from the checked-in condensed
@@ -67,8 +68,14 @@ diff is the only place such a change becomes visible.
 
 ## Locale coverage
 
-77 CLDR locales, chosen to cover every language and region subtag `ValueFormat`
-already recognises plus the desktop app's ten UI languages. CLDR omits a locale
+172 CLDR locales: the first 77 (`LOCALES`) cover the languages and countries
+`ValueFormat` has settings of its own for, plus the desktop app's ten UI
+languages. `MORE_LANGUAGES` adds other countries' languages, and `fetch.mjs` adds
+each regional variant whose patterns differ from one already there.
+
+A first-list language in a first-list country (`en-DE`) gets no new variant: it
+resolves to the bare language, and an entry would change existing projects.
+`locale::support` reports these as `OtherRegion`. CLDR omits a locale
 id that is the default for its language, so there is no `de-DE` entry (`de` is
 `de-DE`) and no `pt-BR` (Portuguese defaults to Brazil, and `pt-PT` is the
 variant). `generate.mjs` emits alias tables so those tags still resolve.
@@ -87,7 +94,8 @@ to `m`, and `text_function.rs`'s existing month-versus-minute pass sorts them ou
 ## What is not generated
 
 `ValueFormat`'s three overridable settings — decimal separator, thousands
-separator, currency symbol — are **not** taken from CLDR. See the module note at
+separator, currency symbol — are **not** taken from CLDR for the 59 countries in
+`ValueFormat::format_for_region`. Other countries use `REGION_FORMATS`, which is. See the module note at
 the top of `../src/locale/mod.rs` for why: CLDR's French grouping separator is
 U+202F and its Portuguese currency is the euro, neither of which is what Codcel
 has emitted for those locales, and adopting them would change the output of every
