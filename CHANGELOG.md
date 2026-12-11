@@ -5,7 +5,7 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 
 # Changelog
 
-## 0.1.11 (unreleased)
+## 0.2.0 (unreleased)
 
 ### Changed (breaking)
 
@@ -149,6 +149,67 @@ exact one).
   `FIXED(1234.567, -1)` is `1,230` (was `1,235`). A negative number no longer
   gets a separator after its sign (`-123,456`, not `-,123,456`).
 
+### Fixed (Excel error kinds)
+
+- Errors keep the kind Excel gives: lookups that find nothing (MATCH, XMATCH,
+  XLOOKUP, LOOKUP) are `#N/A`, INDEX out of range is `#REF!`, division by zero
+  is `#DIV/0!`, and overflow and the poles of the IM functions are `#NUM!`.
+  `ExcelError::from_message` and `ExcelError::from_err` read the kind from an
+  error's message.
+- Arithmetic on `#N/A` (held as NaN, as `NA()` gives it) is `#N/A`, not
+  `#VALUE!`; an infinite operand, which comes from an overflow, and SQRT of a
+  negative number are `#NUM!`.
+- Text is never an error: `ISERROR("#N/A")` is FALSE, as in Excel. An error cell
+  in a list fails CONCATENATE and TEXTJOIN with its own kind instead of
+  becoming "".
+- DGET, DSTDEV, DSTDEVP, DVAR and DVARP return real errors with Excel's kinds
+  instead of error text (DGET with no match is `#VALUE!`, with several matches
+  `#NUM!`).
+- MAXIFS and MINIFS with no matching cell are 0, not NaN.
+- NEGBINOMDIST and NEGBINOM.DIST with no successes are `#NUM!`; they panicked.
+
+### Fixed (arrays and lookups)
+
+- FILTER that keeps nothing and has no if_empty is `#CALC!`, as in Excel; it
+  returned a blank. An if_empty that is a blank cell gives 0, and one that is
+  an error gives that error.
+- FILTER on a grid keeps its shape: an include row as wide as the grid keeps
+  the columns where it is TRUE, so a row stays a row.
+- SORT and SORTBY put TRUE after text, as Excel does (it came before `"abc"`).
+- GROUPBY follows Excel's defaults: groups sorted ascending by the first column
+  and a grand total. A sort_order beyond the key columns sorts by that column
+  of the result, and field_headers 3 shows the header row.
+- TOCOL and TOROW with ignore 2 or 3 skip errors, `NA()` included (ignore 2 kept
+  everything). TOCOL, TOROW and TRANSPOSE show a blank cell as 0.
+- MAX and MIN of a single text, blank or error value with nothing to count are
+  0, not ±1.8E+308.
+- Functions written for one value give each cell of a list or area its own
+  result, as Excel does, instead of reading only the first cell: ABS, INT,
+  FACT, FACTDOUBLE, SQRTPI, the trigonometric and hyperbolic functions,
+  RADIANS, DEGREES, EVEN, ISODD, ISEVEN, BIN2DEC, HEX2DEC, OCT2DEC,
+  ERF.PRECISE, ERFC, ERFC.PRECISE and the IM functions
+  (`SUMPRODUCT(ABS(A1:A5-B1:B5))` was 0).
+- COUNT does not count `#N/A`.
+- SUMIFS and the other IFS aggregates read a cell holding a one-cell array as
+  its value; they skipped it as if it were blank.
+- ISERROR, ISNA, ISERR, ISBLANK, ISNUMBER, ISTEXT, ISOMITTED, N, TYPE,
+  ERROR.TYPE and VALUE of one value return one value (`ISERROR(x)` is FALSE,
+  not `{FALSE}`), so `IF(ISERROR(x), ...)` no longer spreads a 1x1 array to
+  every cell that depends on it. A list or area still gives a result for each
+  cell.
+
+### Fixed (LINEST and LOGEST)
+
+- LINEST with const=FALSE returns `{m, 0}`, as Excel does, and with stats its
+  se(b) is `#N/A`; the F-statistic is reported for const=FALSE too, from the
+  uncentred sums of squares.
+- With stats and more than one x column, the unused cells of rows 3 to 5 are
+  `#N/A` as in Excel, not 0.
+- LOGEST is LINEST of ln(y), as Excel defines it: only the coefficients are
+  exponentiated (the standard errors were too). With const=FALSE it returns
+  `{m, 1}`. Several x columns fit `y = b * m1^x1 * ... * mk^xk` and return
+  `{mk, ..., m1, b}`; they were flattened into one variable.
+
 ### Added
 
 - 95 more locales (172 in all): 42 languages, and the regional variants of
@@ -176,6 +237,19 @@ exact one).
   variable: `windows` (the default), `mac` or `unicode`. See `CODE` and `CHAR`
   under Changed.
 - The `text::character_set` module: Windows code page 1252 and Mac Roman.
+- The `#SPILL!` and `#CALC!` error kinds: `ExcelError::Spill` (ERROR.TYPE 9) and
+  `ExcelError::Calc` (14), and `ExcelError::ALL`, which lists every kind. The
+  locale tables have names for them.
+- `codcel_error`, for the transpiler's `CODCEL.ERROR(n)`, raises the error of
+  an ERROR.TYPE number, for an error value typed into a cell. Its inverse is
+  `ExcelError::from_type_code`.
+- `excel_error_message`: an error's message, starting with its Excel error
+  value (`#VALUE!` when it has none), for the FFI, JNI and CLI wrappers.
+- `Value::vec_nullable_f64` and `area_nullable_f64`: error cells become `None`,
+  so an array result such as LINEST's padding is carried as JSON `null`.
+- `filter_no_match_error`, `filter_without_if_empty` and
+  `if_empty_or_no_match`, shared by FILTER, the table engines and generated
+  code.
 
 ### Changed
 
@@ -214,8 +288,9 @@ exact one).
   - `MID`, `RIGHT` and `REPLACE` no longer copy the text before slicing it.
   - Whole-number and boolean conversions build an error message only when
     they fail.
+- Dependencies updated for security advisories.
 
-Code generated for 0.1.11 uses the new API and does not build against 0.1.10.
+Code generated for 0.2.0 uses the new API and does not build against 0.1.10.
 
 ## 0.1.10
 
