@@ -43,7 +43,7 @@ Add the crate to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-codcel-calculation-engine = "0.1.10"
+codcel-calculation-engine = "0.2.0"
 ```
 
 Use a function directly:
