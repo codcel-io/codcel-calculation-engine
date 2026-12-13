@@ -96,7 +96,11 @@ mod tests {
         assert!((got - 0.1390332647327417).abs() < 1e-15, "{got}");
         // =MIRR(T7:T11, 0.1, -1) is #DIV/0! in Excel
         let err = codcel_m_irr(flows, 0.1, -1.0).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Div0, "{err}");
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Div0,
+            "{err}"
+        );
     }
 
     #[test]
@@ -485,9 +489,16 @@ mod tests {
         #[allow(dead_code)]
         fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
             use chrono::TimeZone;
-            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+            chrono::Utc
+                .with_ymd_and_hms(y, m, day, 0, 0, 0)
+                .single()
+                .expect("valid test date")
         }
         let err = codcel_m_irr(vec![1.0, 2.0, 3.0], 0.1, 0.1).unwrap_err();
-        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Div0, "{err}");
+        assert_eq!(
+            ExcelError::from_err(err.as_ref()),
+            ExcelError::Div0,
+            "{err}"
+        );
     }
 }

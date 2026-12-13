@@ -161,11 +161,29 @@ mod tests {
     fn impossible_numbers_of_successes_are_0() {
         // =HYPGEOM.DIST(1, 0, 8, 20, FALSE) and (5, 4, 8, 20, FALSE) are 0 in Excel,
         // (5, 4, 8, 20, TRUE) is 1 and (0, 15, 8, 20, TRUE) is 0
-        assert_eq!(codcel_hypgeom_dot_dist(1.0, 0.0, 8.0, 20.0, false).unwrap(), 0.0);
-        assert_eq!(codcel_hypgeom_dot_dist(1.0, 0.5, 8.0, 20.0, false).unwrap(), 0.0);
-        assert_eq!(codcel_hypgeom_dot_dist(5.0, 4.0, 8.0, 20.0, false).unwrap(), 0.0);
-        assert_eq!(codcel_hypgeom_dot_dist(5.0, 4.0, 8.0, 20.0, true).unwrap(), 1.0);
-        assert_eq!(codcel_hypgeom_dot_dist(0.0, 15.0, 8.0, 20.0, true).unwrap(), 0.0);
-        assert_eq!(codcel_hypgeom_dot_dist(0.0, 15.0, 8.0, 20.0, false).unwrap(), 0.0);
+        assert_eq!(
+            codcel_hypgeom_dot_dist(1.0, 0.0, 8.0, 20.0, false).unwrap(),
+            0.0
+        );
+        assert_eq!(
+            codcel_hypgeom_dot_dist(1.0, 0.5, 8.0, 20.0, false).unwrap(),
+            0.0
+        );
+        assert_eq!(
+            codcel_hypgeom_dot_dist(5.0, 4.0, 8.0, 20.0, false).unwrap(),
+            0.0
+        );
+        assert_eq!(
+            codcel_hypgeom_dot_dist(5.0, 4.0, 8.0, 20.0, true).unwrap(),
+            1.0
+        );
+        assert_eq!(
+            codcel_hypgeom_dot_dist(0.0, 15.0, 8.0, 20.0, true).unwrap(),
+            0.0
+        );
+        assert_eq!(
+            codcel_hypgeom_dot_dist(0.0, 15.0, 8.0, 20.0, false).unwrap(),
+            0.0
+        );
     }
 }

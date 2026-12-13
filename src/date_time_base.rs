@@ -423,7 +423,7 @@ pub fn date_value(
     date_text: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let date_value = date_text.area_of_string( value_format)?;
+    let date_value = date_text.area_of_string(value_format)?;
 
     let values: Result<Vec<Vec<Value>>, Box<dyn Error + Send + Sync>> = date_value
         .into_iter()
@@ -442,7 +442,7 @@ pub fn time_value(
     time_text: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let time_value = time_text.area_of_string( value_format)?;
+    let time_value = time_text.area_of_string(value_format)?;
 
     let values: Result<Vec<Vec<Value>>, Box<dyn Error + Send + Sync>> = time_value
         .into_iter()
@@ -653,13 +653,7 @@ pub fn days(
     start_date: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_datetime_datetime_to_int(
-        end_date,
-        start_date,
-        value_format,
-        "DAYS",
-        codcel_days,
-    )
+    process_area_datetime_datetime_to_int(end_date, start_date, value_format, "DAYS", codcel_days)
 }
 
 pub fn days_360(
@@ -887,13 +881,19 @@ pub fn year_frac(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::TimeZone;
     use crate::excel_error::ExcelError;
+    use chrono::TimeZone;
 
     #[test]
     fn intl_error_weekend_is_excels_error() {
         let f = ValueFormat::default();
-        let day = |m: u32, d: u32| Value::ChronoDateTime(Utc.with_ymd_and_hms(2024, m, d, 0, 0, 0).single().expect("a UTC date"));
+        let day = |m: u32, d: u32| {
+            Value::ChronoDateTime(
+                Utc.with_ymd_and_hms(2024, m, d, 0, 0, 0)
+                    .single()
+                    .expect("a UTC date"),
+            )
+        };
         let na = || Value::AreaValue(vec![vec![Value::Error(ExcelError::Na)]]);
         // =NETWORKDAYS.INTL(DATE(2024,3,1), DATE(2024,3,31), #N/A) is #VALUE! in Excel
         let e = networkdays_intl(day(3, 1), day(3, 31), na(), Value::None, &f).unwrap_err();

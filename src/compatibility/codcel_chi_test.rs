@@ -153,6 +153,10 @@ mod tests {
         let err = codcel_chi_test(vec![1.0, 2.0], vec![1.0], 2, 1).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Na, "{err}");
         let err = codcel_chi_test(vec![1.0, 2.0], vec![1.0, 0.0], 2, 1).unwrap_err();
-        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Div0, "{err}");
+        assert_eq!(
+            ExcelError::from_err(err.as_ref()),
+            ExcelError::Div0,
+            "{err}"
+        );
     }
 }

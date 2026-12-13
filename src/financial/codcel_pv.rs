@@ -60,7 +60,11 @@ mod tests {
     fn a_rate_of_minus_one_is_div0() {
         // =PV(-1, 360, -1000) is #DIV/0! in Excel
         let err = codcel_pv(-1.0, 360.0, -1000.0, None, None).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Div0, "{err}");
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Div0,
+            "{err}"
+        );
     }
 
     #[test]

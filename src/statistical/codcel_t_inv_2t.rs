@@ -129,7 +129,11 @@ mod tests {
     fn excel_truncates_df_and_allows_a_probability_of_1() {
         // =T.INV.2T(0.5, 0.5) is #NUM! in Excel; =T.INV.2T(1, 10) is 0
         let err = codcel_t_inv_2t(0.5, 0.5).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Num,
+            "{err}"
+        );
         assert_eq!(codcel_t_inv_2t(1.0, 10.0).unwrap(), 0.0);
         // =T.INV.2T(0.05, 49) is 2.0095752371292397 (mpmath)
         assert!((codcel_t_inv_2t(0.05, 49.0).unwrap() - 2.009_575_237_129_239_7).abs() < 4e-15);

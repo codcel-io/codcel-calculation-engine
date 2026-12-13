@@ -161,13 +161,20 @@ mod tests {
         #[allow(dead_code)]
         fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
             use chrono::TimeZone;
-            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+            chrono::Utc
+                .with_ymd_and_hms(y, m, day, 0, 0, 0)
+                .single()
+                .expect("valid test date")
         }
         let err = codcel_vdb(1000.0, 100.0, -1.0, 0.0, 1.0, None, None).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
         // =VDB(0, 0, 0, 0, 0) is #DIV/0! in Excel.
         let err = codcel_vdb(0.0, 0.0, 0.0, 0.0, 0.0, None, None).unwrap_err();
-        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Div0, "{err}");
+        assert_eq!(
+            ExcelError::from_err(err.as_ref()),
+            ExcelError::Div0,
+            "{err}"
+        );
         // =VDB(10000, 1000, 0, 0, 1) is #NUM! in Excel.
         let err = codcel_vdb(10000.0, 1000.0, 0.0, 0.0, 1.0, None, None).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
@@ -176,19 +183,39 @@ mod tests {
     #[test]
     fn matches_excel_for_edge_inputs() {
         // =VDB(0, 1000, 5, 0, 1) is -1000 in Excel
-        assert_eq!(codcel_vdb(0.0, 1000.0, 5.0, 0.0, 1.0, None, None).unwrap(), -1000.0);
+        assert_eq!(
+            codcel_vdb(0.0, 1000.0, 5.0, 0.0, 1.0, None, None).unwrap(),
+            -1000.0
+        );
         // =VDB(0.5, 1000, 5, 0, 1) is -999.5 in Excel
-        assert_eq!(codcel_vdb(0.5, 1000.0, 5.0, 0.0, 1.0, None, None).unwrap(), -999.5);
+        assert_eq!(
+            codcel_vdb(0.5, 1000.0, 5.0, 0.0, 1.0, None, None).unwrap(),
+            -999.5
+        );
         // =VDB(10000, 1000, 5, 0, 0) is 0 in Excel
-        assert_eq!(codcel_vdb(10000.0, 1000.0, 5.0, 0.0, 0.0, None, None).unwrap(), 0.0);
+        assert_eq!(
+            codcel_vdb(10000.0, 1000.0, 5.0, 0.0, 0.0, None, None).unwrap(),
+            0.0
+        );
         // =VDB(10000, 1000, 5, 0.5, 1) is 1600 in Excel
-        assert!((codcel_vdb(10000.0, 1000.0, 5.0, 0.5, 1.0, None, None).unwrap() - 1600.0).abs() < 1e-9);
+        assert!(
+            (codcel_vdb(10000.0, 1000.0, 5.0, 0.5, 1.0, None, None).unwrap() - 1600.0).abs() < 1e-9
+        );
         // =VDB(10000, 1000, 5, 0, 0.5) is 2000 in Excel
-        assert!((codcel_vdb(10000.0, 1000.0, 5.0, 0.0, 0.5, None, None).unwrap() - 2000.0).abs() < 1e-9);
+        assert!(
+            (codcel_vdb(10000.0, 1000.0, 5.0, 0.0, 0.5, None, None).unwrap() - 2000.0).abs() < 1e-9
+        );
         // =VDB(2400, 300, 10, 0, 0.875, 1.5) is 315 in Excel
-        assert!((codcel_vdb(2400.0, 300.0, 10.0, 0.0, 0.875, Some(1.5), None).unwrap() - 315.0).abs() < 1e-9);
+        assert!(
+            (codcel_vdb(2400.0, 300.0, 10.0, 0.0, 0.875, Some(1.5), None).unwrap() - 315.0).abs()
+                < 1e-9
+        );
         // =VDB(2400, 300, 120, 6, 18) is 396.306053264751 in Excel
-        assert!((codcel_vdb(2400.0, 300.0, 120.0, 6.0, 18.0, None, None).unwrap() - 396.306053264751).abs() < 1e-9);
+        assert!(
+            (codcel_vdb(2400.0, 300.0, 120.0, 6.0, 18.0, None, None).unwrap() - 396.306053264751)
+                .abs()
+                < 1e-9
+        );
     }
 }
 #[cfg(test)]
@@ -205,7 +232,16 @@ mod fractional_periods {
             (10000.0, 1000.0, 5.0, 3.5, 5.0, None, None, 709.6),
             (10000.0, 1000.0, 5.5, 0.0, 5.5, None, None, 8978.2088),
             (2400.0, 300.0, 10.0, 0.3, 7.7, None, None, 1820.7319),
-            (10000.0, 1000.0, 5.0, 0.5, 2.5, Some(2.0), Some(true), 5120.0),
+            (
+                10000.0,
+                1000.0,
+                5.0,
+                0.5,
+                2.5,
+                Some(2.0),
+                Some(true),
+                5120.0,
+            ),
             (10000.0, 1000.0, 5.0, 4.2, 4.7, None, None, 96.16),
             (10000.0, 1000.0, 5.0, 3.2, 4.7, None, None, 891.04),
             (10000.0, 1000.0, 5.0, 1.2, 2.7, None, None, 2870.4),
@@ -219,7 +255,12 @@ mod fractional_periods {
         for c in cases {
             let got = codcel_vdb(c.0, c.1, c.2, c.3, c.4, c.5, c.6).unwrap();
             // Excel's values as shown, to 4 decimals.
-            assert!((got - c.7).abs() < 1e-4, "VDB{:?} is {got}, Excel {}", c, c.7);
+            assert!(
+                (got - c.7).abs() < 1e-4,
+                "VDB{:?} is {got}, Excel {}",
+                c,
+                c.7
+            );
         }
     }
 }

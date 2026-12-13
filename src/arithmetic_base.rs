@@ -4,6 +4,9 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
+use crate::aggregate_args::{
+    collect_number_pairs, collect_numbers, for_each_number, sum_product_operand, ArgPolicy,
+};
 use crate::area::{
     process_area_float_multi_to_float, process_area_float_op_float_to_float,
     process_area_float_to_float, process_area_float_to_integer, process_area_int_multi_to_float,
@@ -106,7 +109,6 @@ use crate::value::{
 use crate::value_format::ValueFormat;
 use nalgebra::{DMatrix, LU};
 use std::error::Error;
-use crate::aggregate_args::{collect_number_pairs, collect_numbers, for_each_number, sum_product_operand, ArgPolicy};
 use std::fmt::{Debug, Display};
 
 fn remove_quotes(input: &str) -> String {
@@ -678,12 +680,7 @@ pub fn acot(
     area: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_float_to_float(
-        area,
-        value_format,
-        codcel_acot,
-        "ACOT",
-    )
+    process_area_float_to_float(area, value_format, codcel_acot, "ACOT")
 }
 
 /// Excel-compatible `SIN` function.
@@ -698,16 +695,8 @@ pub fn acot(
 ///
 /// # Errors
 /// Returns an error if the value cannot be converted to a number.
-pub fn sin(
-    area: Value,
-    value_format: &ValueFormat,
-) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_float_to_float(
-        area,
-        value_format,
-        codcel_sin,
-        "SIN",
-    )
+pub fn sin(area: Value, value_format: &ValueFormat) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    process_area_float_to_float(area, value_format, codcel_sin, "SIN")
 }
 
 /// Excel-compatible `SINH` function.
@@ -726,12 +715,7 @@ pub fn sinh(
     area: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_float_to_float(
-        area,
-        value_format,
-        codcel_sinh,
-        "SINH",
-    )
+    process_area_float_to_float(area, value_format, codcel_sinh, "SINH")
 }
 
 /// Excel-compatible `SQRT` function.
@@ -750,12 +734,7 @@ pub fn sqrt(
     area: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_float_to_float(
-        area,
-        value_format,
-        codcel_sqrt,
-        "SQRT",
-    )
+    process_area_float_to_float(area, value_format, codcel_sqrt, "SQRT")
 }
 
 /// Pass-through function for array anchoring.
@@ -793,12 +772,7 @@ pub fn log10(
     area: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_float_to_float(
-        area,
-        value_format,
-        codcel_log10,
-        "LOG10",
-    )
+    process_area_float_to_float(area, value_format, codcel_log10, "LOG10")
 }
 
 /// Excel-compatible `TAN` function.
@@ -813,16 +787,8 @@ pub fn log10(
 ///
 /// # Errors
 /// Returns an error if the value cannot be converted to a number.
-pub fn tan(
-    area: Value,
-    value_format: &ValueFormat,
-) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_float_to_float(
-        area,
-        value_format,
-        codcel_tan,
-        "TAN",
-    )
+pub fn tan(area: Value, value_format: &ValueFormat) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    process_area_float_to_float(area, value_format, codcel_tan, "TAN")
 }
 
 /// Excel-compatible `TANH` function.
@@ -841,12 +807,7 @@ pub fn tanh(
     area: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_float_to_float(
-        area,
-        value_format,
-        codcel_tanh,
-        "TANH",
-    )
+    process_area_float_to_float(area, value_format, codcel_tanh, "TANH")
 }
 
 /// Excel-compatible `POWER` function.
@@ -1123,14 +1084,7 @@ pub fn roman(
     mode: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_int_op_int_to_string(
-        values,
-        mode,
-        value_format,
-        0,
-        "ROMAN",
-        codcel_roman,
-    )
+    process_area_int_op_int_to_string(values, mode, value_format, 0, "ROMAN", codcel_roman)
 }
 
 /// Excel-compatible `FLOOR.MATH` function.
@@ -1243,12 +1197,7 @@ pub fn arabic(
     area: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_string_to_float(
-        area,
-        value_format,
-        codcel_arabic,
-        "ARABIC",
-    )
+    process_area_string_to_float(area, value_format, codcel_arabic, "ARABIC")
 }
 
 /// Excel-compatible `COT` function.
@@ -1263,16 +1212,8 @@ pub fn arabic(
 ///
 /// # Errors
 /// Returns an error if the value cannot be converted to a number, or if the angle is a multiple of π.
-pub fn cot(
-    area: Value,
-    value_format: &ValueFormat,
-) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_float_to_float(
-        area,
-        value_format,
-        codcel_cot,
-        "COT",
-    )
+pub fn cot(area: Value, value_format: &ValueFormat) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    process_area_float_to_float(area, value_format, codcel_cot, "COT")
 }
 
 /// Excel-compatible `SEC` function.
@@ -1287,16 +1228,8 @@ pub fn cot(
 ///
 /// # Errors
 /// Returns an error if the value cannot be converted to a number.
-pub fn sec(
-    area: Value,
-    value_format: &ValueFormat,
-) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_float_to_float(
-        area,
-        value_format,
-        codcel_sec,
-        "SEC",
-    )
+pub fn sec(area: Value, value_format: &ValueFormat) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    process_area_float_to_float(area, value_format, codcel_sec, "SEC")
 }
 
 /// Excel-compatible `SECH` function.
@@ -1315,12 +1248,7 @@ pub fn sech(
     area: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_float_to_float(
-        area,
-        value_format,
-        codcel_sech,
-        "SECH",
-    )
+    process_area_float_to_float(area, value_format, codcel_sech, "SECH")
 }
 
 /// Excel-compatible `SIGN` function.
@@ -1339,12 +1267,7 @@ pub fn sign(
     area: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_float_to_integer(
-        area,
-        value_format,
-        codcel_sign,
-        "SIGN",
-    )
+    process_area_float_to_integer(area, value_format, codcel_sign, "SIGN")
 }
 
 /// Excel-compatible `FACTDOUBLE` function.
@@ -1383,16 +1306,8 @@ pub fn fact_double(
 ///
 /// # Errors
 /// Returns an error if the value cannot be converted to a number.
-pub fn exp(
-    area: Value,
-    value_format: &ValueFormat,
-) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_float_to_float(
-        area,
-        value_format,
-        codcel_exp,
-        "EXP",
-    )
+pub fn exp(area: Value, value_format: &ValueFormat) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    process_area_float_to_float(area, value_format, codcel_exp, "EXP")
 }
 
 /// Excel-compatible `CSC` function.
@@ -1407,16 +1322,8 @@ pub fn exp(
 ///
 /// # Errors
 /// Returns an error if the value cannot be converted to a number, or if the angle is a multiple of π.
-pub fn csc(
-    area: Value,
-    value_format: &ValueFormat,
-) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_float_to_float(
-        area,
-        value_format,
-        codcel_csc,
-        "CSC",
-    )
+pub fn csc(area: Value, value_format: &ValueFormat) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    process_area_float_to_float(area, value_format, codcel_csc, "CSC")
 }
 
 /// Excel-compatible `CSCH` function.
@@ -1435,12 +1342,7 @@ pub fn csch(
     area: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_float_to_float(
-        area,
-        value_format,
-        codcel_csch,
-        "CSCH",
-    )
+    process_area_float_to_float(area, value_format, codcel_csch, "CSCH")
 }
 
 /// Excel-compatible `COTH` function.
@@ -1459,12 +1361,7 @@ pub fn coth(
     area: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_float_to_float(
-        area,
-        value_format,
-        codcel_coth,
-        "COTH",
-    )
+    process_area_float_to_float(area, value_format, codcel_coth, "COTH")
 }
 
 /// Excel-compatible `BASE` function.
@@ -1557,12 +1454,7 @@ pub fn acoth(
     area: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_float_to_float(
-        area,
-        value_format,
-        codcel_acoth,
-        "ACOTH",
-    )
+    process_area_float_to_float(area, value_format, codcel_acoth, "ACOTH")
 }
 
 /// Excel-compatible `MDETERM` function.
@@ -1647,9 +1539,13 @@ pub fn mround(
     multiple: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let single = |number: &Value, multiple: &Value| -> Result<Value, Box<dyn Error + Send + Sync>> {
-        Ok(Value::F64(codcel_mround(number.f64(value_format)?, multiple.f64(value_format)?)?))
-    };
+    let single =
+        |number: &Value, multiple: &Value| -> Result<Value, Box<dyn Error + Send + Sync>> {
+            Ok(Value::F64(codcel_mround(
+                number.f64(value_format)?,
+                multiple.f64(value_format)?,
+            )?))
+        };
     if !crate::area::is_array(&number) && !crate::area::is_array(&multiple) {
         return single(&number, &multiple);
     }
@@ -1922,7 +1818,11 @@ pub fn devsq(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let flat_values = collect_numbers(&values, &ArgPolicy::new("DEVSQ", strict_type_conversion), value_format)?;
+    let flat_values = collect_numbers(
+        &values,
+        &ArgPolicy::new("DEVSQ", strict_type_conversion),
+        value_format,
+    )?;
     if flat_values.is_empty() {
         // Excel: DEVSQ of no numbers is #NUM!.
         return Err(err_to_box(ExcelError::Num));
@@ -2106,9 +2006,14 @@ pub fn max(
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let mut result: Option<f64> = None;
-    for_each_number(&values, &ArgPolicy::new("MAX", strict_type_conversion), value_format, |n| {
-        result = Some(result.map_or(n, |r| r.max(n)));
-    })?;
+    for_each_number(
+        &values,
+        &ArgPolicy::new("MAX", strict_type_conversion),
+        value_format,
+        |n| {
+            result = Some(result.map_or(n, |r| r.max(n)));
+        },
+    )?;
     // Excel gives 0 when nothing counted is a number (only blank cells or text, say).
     Ok(Value::F64(result.unwrap_or(0.0)))
 }
@@ -2155,13 +2060,19 @@ pub fn round(
     decimal_places: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let single = |value: &Value, decimal_places: &Value| -> Result<Value, Box<dyn Error + Send + Sync>> {
-        Ok(Value::F64(codcel_round(value.f64(value_format)?, decimal_places.i32(value_format)?)?))
-    };
+    let single =
+        |value: &Value, decimal_places: &Value| -> Result<Value, Box<dyn Error + Send + Sync>> {
+            Ok(Value::F64(codcel_round(
+                value.f64(value_format)?,
+                decimal_places.i32(value_format)?,
+            )?))
+        };
     if !crate::area::is_array(&value) && !crate::area::is_array(&decimal_places) {
         return single(&value, &decimal_places);
     }
-    crate::area::map_cells(vec![value, decimal_places], |args| single(&args[0], &args[1]))
+    crate::area::map_cells(vec![value, decimal_places], |args| {
+        single(&args[0], &args[1])
+    })
 }
 
 /// Excel-compatible `ROUNDDOWN` function.
@@ -2182,13 +2093,19 @@ pub fn round_down(
     decimal_places: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let single = |value: &Value, decimal_places: &Value| -> Result<Value, Box<dyn Error + Send + Sync>> {
-        Ok(Value::F64(codcel_round_down(value.f64(value_format)?, decimal_places.i32(value_format)?)?))
-    };
+    let single =
+        |value: &Value, decimal_places: &Value| -> Result<Value, Box<dyn Error + Send + Sync>> {
+            Ok(Value::F64(codcel_round_down(
+                value.f64(value_format)?,
+                decimal_places.i32(value_format)?,
+            )?))
+        };
     if !crate::area::is_array(&value) && !crate::area::is_array(&decimal_places) {
         return single(&value, &decimal_places);
     }
-    crate::area::map_cells(vec![value, decimal_places], |args| single(&args[0], &args[1]))
+    crate::area::map_cells(vec![value, decimal_places], |args| {
+        single(&args[0], &args[1])
+    })
 }
 
 /// Excel-compatible `ROUNDUP` function.
@@ -2209,13 +2126,19 @@ pub fn round_up(
     decimal_places: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let single = |value: &Value, decimal_places: &Value| -> Result<Value, Box<dyn Error + Send + Sync>> {
-        Ok(Value::F64(codcel_round_up(value.f64(value_format)?, decimal_places.i32(value_format)?)?))
-    };
+    let single =
+        |value: &Value, decimal_places: &Value| -> Result<Value, Box<dyn Error + Send + Sync>> {
+            Ok(Value::F64(codcel_round_up(
+                value.f64(value_format)?,
+                decimal_places.i32(value_format)?,
+            )?))
+        };
     if !crate::area::is_array(&value) && !crate::area::is_array(&decimal_places) {
         return single(&value, &decimal_places);
     }
-    crate::area::map_cells(vec![value, decimal_places], |args| single(&args[0], &args[1]))
+    crate::area::map_cells(vec![value, decimal_places], |args| {
+        single(&args[0], &args[1])
+    })
 }
 
 /// Excel-compatible `ABS` function.
@@ -2236,7 +2159,9 @@ pub fn abs(
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     // A list or area gives the absolute value of each cell (`=SUMPRODUCT(ABS(A1:A5-B1:B5))`),
     // not of its first; one value is as before.
-    crate::area::map_cells(vec![value], |args| Ok(Value::F64(codcel_abs(args[0].f64(value_format)?)?)))
+    crate::area::map_cells(vec![value], |args| {
+        Ok(Value::F64(codcel_abs(args[0].f64(value_format)?)?))
+    })
 }
 
 /// Excel-compatible `ACOS` function.
@@ -2418,16 +2343,8 @@ pub fn atanh(
 ///
 /// # Errors
 /// Returns an error if the value is zero or negative, or cannot be converted to a number.
-pub fn ln(
-    value: Value,
-    value_format: &ValueFormat,
-) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_float_to_float(
-        value,
-        value_format,
-        codcel_ln,
-        "LN: This must be a number.",
-    )
+pub fn ln(value: Value, value_format: &ValueFormat) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    process_area_float_to_float(value, value_format, codcel_ln, "LN: This must be a number.")
 }
 
 /* TODO: Average does not entirely work like Excel's Average will need to be fixed.
@@ -2507,14 +2424,7 @@ pub fn log(
     base: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_float_op_float_to_float(
-        values,
-        base,
-        value_format,
-        10.0,
-        "LOG",
-        codcel_log,
-    )
+    process_area_float_op_float_to_float(values, base, value_format, 10.0, "LOG", codcel_log)
 }
 
 /// Excel-compatible `CEILING.MATH` function.
@@ -2592,9 +2502,14 @@ pub fn min(
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let mut result: Option<f64> = None;
-    for_each_number(&values, &ArgPolicy::new("MIN", strict_type_conversion), value_format, |n| {
-        result = Some(result.map_or(n, |r| r.min(n)));
-    })?;
+    for_each_number(
+        &values,
+        &ArgPolicy::new("MIN", strict_type_conversion),
+        value_format,
+        |n| {
+            result = Some(result.map_or(n, |r| r.min(n)));
+        },
+    )?;
     // Excel gives 0 when nothing counted is a number (only blank cells or text, say).
     Ok(Value::F64(result.unwrap_or(0.0)))
 }
@@ -2870,12 +2785,7 @@ pub fn permut(
     k: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_int_multi_to_float(
-        vec![n, k],
-        value_format,
-        "PERMUT",
-        codcel_permut_vec,
-    )
+    process_area_int_multi_to_float(vec![n, k], value_format, "PERMUT", codcel_permut_vec)
 }
 
 /// Excel-compatible `PERMUTATIONA` function.
@@ -2977,7 +2887,11 @@ pub fn sub_total(
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let function_code = function_code.i32(value_format)?;
-    let values = collect_numbers(&values, &ArgPolicy::new("SUBTOTAL", strict_type_conversion).numbered_from(2), value_format)?;
+    let values = collect_numbers(
+        &values,
+        &ArgPolicy::new("SUBTOTAL", strict_type_conversion).numbered_from(2),
+        value_format,
+    )?;
     Ok(Value::F64(codcel_sub_total(function_code, values)?))
 }
 
@@ -3045,7 +2959,9 @@ pub fn aggregate(
     let function_code = function_code.i32(value_format)?;
     let options = options.i32(value_format)?;
     // Options 2, 3, 6 and 7 ignore error values.
-    let policy = ArgPolicy::new("AGGREGATE", strict_type_conversion).numbered_from(3).skipping_errors(matches!(options, 2 | 3 | 6 | 7));
+    let policy = ArgPolicy::new("AGGREGATE", strict_type_conversion)
+        .numbered_from(3)
+        .skipping_errors(matches!(options, 2 | 3 | 6 | 7));
     let values = collect_numbers(&values, &policy, value_format)?;
     Ok(Value::F64(codcel_aggregate(
         function_code,
@@ -3221,7 +3137,12 @@ pub fn sum_product(
     let mut input: Vec<Vec<f64>> = Vec::new();
 
     for (index, value) in values.iter().enumerate() {
-        input.push(sum_product_operand(value, &policy, index + 1, value_format)?);
+        input.push(sum_product_operand(
+            value,
+            &policy,
+            index + 1,
+            value_format,
+        )?);
     }
 
     Ok(Value::F64(codcel_sum_product(input)?))
@@ -3245,7 +3166,11 @@ pub fn sum_sq(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let values = collect_numbers(&values, &ArgPolicy::new("SUMSQ", strict_type_conversion), value_format)?;
+    let values = collect_numbers(
+        &values,
+        &ArgPolicy::new("SUMSQ", strict_type_conversion),
+        value_format,
+    )?;
     Ok(Value::F64(codcel_sum_sq(values)?))
 }
 
@@ -3268,7 +3193,12 @@ pub fn sum_x2my2(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let (x2, y2) = collect_number_pairs(&x2, &y2, &ArgPolicy::new("SUMX2MY2", strict_type_conversion), value_format)?;
+    let (x2, y2) = collect_number_pairs(
+        &x2,
+        &y2,
+        &ArgPolicy::new("SUMX2MY2", strict_type_conversion),
+        value_format,
+    )?;
     Ok(Value::F64(codcel_sum_x2my2(x2, y2)?))
 }
 
@@ -3314,7 +3244,12 @@ pub fn sum_x2py2(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let (x2, y2) = collect_number_pairs(&x2, &y2, &ArgPolicy::new("SUMX2PY2", strict_type_conversion), value_format)?;
+    let (x2, y2) = collect_number_pairs(
+        &x2,
+        &y2,
+        &ArgPolicy::new("SUMX2PY2", strict_type_conversion),
+        value_format,
+    )?;
     Ok(Value::F64(codcel_sum_x2py2(x2, y2)?))
 }
 
@@ -3337,7 +3272,12 @@ pub fn sum_xmy2(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let (x, y2) = collect_number_pairs(&x, &y2, &ArgPolicy::new("SUMXMY2", strict_type_conversion), value_format)?;
+    let (x, y2) = collect_number_pairs(
+        &x,
+        &y2,
+        &ArgPolicy::new("SUMXMY2", strict_type_conversion),
+        value_format,
+    )?;
     Ok(Value::F64(codcel_sum_xmy2(x, y2)?))
 }
 
@@ -3371,11 +3311,35 @@ mod tests {
         let format = ValueFormat::default();
         let error = Value::Error(crate::excel_error::ExcelError::Div0);
         let na = na(&format).unwrap();
-        assert_eq!(count(vec![error.clone(), na.clone(), Value::F64(5.0)], &format).unwrap(), Value::I32(1));
-        assert_eq!(count(vec![Value::VecValue(vec![error.clone(), na.clone(), Value::I32(5)])], &format).unwrap(), Value::I32(1));
+        assert_eq!(
+            count(vec![error.clone(), na.clone(), Value::F64(5.0)], &format).unwrap(),
+            Value::I32(1)
+        );
+        assert_eq!(
+            count(
+                vec![Value::VecValue(vec![
+                    error.clone(),
+                    na.clone(),
+                    Value::I32(5)
+                ])],
+                &format
+            )
+            .unwrap(),
+            Value::I32(1)
+        );
         // COUNTA counts them: an error is a value
-        assert_eq!(counta(vec![error.clone(), na.clone(), Value::F64(5.0)], &format).unwrap(), Value::I32(3));
-        assert_eq!(counta(vec![Value::VecValue(vec![error, na, Value::I32(5)])], &format).unwrap(), Value::I32(3));
+        assert_eq!(
+            counta(vec![error.clone(), na.clone(), Value::F64(5.0)], &format).unwrap(),
+            Value::I32(3)
+        );
+        assert_eq!(
+            counta(
+                vec![Value::VecValue(vec![error, na, Value::I32(5)])],
+                &format
+            )
+            .unwrap(),
+            Value::I32(3)
+        );
     }
 
     #[test]
@@ -3388,20 +3352,43 @@ mod tests {
             list(vec![Value::I32(2), Value::I32(-2)])
         );
         assert_eq!(
-            radians(Value::AreaValue(vec![vec![Value::F64(180.0)], vec![Value::F64(0.0)]]), &format).unwrap(),
-            Value::AreaValue(vec![vec![Value::F64(std::f64::consts::PI)], vec![Value::F64(0.0)]])
+            radians(
+                Value::AreaValue(vec![vec![Value::F64(180.0)], vec![Value::F64(0.0)]]),
+                &format
+            )
+            .unwrap(),
+            Value::AreaValue(vec![
+                vec![Value::F64(std::f64::consts::PI)],
+                vec![Value::F64(0.0)]
+            ])
         );
         assert_eq!(
-            crate::codcel_information::is_odd(list(vec![Value::I32(3), Value::I32(4)]), &format).unwrap(),
+            crate::codcel_information::is_odd(list(vec![Value::I32(3), Value::I32(4)]), &format)
+                .unwrap(),
             list(vec![Value::Bool(true), Value::Bool(false)])
         );
-        let hex = crate::engineering_base::hex_2_dec(list(vec![Value::String("FF".into()), Value::String("10".into())]), &format).unwrap();
-        let Value::VecValue(hex) = hex else { panic!("{hex:?}") };
+        let hex = crate::engineering_base::hex_2_dec(
+            list(vec![Value::String("FF".into()), Value::String("10".into())]),
+            &format,
+        )
+        .unwrap();
+        let Value::VecValue(hex) = hex else {
+            panic!("{hex:?}")
+        };
         assert_eq!(hex.len(), 2);
         assert_eq!(hex[0].f64(&format).unwrap(), 255.0);
         assert_eq!(hex[1].f64(&format).unwrap(), 16.0);
-        let real = crate::engineering_base::im_real(list(vec![Value::String("3+4i".into()), Value::String("x".into())]), &format).unwrap();
-        let Value::VecValue(real) = real else { panic!("{real:?}") };
+        let real = crate::engineering_base::im_real(
+            list(vec![
+                Value::String("3+4i".into()),
+                Value::String("x".into()),
+            ]),
+            &format,
+        )
+        .unwrap();
+        let Value::VecValue(real) = real else {
+            panic!("{real:?}")
+        };
         assert_eq!(real[0].f64(&format).unwrap(), 3.0);
         assert!(matches!(real[1], Value::Error(_)), "{:?}", real[1]);
     }
@@ -3411,16 +3398,30 @@ mod tests {
         let format = ValueFormat::default();
         assert_eq!(abs(Value::F64(-2.5), &format).unwrap(), Value::F64(2.5));
         assert_eq!(
-            abs(Value::VecValue(vec![Value::F64(-1.0), Value::I32(2), Value::F64(-3.0)]), &format).unwrap(),
+            abs(
+                Value::VecValue(vec![Value::F64(-1.0), Value::I32(2), Value::F64(-3.0)]),
+                &format
+            )
+            .unwrap(),
             Value::VecValue(vec![Value::F64(1.0), Value::F64(2.0), Value::F64(3.0)])
         );
         assert_eq!(
-            abs(Value::AreaValue(vec![vec![Value::F64(-4.0)], vec![Value::F64(5.0)]]), &format).unwrap(),
+            abs(
+                Value::AreaValue(vec![vec![Value::F64(-4.0)], vec![Value::F64(5.0)]]),
+                &format
+            )
+            .unwrap(),
             Value::AreaValue(vec![vec![Value::F64(4.0)], vec![Value::F64(5.0)]])
         );
         // a cell that is not a number is #VALUE! in that cell only
-        let mixed = abs(Value::VecValue(vec![Value::F64(-1.0), Value::String("x".into())]), &format).unwrap();
-        let Value::VecValue(cells) = mixed else { panic!("{mixed:?}") };
+        let mixed = abs(
+            Value::VecValue(vec![Value::F64(-1.0), Value::String("x".into())]),
+            &format,
+        )
+        .unwrap();
+        let Value::VecValue(cells) = mixed else {
+            panic!("{mixed:?}")
+        };
         assert_eq!(cells[0], Value::F64(1.0));
         assert!(matches!(cells[1], Value::Error(_)), "{:?}", cells[1]);
     }
@@ -3431,8 +3432,20 @@ mod tests {
         let format = ValueFormat::default();
         assert_eq!(not(Value::Bool(true), &format).unwrap(), Value::Bool(false));
         assert_eq!(
-            not(Value::VecValue(vec![Value::Bool(true), Value::Bool(false), Value::Bool(false)]), &format).unwrap(),
-            Value::VecValue(vec![Value::Bool(false), Value::Bool(true), Value::Bool(true)])
+            not(
+                Value::VecValue(vec![
+                    Value::Bool(true),
+                    Value::Bool(false),
+                    Value::Bool(false)
+                ]),
+                &format
+            )
+            .unwrap(),
+            Value::VecValue(vec![
+                Value::Bool(false),
+                Value::Bool(true),
+                Value::Bool(true)
+            ])
         );
         assert_eq!(
             not(
@@ -3449,7 +3462,11 @@ mod tests {
             ])
         );
         assert_eq!(
-            not(Value::VecValue(vec![Value::Error(ExcelError::Na), Value::Bool(true)]), &format).unwrap(),
+            not(
+                Value::VecValue(vec![Value::Error(ExcelError::Na), Value::Bool(true)]),
+                &format
+            )
+            .unwrap(),
             Value::VecValue(vec![Value::Error(ExcelError::Na), Value::Bool(false)])
         );
     }
@@ -3532,7 +3549,10 @@ mod tests {
         let result = subtract(area, Value::None, &value_format).unwrap();
         assert_eq!(result.f64(&value_format).unwrap(), 4.0);
         let result = add(row, value_f64(1.0), &value_format).unwrap();
-        assert_eq!(result, Value::VecValue(vec![value_f64(5.0), value_f64(1.0)]));
+        assert_eq!(
+            result,
+            Value::VecValue(vec![value_f64(5.0), value_f64(1.0)])
+        );
     }
 
     #[test]
@@ -3866,7 +3886,11 @@ mod tests {
         .unwrap();
         assert_eq!(result.f64(&value_format).unwrap(), 3.0);
         // ...and in a reference it is skipped.
-        let reference = Value::VecValue(vec![value_f64(1.0), value_string("3".to_string()), value_i32(2)]);
+        let reference = Value::VecValue(vec![
+            value_f64(1.0),
+            value_string("3".to_string()),
+            value_i32(2),
+        ]);
         let result = max(vec![reference], false, &value_format).unwrap();
         assert_eq!(result.f64(&value_format).unwrap(), 2.0);
     }
@@ -3894,7 +3918,11 @@ mod tests {
         .unwrap();
         assert_eq!(result.f64(&value_format).unwrap(), 1.0);
         // ...and in a reference it is skipped.
-        let reference = Value::VecValue(vec![value_f64(2.0), value_string("1".to_string()), value_i32(3)]);
+        let reference = Value::VecValue(vec![
+            value_f64(2.0),
+            value_string("1".to_string()),
+            value_i32(3),
+        ]);
         let result = min(vec![reference], false, &value_format).unwrap();
         assert_eq!(result.f64(&value_format).unwrap(), 2.0);
     }
@@ -4763,7 +4791,8 @@ mod tests {
         let result = frequency(
             value_vec_f64(vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0]),
             value_vec_f64(vec![5.0, 10.0]),
-            false, &value_format,
+            false,
+            &value_format,
         )
         .unwrap();
         println!("{result:?}");
@@ -4781,7 +4810,8 @@ mod tests {
             value_f64(5.0),
             value_vec_f64(vec![1.0, 2.0, 3.0]),
             value_vec_f64(vec![1.0, 2.0, 3.0]),
-            false, &value_format,
+            false,
+            &value_format,
         )
         .unwrap();
         println!("{result:?}");
@@ -4796,7 +4826,8 @@ mod tests {
         let result = slope(
             value_vec_f64(vec![1.0, 2.0, 3.0]),
             value_vec_f64(vec![1.0, 2.0, 3.0]),
-            false, &value_format,
+            false,
+            &value_format,
         )
         .unwrap();
         println!("{result:?}");
@@ -4811,7 +4842,8 @@ mod tests {
         let result = intercept(
             value_vec_f64(vec![1.0, 2.0, 3.0]),
             value_vec_f64(vec![1.0, 2.0, 3.0]),
-            false, &value_format,
+            false,
+            &value_format,
         )
         .unwrap();
         println!("{result:?}");
@@ -4826,7 +4858,8 @@ mod tests {
         let result = rsq(
             value_vec_f64(vec![1.0, 2.0, 3.0]),
             value_vec_f64(vec![1.0, 2.0, 3.0]),
-            false, &value_format,
+            false,
+            &value_format,
         )
         .unwrap();
         println!("{result:?}");
@@ -4841,7 +4874,8 @@ mod tests {
         let result = correl(
             value_vec_f64(vec![1.0, 2.0, 3.0]),
             value_vec_f64(vec![1.0, 2.0, 3.0]),
-            false, &value_format,
+            false,
+            &value_format,
         )
         .unwrap();
         println!("{result:?}");
@@ -4856,7 +4890,8 @@ mod tests {
         let result = covariance_p(
             value_vec_f64(vec![1.0, 2.0, 3.0]),
             value_vec_f64(vec![1.0, 2.0, 3.0]),
-            false, &value_format,
+            false,
+            &value_format,
         )
         .unwrap();
         println!("{result:?}");
@@ -4871,7 +4906,8 @@ mod tests {
         let result = covariance_s(
             value_vec_f64(vec![1.0, 2.0, 3.0]),
             value_vec_f64(vec![1.0, 2.0, 3.0]),
-            false, &value_format,
+            false,
+            &value_format,
         )
         .unwrap();
         println!("{result:?}");
@@ -5034,22 +5070,40 @@ mod blank_cell_tests {
     #[test]
     fn max_and_min_ignore_a_blank_cell_like_excel() {
         let f = ValueFormat::default();
-        assert_eq!(max(vec![cells(vec![Value::F64(-5.0), Value::None])], true, &f).unwrap(), Value::F64(-5.0));
-        assert_eq!(min(vec![cells(vec![Value::F64(5.0), Value::None])], true, &f).unwrap(), Value::F64(5.0));
+        assert_eq!(
+            max(vec![cells(vec![Value::F64(-5.0), Value::None])], true, &f).unwrap(),
+            Value::F64(-5.0)
+        );
+        assert_eq!(
+            min(vec![cells(vec![Value::F64(5.0), Value::None])], true, &f).unwrap(),
+            Value::F64(5.0)
+        );
     }
 
     /// Excel: an empty argument counts as 0 (`MAX(-5,)` is 0), unlike a blank cell.
     #[test]
     fn an_empty_argument_counts_as_zero_like_excel() {
         let f = ValueFormat::default();
-        assert_eq!(max(vec![Value::F64(-5.0), Value::None], true, &f).unwrap(), Value::F64(0.0));
-        assert_eq!(min(vec![Value::F64(5.0), Value::None], true, &f).unwrap(), Value::F64(0.0));
+        assert_eq!(
+            max(vec![Value::F64(-5.0), Value::None], true, &f).unwrap(),
+            Value::F64(0.0)
+        );
+        assert_eq!(
+            min(vec![Value::F64(5.0), Value::None], true, &f).unwrap(),
+            Value::F64(0.0)
+        );
     }
 
     #[test]
     fn max_and_min_of_only_blank_cells_are_zero_like_excel() {
         let f = ValueFormat::default();
-        assert_eq!(max(vec![cells(vec![Value::None, Value::None])], true, &f).unwrap(), Value::F64(0.0));
-        assert_eq!(min(vec![cells(vec![Value::None])], true, &f).unwrap(), Value::F64(0.0));
+        assert_eq!(
+            max(vec![cells(vec![Value::None, Value::None])], true, &f).unwrap(),
+            Value::F64(0.0)
+        );
+        assert_eq!(
+            min(vec![cells(vec![Value::None])], true, &f).unwrap(),
+            Value::F64(0.0)
+        );
     }
 }

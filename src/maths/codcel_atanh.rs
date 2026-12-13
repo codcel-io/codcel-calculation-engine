@@ -13,10 +13,10 @@ use std::error::Error;
 pub fn codcel_atanh(value: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // Check if the number is within the valid range for the atanh function
     if value <= -1.0 || value >= 1.0 {
-        Err(
-            format!("#NUM! ATANH: Number {value:} supplied is outside the exclusive range -1 to +1")
-                .into(),
+        Err(format!(
+            "#NUM! ATANH: Number {value:} supplied is outside the exclusive range -1 to +1"
         )
+        .into())
     } else {
         Ok(crate::portable_math::atanh(value))
     }

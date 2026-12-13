@@ -65,7 +65,10 @@ mod tests {
         // is #N/A in Excel: no value repeats
         let values = vec![1.0, 2.0, 3.0, 4.0, 5.0];
         let err = codcel_mode_sngl(values).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Na);
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Na
+        );
     }
 
     #[test]
@@ -92,7 +95,10 @@ mod tests {
         // =MODE.SNGL({42}) in German format
         // is #N/A in Excel: no value repeats
         let err = codcel_mode_sngl(vec![42.0]).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Na);
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Na
+        );
     }
 
     #[test]
@@ -116,7 +122,10 @@ mod tests {
     fn the_first_of_tied_modes() {
         // =MODE.SNGL(3, 1, 3, 1) is 3 in Excel, and =MODE.SNGL(1, 2, 3, 4, 3, 2) is 2
         assert_eq!(codcel_mode_sngl(vec![3.0, 1.0, 3.0, 1.0]).unwrap(), 3.0);
-        assert_eq!(codcel_mode_sngl(vec![1.0, 2.0, 3.0, 4.0, 3.0, 2.0]).unwrap(), 2.0);
+        assert_eq!(
+            codcel_mode_sngl(vec![1.0, 2.0, 3.0, 4.0, 3.0, 2.0]).unwrap(),
+            2.0
+        );
     }
 
     #[test]

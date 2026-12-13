@@ -12,10 +12,10 @@ use std::error::Error;
 /// Returns value! or an error when value is negative.
 pub fn codcel_fact(value: i32) -> Result<i32, Box<dyn Error + Send + Sync>> {
     if value < 0 {
-        Err(
-            format!("#NUM! FACT: Negative values are not allowed for factorial calculations {value:?}")
-                .into(),
+        Err(format!(
+            "#NUM! FACT: Negative values are not allowed for factorial calculations {value:?}"
         )
+        .into())
     } else if value <= 1 {
         Ok(1)
     } else {

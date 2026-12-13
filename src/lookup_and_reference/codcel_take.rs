@@ -302,6 +302,13 @@ mod tests {
 
     #[test]
     fn take_error_kind() {
-        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_take(vec![vec![Value::I32(1)]], Some(0), None).unwrap_err().as_ref()), crate::excel_error::ExcelError::Calc);
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(
+                super::codcel_take(vec![vec![Value::I32(1)]], Some(0), None)
+                    .unwrap_err()
+                    .as_ref()
+            ),
+            crate::excel_error::ExcelError::Calc
+        );
     }
 }

@@ -167,8 +167,16 @@ mod tests {
         assert!((result - 0.843_296_510_352_388_6).abs() < 1e-14, "{result}");
         // =F.TEST({1}, {1, 2}) and =F.TEST({1,1,1}, {1,2,3}) are #DIV/0!
         let err = codcel_f_dot_test(vec![1.0], vec![1.0, 2.0]).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Div0, "{err}");
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Div0,
+            "{err}"
+        );
         let err = codcel_f_dot_test(vec![1.0, 1.0, 1.0], vec![1.0, 2.0, 3.0]).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Div0, "{err}");
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Div0,
+            "{err}"
+        );
     }
 }

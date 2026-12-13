@@ -4,6 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
+use crate::excel_error::{err_to_box, ExcelError};
 use crate::lookup_and_reference::codcel_choose::codcel_choose;
 use crate::lookup_and_reference::codcel_h_lookup::codcel_h_lookup;
 use crate::lookup_and_reference::codcel_index::codcel_index;
@@ -14,7 +15,6 @@ use crate::lookup_and_reference::codcel_x_lookup::codcel_x_lookup;
 use crate::lookup_and_reference::codcel_x_match::codcel_x_match;
 use crate::value::Value::VecValue;
 use crate::value::{FlatRef, Value};
-use crate::excel_error::{err_to_box, ExcelError};
 use crate::value_format::ValueFormat;
 use std::error::Error;
 
@@ -31,7 +31,7 @@ pub fn formula_text(
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     if value_format.decimal_separator == "," {
-        let formulas = formulas.area_of_string( value_format)?;
+        let formulas = formulas.area_of_string(value_format)?;
 
         let formulas: Vec<Vec<Value>> = formulas
             .iter()
@@ -72,8 +72,12 @@ pub fn choose(
     // A one-cell index (`CHOOSE(A1, "a", "b")`) is that cell's value: =CHOOSE(A1, "a", "b") with
     // A1 = 2 is "b" in Excel, and with A1 = #N/A it is #N/A.
     let indices = match &indices {
-        Value::VecValue(row) | Value::OptionVecValue(Some(row)) if row.len() == 1 => indices.into_single_value(),
-        Value::AreaValue(rows) | Value::OptionAreaValue(Some(rows)) if rows.len() == 1 && rows[0].len() == 1 => {
+        Value::VecValue(row) | Value::OptionVecValue(Some(row)) if row.len() == 1 => {
+            indices.into_single_value()
+        }
+        Value::AreaValue(rows) | Value::OptionAreaValue(Some(rows))
+            if rows.len() == 1 && rows[0].len() == 1 =>
+        {
             indices.into_single_value()
         }
         _ => indices,
@@ -82,7 +86,10 @@ pub fn choose(
     // A1:A3)` is A1:A3), so a function reading it sees what Excel's CHOOSE returns.
     if !matches!(
         indices,
-        Value::VecValue(_) | Value::AreaValue(_) | Value::OptionVecValue(Some(_)) | Value::OptionAreaValue(Some(_))
+        Value::VecValue(_)
+            | Value::AreaValue(_)
+            | Value::OptionVecValue(Some(_))
+            | Value::OptionAreaValue(Some(_))
     ) {
         let index = indices.i32(value_format)?;
         return Ok(codcel_choose(vec![index], &values)?.remove(0));
@@ -106,17 +113,28 @@ fn spread(grid: &[Vec<Value>], row: usize, column: usize) -> Value {
     let columns = grid.first().map_or(0, Vec::len);
     let r = if rows == 1 { 0 } else { row };
     let c = if columns == 1 { 0 } else { column };
-    grid.get(r).and_then(|cells| cells.get(c)).cloned().unwrap_or(Value::Error(ExcelError::Na))
+    grid.get(r)
+        .and_then(|cells| cells.get(c))
+        .cloned()
+        .unwrap_or(Value::Error(ExcelError::Na))
 }
 
 /// CHOOSE with an array of indices: element (i, j) is the argument the index at (i, j) picks, at
 /// (i, j). The index and the arguments are spread to the largest shape among them, so
 /// `CHOOSE({1,2}, B1:B3, A1:A3)` is the 3x2 table of B1:B3 beside A1:A3 (`VLOOKUP(x, CHOOSE(...), 2)`
 /// looks to the left). An index that is not 1 to the number of arguments is #VALUE! there.
-fn choose_broadcast(indices: &Value, values: &[Value], value_format: &ValueFormat) -> Result<Value, Box<dyn Error + Send + Sync>> {
+fn choose_broadcast(
+    indices: &Value,
+    values: &[Value],
+    value_format: &ValueFormat,
+) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let index_grid = as_grid(indices);
     let grids: Vec<Vec<Vec<Value>>> = values.iter().map(as_grid).collect();
-    let rows = std::iter::once(&index_grid).chain(&grids).map(Vec::len).max().unwrap_or(0);
+    let rows = std::iter::once(&index_grid)
+        .chain(&grids)
+        .map(Vec::len)
+        .max()
+        .unwrap_or(0);
     let columns = std::iter::once(&index_grid)
         .chain(&grids)
         .map(|grid| grid.first().map_or(0, Vec::len))
@@ -128,14 +146,20 @@ fn choose_broadcast(indices: &Value, values: &[Value], value_format: &ValueForma
                 .map(|j| match spread(&index_grid, i, j) {
                     Value::Error(error) => Value::Error(error),
                     index => match index.i32(value_format) {
-                        Ok(k) if k >= 1 && (k as usize) <= grids.len() => spread(&grids[k as usize - 1], i, j),
+                        Ok(k) if k >= 1 && (k as usize) <= grids.len() => {
+                            spread(&grids[k as usize - 1], i, j)
+                        }
                         _ => Value::Error(ExcelError::Value),
                     },
                 })
                 .collect()
         })
         .collect();
-    Ok(if rows == 1 { VecValue(result.into_iter().next().unwrap_or_default()) } else { Value::AreaValue(result) })
+    Ok(if rows == 1 {
+        VecValue(result.into_iter().next().unwrap_or_default())
+    } else {
+        Value::AreaValue(result)
+    })
 }
 
 /// Excel-compatible `MATCH` function.
@@ -184,7 +208,9 @@ pub fn match_array_ref(
         }
         return cells
             .iter()
-            .position(|cell| crate::lookup_and_reference::lookup_match::excel_equals(&lookup_value, cell))
+            .position(|cell| {
+                crate::lookup_and_reference::lookup_match::excel_equals(&lookup_value, cell)
+            })
             .map(|i| Value::I32(i as i32 + 1))
             .ok_or_else(|| "#N/A MATCH: Exact match not found.".into());
     }
@@ -353,7 +379,10 @@ pub fn x_lookup_array(
 /// `return_array`, or, when `return_array` has several rows and columns, the whole row (for a
 /// lookup down a column) or column (for a lookup along a row) at that position, as in Excel:
 /// `XLOOKUP("c", A1:A3, B1:C3)` is the row B3:C3.
-fn x_lookup_return_entries(lookup_array: &Value, return_array: Value) -> Result<Vec<Value>, Box<dyn Error + Send + Sync>> {
+fn x_lookup_return_entries(
+    lookup_array: &Value,
+    return_array: Value,
+) -> Result<Vec<Value>, Box<dyn Error + Send + Sync>> {
     let is_grid = matches!(&return_array, Value::AreaValue(rows) | Value::OptionAreaValue(Some(rows))
         if rows.len() > 1 && rows.first().is_some_and(|row| row.len() > 1));
     if !is_grid {
@@ -364,9 +393,14 @@ fn x_lookup_return_entries(lookup_array: &Value, return_array: Value) -> Result<
     let (lookup_rows, lookup_columns) = (lookup.len(), lookup.first().map_or(0, Vec::len));
     let columns = grid.first().map_or(0, Vec::len);
     if lookup_columns == 1 && lookup_rows == grid.len() {
-        Ok(grid.into_iter().map(|row| Value::AreaValue(vec![row])).collect())
+        Ok(grid
+            .into_iter()
+            .map(|row| Value::AreaValue(vec![row]))
+            .collect())
     } else if lookup_rows == 1 && lookup_columns == columns {
-        Ok((0..columns).map(|c| Value::AreaValue(grid.iter().map(|row| vec![row[c].clone()]).collect())).collect())
+        Ok((0..columns)
+            .map(|c| Value::AreaValue(grid.iter().map(|row| vec![row[c].clone()]).collect()))
+            .collect())
     } else {
         return_array.into_flattened_vec_value()
     }
@@ -431,7 +465,13 @@ fn filter_area(
         let keep: Vec<bool> = mask_grid[0].iter().map(truthy).collect();
         let result = grid
             .iter()
-            .map(|row| row.iter().zip(&keep).filter(|(_, k)| **k).map(|(v, _)| v.clone()).collect::<Vec<_>>())
+            .map(|row| {
+                row.iter()
+                    .zip(&keep)
+                    .filter(|(_, k)| **k)
+                    .map(|(v, _)| v.clone())
+                    .collect::<Vec<_>>()
+            })
             .collect::<Vec<_>>();
         return Ok(Some(result));
     }
@@ -543,23 +583,42 @@ mod filter_array_shape_tests {
     #[test]
     fn a_row_filtered_by_a_row_stays_a_row() {
         let array = Value::AreaValue(vec![vec![f(1.0), f(5.0), f(10.0)]]);
-        let include = Value::AreaValue(vec![vec![Value::Bool(false), Value::Bool(true), Value::Bool(true)]]);
+        let include = Value::AreaValue(vec![vec![
+            Value::Bool(false),
+            Value::Bool(true),
+            Value::Bool(true),
+        ]]);
         let result = filter_array(array, include, Value::None, &ValueFormat::default()).unwrap();
         assert_eq!(result, Value::AreaValue(vec![vec![f(5.0), f(10.0)]]));
     }
 
     #[test]
     fn a_grid_filtered_by_a_column_keeps_whole_rows() {
-        let array = Value::AreaValue(vec![vec![f(1.0), f(2.0)], vec![f(3.0), f(4.0)], vec![f(5.0), f(6.0)]]);
-        let include = Value::AreaValue(vec![vec![Value::Bool(true)], vec![Value::Bool(false)], vec![Value::Bool(true)]]);
+        let array = Value::AreaValue(vec![
+            vec![f(1.0), f(2.0)],
+            vec![f(3.0), f(4.0)],
+            vec![f(5.0), f(6.0)],
+        ]);
+        let include = Value::AreaValue(vec![
+            vec![Value::Bool(true)],
+            vec![Value::Bool(false)],
+            vec![Value::Bool(true)],
+        ]);
         let result = filter_array(array, include, Value::None, &ValueFormat::default()).unwrap();
-        assert_eq!(result, Value::AreaValue(vec![vec![f(1.0), f(2.0)], vec![f(5.0), f(6.0)]]));
+        assert_eq!(
+            result,
+            Value::AreaValue(vec![vec![f(1.0), f(2.0)], vec![f(5.0), f(6.0)]])
+        );
     }
 
     #[test]
     fn a_column_filtered_by_a_column_stays_a_column() {
         let array = Value::AreaValue(vec![vec![f(1.0)], vec![f(2.0)], vec![f(3.0)]]);
-        let include = Value::AreaValue(vec![vec![Value::Bool(true)], vec![Value::Bool(false)], vec![Value::Bool(true)]]);
+        let include = Value::AreaValue(vec![
+            vec![Value::Bool(true)],
+            vec![Value::Bool(false)],
+            vec![Value::Bool(true)],
+        ]);
         let result = filter_array(array, include, Value::None, &ValueFormat::default()).unwrap();
         assert_eq!(result, Value::VecValue(vec![f(1.0), f(3.0)]));
     }
@@ -568,7 +627,13 @@ mod filter_array_shape_tests {
     fn nothing_kept_gives_if_empty() {
         let array = Value::AreaValue(vec![vec![f(1.0)], vec![f(2.0)]]);
         let include = Value::AreaValue(vec![vec![Value::Bool(false)], vec![Value::Bool(false)]]);
-        let result = filter_array(array, include, Value::String("none".into()), &ValueFormat::default()).unwrap();
+        let result = filter_array(
+            array,
+            include,
+            Value::String("none".into()),
+            &ValueFormat::default(),
+        )
+        .unwrap();
         assert_eq!(result, Value::String("none".into()));
     }
 
@@ -578,23 +643,43 @@ mod filter_array_shape_tests {
         use crate::excel_error::ExcelError;
         let area = Value::AreaValue(vec![vec![f(1.0)], vec![f(2.0)]]);
         let none_kept = Value::AreaValue(vec![vec![Value::Bool(false)], vec![Value::Bool(false)]]);
-        let error = filter_array(area, none_kept.clone(), filter_without_if_empty(), &ValueFormat::default()).unwrap_err();
+        let error = filter_array(
+            area,
+            none_kept.clone(),
+            filter_without_if_empty(),
+            &ValueFormat::default(),
+        )
+        .unwrap_err();
         assert_eq!(ExcelError::from_err(error.as_ref()), ExcelError::Calc);
         assert!(error.to_string().contains("no rows match"), "{error}");
 
         let list = Value::VecValue(vec![f(1.0), f(2.0)]);
         let mask = Value::VecValue(vec![Value::Bool(false), Value::Bool(false)]);
-        let error = filter_array(list, mask, filter_without_if_empty(), &ValueFormat::default()).unwrap_err();
+        let error = filter_array(
+            list,
+            mask,
+            filter_without_if_empty(),
+            &ValueFormat::default(),
+        )
+        .unwrap_err();
         assert_eq!(ExcelError::from_err(error.as_ref()), ExcelError::Calc);
     }
 
     /// Excel: an if_empty that is a blank cell is 0 (`=FILTER({1;2},{1;2}>5,C5)` with C5 empty).
     #[test]
     fn a_blank_if_empty_is_zero() {
-        for blank in [Value::None, Value::OptionF64(None), Value::OptionString(None)] {
+        for blank in [
+            Value::None,
+            Value::OptionF64(None),
+            Value::OptionString(None),
+        ] {
             let area = Value::AreaValue(vec![vec![f(1.0)], vec![f(2.0)]]);
-            let none_kept = Value::AreaValue(vec![vec![Value::Bool(false)], vec![Value::Bool(false)]]);
-            assert_eq!(filter_array(area, none_kept, blank, &ValueFormat::default()).unwrap(), f(0.0));
+            let none_kept =
+                Value::AreaValue(vec![vec![Value::Bool(false)], vec![Value::Bool(false)]]);
+            assert_eq!(
+                filter_array(area, none_kept, blank, &ValueFormat::default()).unwrap(),
+                f(0.0)
+            );
         }
     }
 
@@ -604,7 +689,13 @@ mod filter_array_shape_tests {
         use crate::excel_error::ExcelError;
         let area = Value::AreaValue(vec![vec![f(1.0)], vec![f(2.0)]]);
         let none_kept = Value::AreaValue(vec![vec![Value::Bool(false)], vec![Value::Bool(false)]]);
-        let error = filter_array(area, none_kept, Value::Error(ExcelError::Na), &ValueFormat::default()).unwrap_err();
+        let error = filter_array(
+            area,
+            none_kept,
+            Value::Error(ExcelError::Na),
+            &ValueFormat::default(),
+        )
+        .unwrap_err();
         assert_eq!(ExcelError::from_err(error.as_ref()), ExcelError::Na);
     }
 
@@ -613,7 +704,13 @@ mod filter_array_shape_tests {
     fn an_empty_text_if_empty_is_returned() {
         let array = Value::AreaValue(vec![vec![f(1.0)], vec![f(2.0)]]);
         let include = Value::AreaValue(vec![vec![Value::Bool(false)], vec![Value::Bool(false)]]);
-        let result = filter_array(array, include, Value::String(String::new()), &ValueFormat::default()).unwrap();
+        let result = filter_array(
+            array,
+            include,
+            Value::String(String::new()),
+            &ValueFormat::default(),
+        )
+        .unwrap();
         assert_eq!(result, Value::String(String::new()));
     }
 }
@@ -630,15 +727,36 @@ mod choose_argument_tests {
     fn one_index_returns_the_argument_it_picks_as_it_is() {
         let vf = ValueFormat::default();
         // CHOOSE(2, K1, "12"): the literal, not a one-cell list (SUM of it is 12, as in Excel).
-        assert_eq!(choose(Value::I32(2), vec![Value::VecValue(vec![text("12")]), text("12")], &vf).unwrap(), text("12"));
+        assert_eq!(
+            choose(
+                Value::I32(2),
+                vec![Value::VecValue(vec![text("12")]), text("12")],
+                &vf
+            )
+            .unwrap(),
+            text("12")
+        );
         // CHOOSE(1, K1, 5) with K1 marked a reference: the reference, so SUM skips its text.
         assert_eq!(
-            choose(Value::F64(1.0), vec![Value::VecValue(vec![text("12")]), Value::F64(5.0)], &vf).unwrap(),
+            choose(
+                Value::F64(1.0),
+                vec![Value::VecValue(vec![text("12")]), Value::F64(5.0)],
+                &vf
+            )
+            .unwrap(),
             Value::VecValue(vec![text("12")])
         );
         // CHOOSE(2, 1, A1:A2, "z"): the whole range.
         let range = Value::AreaValue(vec![vec![Value::F64(3.0)], vec![Value::F64(4.0)]]);
-        assert_eq!(choose(Value::I32(2), vec![Value::F64(1.0), range.clone(), text("z")], &vf).unwrap(), range);
+        assert_eq!(
+            choose(
+                Value::I32(2),
+                vec![Value::F64(1.0), range.clone(), text("z")],
+                &vf
+            )
+            .unwrap(),
+            range
+        );
         assert!(choose(Value::I32(4), vec![Value::F64(1.0)], &vf).is_err());
     }
 
@@ -654,7 +772,12 @@ mod choose_argument_tests {
         let m = Value::AreaValue(vec![vec![text("a")], vec![text("b")], vec![text("c")]]);
         // CHOOSE({1,2}, M1:M3, L1:L3): a 3x2 table, M beside L.
         assert_eq!(
-            choose(Value::VecValue(vec![Value::I32(1), Value::I32(2)]), vec![m.clone(), l.clone()], &vf).unwrap(),
+            choose(
+                Value::VecValue(vec![Value::I32(1), Value::I32(2)]),
+                vec![m.clone(), l.clone()],
+                &vf
+            )
+            .unwrap(),
             Value::AreaValue(vec![
                 vec![text("a"), Value::F64(10.0)],
                 vec![text("b"), Value::F64(20.0)],
@@ -663,7 +786,12 @@ mod choose_argument_tests {
         );
         // CHOOSE({1,2}, 10, 20) is {10,20}; CHOOSE({1,2,1}, L1, N1) is {10,1,10}.
         assert_eq!(
-            choose(Value::VecValue(vec![Value::I32(1), Value::I32(2)]), vec![Value::F64(10.0), Value::F64(20.0)], &vf).unwrap(),
+            choose(
+                Value::VecValue(vec![Value::I32(1), Value::I32(2)]),
+                vec![Value::F64(10.0), Value::F64(20.0)],
+                &vf
+            )
+            .unwrap(),
             Value::VecValue(vec![Value::F64(10.0), Value::F64(20.0)])
         );
         // CHOOSE({1;2}, L1:L3, N1:N3): row 3 of the index is beyond it, so #N/A.
@@ -671,15 +799,41 @@ mod choose_argument_tests {
         let indices = Value::AreaValue(vec![vec![Value::I32(1)], vec![Value::I32(2)]]);
         assert_eq!(
             choose(indices, vec![l.clone(), n], &vf).unwrap(),
-            Value::AreaValue(vec![vec![Value::F64(10.0)], vec![Value::F64(2.0)], vec![Value::Error(ExcelError::Na)]])
+            Value::AreaValue(vec![
+                vec![Value::F64(10.0)],
+                vec![Value::F64(2.0)],
+                vec![Value::Error(ExcelError::Na)]
+            ])
         );
         // CHOOSE({1,2}, L1:L3, 5): the value fills its column. CHOOSE({1,3}, ...): #VALUE! there.
         assert_eq!(
-            spread(&as_grid(&choose(Value::VecValue(vec![Value::I32(1), Value::I32(2)]), vec![l.clone(), Value::F64(5.0)], &vf).unwrap()), 2, 1),
+            spread(
+                &as_grid(
+                    &choose(
+                        Value::VecValue(vec![Value::I32(1), Value::I32(2)]),
+                        vec![l.clone(), Value::F64(5.0)],
+                        &vf
+                    )
+                    .unwrap()
+                ),
+                2,
+                1
+            ),
             Value::F64(5.0)
         );
         assert_eq!(
-            spread(&as_grid(&choose(Value::VecValue(vec![Value::I32(1), Value::I32(3)]), vec![l, m], &vf).unwrap()), 0, 1),
+            spread(
+                &as_grid(
+                    &choose(
+                        Value::VecValue(vec![Value::I32(1), Value::I32(3)]),
+                        vec![l, m],
+                        &vf
+                    )
+                    .unwrap()
+                ),
+                0,
+                1
+            ),
             Value::Error(ExcelError::Value)
         );
     }
@@ -697,18 +851,43 @@ mod lookup_2d_tests {
     #[test]
     fn x_lookup_into_a_table_returns_the_row() {
         let vf = ValueFormat::default();
-        let keys = Value::AreaValue(vec![vec![Value::String("a".into())], vec![Value::String("b".into())], vec![Value::String("c".into())]]);
+        let keys = Value::AreaValue(vec![
+            vec![Value::String("a".into())],
+            vec![Value::String("b".into())],
+            vec![Value::String("c".into())],
+        ]);
         let table = Value::AreaValue(vec![
             vec![Value::F64(10.0), Value::F64(1.0)],
             vec![Value::F64(20.0), Value::F64(2.0)],
             vec![Value::F64(30.0), Value::F64(3.0)],
         ]);
-        let row = x_lookup_array(Value::String("c".into()), keys, table, Value::None, Value::None, Value::None, &vf).unwrap();
-        assert_eq!(row, Value::AreaValue(vec![vec![Value::F64(30.0), Value::F64(3.0)]]));
+        let row = x_lookup_array(
+            Value::String("c".into()),
+            keys,
+            table,
+            Value::None,
+            Value::None,
+            Value::None,
+            &vf,
+        )
+        .unwrap();
+        assert_eq!(
+            row,
+            Value::AreaValue(vec![vec![Value::F64(30.0), Value::F64(3.0)]])
+        );
         // A one-column return array is unchanged.
         let keys = column(&[1.0, 2.0]);
         assert_eq!(
-            x_lookup_array(Value::F64(2.0), keys, column(&[5.0, 6.0]), Value::None, Value::None, Value::None, &vf).unwrap(),
+            x_lookup_array(
+                Value::F64(2.0),
+                keys,
+                column(&[5.0, 6.0]),
+                Value::None,
+                Value::None,
+                Value::None,
+                &vf
+            )
+            .unwrap(),
             Value::F64(6.0)
         );
     }
@@ -716,20 +895,47 @@ mod lookup_2d_tests {
     #[test]
     fn match_finds_a_whole_number_in_a_column_of_numbers() {
         let vf = ValueFormat::default();
-        assert_eq!(match_array(Value::I32(20), column(&[10.0, 20.0, 30.0]), Value::I32(0), &vf).unwrap(), Value::I32(2));
-        assert_eq!(match_array(Value::F64(20.0), column(&[10.0, 20.0, 30.0]), Value::I32(0), &vf).unwrap(), Value::I32(2));
+        assert_eq!(
+            match_array(
+                Value::I32(20),
+                column(&[10.0, 20.0, 30.0]),
+                Value::I32(0),
+                &vf
+            )
+            .unwrap(),
+            Value::I32(2)
+        );
+        assert_eq!(
+            match_array(
+                Value::F64(20.0),
+                column(&[10.0, 20.0, 30.0]),
+                Value::I32(0),
+                &vf
+            )
+            .unwrap(),
+            Value::I32(2)
+        );
     }
 
     #[test]
     fn index_with_a_zero_row_or_column_is_the_whole_column_or_row() {
         let vf = ValueFormat::default();
-        let table = Value::AreaValue(vec![vec![Value::F64(10.0), Value::F64(1.0)], vec![Value::F64(20.0), Value::F64(2.0)]]);
-        assert_eq!(index_array(table.clone(), Value::I32(0), Value::I32(1), &vf).unwrap(), column(&[10.0, 20.0]));
+        let table = Value::AreaValue(vec![
+            vec![Value::F64(10.0), Value::F64(1.0)],
+            vec![Value::F64(20.0), Value::F64(2.0)],
+        ]);
+        assert_eq!(
+            index_array(table.clone(), Value::I32(0), Value::I32(1), &vf).unwrap(),
+            column(&[10.0, 20.0])
+        );
         assert_eq!(
             index_array(table.clone(), Value::I32(2), Value::I32(0), &vf).unwrap(),
             Value::AreaValue(vec![vec![Value::F64(20.0), Value::F64(2.0)]])
         );
-        assert_eq!(index_array(table.clone(), Value::I32(0), Value::I32(0), &vf).unwrap(), table);
+        assert_eq!(
+            index_array(table.clone(), Value::I32(0), Value::I32(0), &vf).unwrap(),
+            table
+        );
         assert!(index_array(table, Value::I32(0), Value::I32(3), &vf).is_err());
     }
 }
@@ -743,10 +949,20 @@ mod choose_tests {
         let f = ValueFormat::default();
         let args = vec![Value::String("a".into()), Value::String("b".into())];
         // =CHOOSE(A1, "a", "b") with A1 = 2 is "b" in Excel
-        let r = choose(Value::AreaValue(vec![vec![Value::F64(2.0)]]), args.clone(), &f).unwrap();
+        let r = choose(
+            Value::AreaValue(vec![vec![Value::F64(2.0)]]),
+            args.clone(),
+            &f,
+        )
+        .unwrap();
         assert_eq!(r, Value::String("b".into()));
         // =CHOOSE(A1, "a", "b") with A1 = #N/A is #N/A in Excel
-        let e = choose(Value::AreaValue(vec![vec![Value::Error(ExcelError::Na)]]), args, &f).unwrap_err();
+        let e = choose(
+            Value::AreaValue(vec![vec![Value::Error(ExcelError::Na)]]),
+            args,
+            &f,
+        )
+        .unwrap_err();
         assert_eq!(ExcelError::from_err(e.as_ref()), ExcelError::Na);
     }
 }

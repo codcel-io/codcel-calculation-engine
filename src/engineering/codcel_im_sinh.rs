@@ -109,6 +109,13 @@ mod tests {
 
     #[test]
     fn im_sinh_error_kind() {
-        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_im_sinh("abc".to_string(), ".", true).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(
+                super::codcel_im_sinh("abc".to_string(), ".", true)
+                    .unwrap_err()
+                    .as_ref()
+            ),
+            crate::excel_error::ExcelError::Num
+        );
     }
 }

@@ -73,7 +73,10 @@ mod tests {
     fn test_rept_negative_times() {
         // =REPT("ab", -1) is #VALUE! in Excel
         let err = codcel_rept("ab", -1).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Value);
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Value
+        );
     }
 
     #[test]

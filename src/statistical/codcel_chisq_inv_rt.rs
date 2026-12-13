@@ -19,7 +19,10 @@ pub fn codcel_chisq_inv_rt(
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // Excel truncates the degrees of freedom first: 0.5 is 0, #NUM!.
     let degrees_of_freedom = degrees_of_freedom.trunc();
-    crate::maths::check_values::check_distribution_parameters("CHISQ.INV.RT", &[degrees_of_freedom])?;
+    crate::maths::check_values::check_distribution_parameters(
+        "CHISQ.INV.RT",
+        &[degrees_of_freedom],
+    )?;
     // Input validation
     // A right-tail probability of 0 would be an infinite statistic: #NUM! in Excel.
     if !(probability > 0.0 && probability <= 1.0) {
@@ -112,7 +115,11 @@ mod tests {
     fn test_chisq_inv_rt_zero_probability() {
         // =CHISQ.INV.RT(0, 3) is #NUM! in Excel
         let err = codcel_chisq_inv_rt(0.0, 3.0).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Num,
+            "{err}"
+        );
     }
 
     #[test]
@@ -191,9 +198,17 @@ mod tests {
     fn excel_truncates_df_and_needs_a_probability_above_0() {
         // =CHISQ.INV.RT(0.5, 0.5) and =CHISQ.INV.RT(0, 3) are #NUM! in Excel; (1, 3) is 0
         let err = codcel_chisq_inv_rt(0.5, 0.5).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Num,
+            "{err}"
+        );
         let err = codcel_chisq_inv_rt(0.0, 3.0).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Num,
+            "{err}"
+        );
         assert_eq!(codcel_chisq_inv_rt(1.0, 3.0).unwrap(), 0.0);
     }
 }

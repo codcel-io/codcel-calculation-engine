@@ -15,8 +15,12 @@ pub(crate) fn neg_binom_pmf(
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // Calculate combinations: (failures + successes - 1) choose (successes - 1).
     // Excel requires at least one success (#NUM! otherwise).
-    let at_least_one = successes.checked_sub(1).ok_or("#NUM! The number of successes must be at least 1")?;
-    let total = failures.checked_add(at_least_one).ok_or("#NUM! Too many trials")?;
+    let at_least_one = successes
+        .checked_sub(1)
+        .ok_or("#NUM! The number of successes must be at least 1")?;
+    let total = failures
+        .checked_add(at_least_one)
+        .ok_or("#NUM! Too many trials")?;
     let combinations = binomial_coefficient(total, at_least_one)?;
 
     // Compute the probability: P(X = failures)

@@ -157,9 +157,17 @@ mod tests {
     fn excel_truncates_df_and_allows_a_probability_of_0() {
         // =F.INV(0.5, 0.5, 4) and =F.INV(0.5, 3, 0.5) are #NUM! in Excel; =F.INV(0, 3, 4) is 0
         let err = codcel_f_dot_inv(0.5, 0.5, 4.0).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Num,
+            "{err}"
+        );
         let err = codcel_f_dot_inv(0.5, 3.0, 0.5).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Num,
+            "{err}"
+        );
         assert_eq!(codcel_f_dot_inv(0.0, 3.0, 4.0).unwrap(), 0.0);
     }
 }

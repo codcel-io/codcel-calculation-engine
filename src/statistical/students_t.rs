@@ -105,7 +105,10 @@ fn upper_tail(t: f64, df: f64) -> f64 {
 /// statrs' `inverse_cdf` inverts the incomplete beta function to about 1e-13
 /// (`CONFIDENCE.T(0.05, 2, 50)` was 2.3e-13 off, where Excel is exact): a few Newton steps on
 /// the upper tail take it to full precision.
-pub(crate) fn t_inv_upper(q: f64, df: f64) -> Result<f64, Box<dyn std::error::Error + Send + Sync>> {
+pub(crate) fn t_inv_upper(
+    q: f64,
+    df: f64,
+) -> Result<f64, Box<dyn std::error::Error + Send + Sync>> {
     if q > 0.5 {
         // 1 - q is exact for q in [0.5, 1] (Sterbenz), and the distribution is symmetric.
         return Ok(-t_inv_upper(1.0 - q, df)?);
@@ -140,7 +143,10 @@ mod tests {
         // T.INV.2T(0.05, 49) = 2.0095752371292396...
         assert!(close(t_inv_upper(0.025, 49.0).unwrap(), 2.0095752371292397));
         assert!(close(t_inv_upper(0.25, 49.0).unwrap(), 0.6795296452626508));
-        assert!(close(t_inv_upper(0.975, 49.0).unwrap(), -2.0095752371292397));
+        assert!(close(
+            t_inv_upper(0.975, 49.0).unwrap(),
+            -2.0095752371292397
+        ));
         assert!(close(t_inv_upper(0.25, 10.0).unwrap(), 0.6998120613124317));
         assert!(close(t_inv_upper(0.025, 10.0).unwrap(), 2.228138851986275));
         assert!(close(t_inv_upper(1e-10, 3.0).unwrap(), 2225.7692846830932));

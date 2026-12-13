@@ -111,12 +111,22 @@ mod tests {
     #[test]
     fn excel_calculates_a_cost_below_the_salvage() {
         // =SYD(-1, 1000, 5, 1) is -333.6666666666667 in Excel
-        assert_eq!(codcel_syd(-1.0, 1000.0, 5.0, 1.0).unwrap(), -333.6666666666667);
+        assert_eq!(
+            codcel_syd(-1.0, 1000.0, 5.0, 1.0).unwrap(),
+            -333.6666666666667
+        );
         // =SYD(0, 1000, 5, 1) is -333.3333333333333 in Excel
-        assert_eq!(codcel_syd(0.0, 1000.0, 5.0, 1.0).unwrap(), -333.3333333333333);
+        assert_eq!(
+            codcel_syd(0.0, 1000.0, 5.0, 1.0).unwrap(),
+            -333.3333333333333
+        );
         // =SYD(10000, -1, 5, 1) is #NUM! in Excel
         let err = codcel_syd(10000.0, -1.0, 5.0, 1.0).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Num,
+            "{err}"
+        );
     }
 
     #[test]
@@ -125,7 +135,10 @@ mod tests {
         #[allow(dead_code)]
         fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
             use chrono::TimeZone;
-            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+            chrono::Utc
+                .with_ymd_and_hms(y, m, day, 0, 0, 0)
+                .single()
+                .expect("valid test date")
         }
         let err = codcel_syd(1000.0, 100.0, 5.0, 6.0).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");

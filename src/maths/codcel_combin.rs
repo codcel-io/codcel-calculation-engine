@@ -28,7 +28,9 @@ pub(crate) fn binomial(n: u64, k: u64) -> Result<f64, Box<dyn Error + Send + Syn
     let mut exact: Option<u128> = Some(1);
     let mut approximate = 1.0_f64;
     for i in 0..k {
-        exact = exact.and_then(|r| r.checked_mul(u128::from(n - i))).map(|r| r / u128::from(i + 1));
+        exact = exact
+            .and_then(|r| r.checked_mul(u128::from(n - i)))
+            .map(|r| r / u128::from(i + 1));
         approximate = approximate * (n - i) as f64 / (i + 1) as f64;
         if !approximate.is_finite() {
             break;

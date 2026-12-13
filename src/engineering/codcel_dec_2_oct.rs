@@ -21,7 +21,9 @@ pub fn codcel_dec_2_oct(
     let number = number as i64;
 
     if !(MIN_NUMBER..=MAX_NUMBER).contains(&number) {
-        return Err("#NUM! DEC2OCT: Decimal number must be between -536,870,912 and 536,870,911".into());
+        return Err(
+            "#NUM! DEC2OCT: Decimal number must be between -536,870,912 and 536,870,911".into(),
+        );
     }
 
     // Convert to octal representation
@@ -104,7 +106,19 @@ mod tests {
 
     #[test]
     fn dec_2_oct_error_kind() {
-        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_dec_2_oct(536_870_912, None).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
-        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_dec_2_oct(64, Some(1)).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(
+                super::codcel_dec_2_oct(536_870_912, None)
+                    .unwrap_err()
+                    .as_ref()
+            ),
+            crate::excel_error::ExcelError::Num
+        );
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(
+                super::codcel_dec_2_oct(64, Some(1)).unwrap_err().as_ref()
+            ),
+            crate::excel_error::ExcelError::Num
+        );
     }
 }

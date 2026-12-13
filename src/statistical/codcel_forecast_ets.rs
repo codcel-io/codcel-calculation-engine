@@ -96,7 +96,9 @@ pub fn codcel_forecast_ets(
     // A target a whole step or more before the timeline's start is #NUM! in Excel
     // (FORECAST.ETS(0, {2,4,6,8,10}, {1,2,3,4,5}); 0.01 is 0.02).
     if effective_target <= model.timeline[0] - model.step_size {
-        return Err("#NUM! FORECAST.ETS: The target date is a step or more before the timeline".into());
+        return Err(
+            "#NUM! FORECAST.ETS: The target date is a step or more before the timeline".into(),
+        );
     }
 
     // Get forecast

@@ -247,7 +247,17 @@ mod tests {
 
     #[test]
     fn bessel_k_error_kind() {
-        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_bessel_k(0.0, 0).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
-        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_bessel_k(1.0, -1).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(
+                super::codcel_bessel_k(0.0, 0).unwrap_err().as_ref()
+            ),
+            crate::excel_error::ExcelError::Num
+        );
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(
+                super::codcel_bessel_k(1.0, -1).unwrap_err().as_ref()
+            ),
+            crate::excel_error::ExcelError::Num
+        );
     }
 }

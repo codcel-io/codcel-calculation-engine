@@ -22,7 +22,7 @@ pub enum ExcelError {
     /// A dynamic array that cannot spill: its range is blocked or too large.
     Spill, // #SPILL! -> 9
     /// A calculation Excel cannot do, such as FILTER with no match or an array with no element.
-    Calc,  // #CALC!  -> 14
+    Calc, // #CALC!  -> 14
 }
 
 impl ExcelError {
@@ -148,9 +148,9 @@ impl ExcelError {
 /// wrapper hands this message on, so code calling it can tell an `#N/A` from a `#DIV/0!`.
 pub fn excel_error_message(error: &(dyn Error + Send + Sync)) -> String {
     let message = error.to_string();
-    let has_error_value = message
-        .split_whitespace()
-        .any(|word| ExcelError::from_legacy_string(word.trim_end_matches([':', ',', '.'])).is_some());
+    let has_error_value = message.split_whitespace().any(|word| {
+        ExcelError::from_legacy_string(word.trim_end_matches([':', ',', '.'])).is_some()
+    });
     if has_error_value {
         message
     } else {
@@ -378,9 +378,15 @@ mod tests {
         let boxed = err_to_box(ExcelError::Na);
         assert_eq!(excel_error_message(boxed.as_ref()), "#N/A (Excel error)");
         let prose: Box<dyn Error + Send + Sync> = "Cannot convert \"x\" to a number".into();
-        assert_eq!(excel_error_message(prose.as_ref()), "#VALUE! Cannot convert \"x\" to a number");
+        assert_eq!(
+            excel_error_message(prose.as_ref()),
+            "#VALUE! Cannot convert \"x\" to a number"
+        );
         let coded: Box<dyn Error + Send + Sync> = "#DIV/0! Cannot divide by zero".into();
-        assert_eq!(excel_error_message(coded.as_ref()), "#DIV/0! Cannot divide by zero");
+        assert_eq!(
+            excel_error_message(coded.as_ref()),
+            "#DIV/0! Cannot divide by zero"
+        );
     }
 
     #[test]

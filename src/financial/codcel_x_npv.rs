@@ -74,11 +74,18 @@ mod tests {
     #[test]
     fn a_rate_of_zero_or_below_is_num() {
         let flows = vec![-1000.0, 300.0, 400.0, 500.0, 200.0];
-        let dates: Vec<_> = [45292, 45352, 45595, 45703, 45748].into_iter().map(excel_serial_to_date).collect();
+        let dates: Vec<_> = [45292, 45352, 45595, 45703, 45748]
+            .into_iter()
+            .map(excel_serial_to_date)
+            .collect();
         // =XNPV(0, T7:T11, U7:U11) and =XNPV(-1, T7:T11, U7:U11) are #NUM! in Excel
         for rate in [0.0, -1.0, -0.5, -0.000001] {
             let err = codcel_x_npv(rate, flows.clone(), dates.clone()).unwrap_err();
-            assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+            assert_eq!(
+                crate::excel_error::ExcelError::from_err(err.as_ref()),
+                crate::excel_error::ExcelError::Num,
+                "{err}"
+            );
         }
         // =XNPV(0.000001, T7:T11, U7:U11) is 399.998805754637 in Excel
         let got = codcel_x_npv(0.000001, flows, dates).unwrap();
@@ -418,7 +425,10 @@ mod tests {
         #[allow(dead_code)]
         fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
             use chrono::TimeZone;
-            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+            chrono::Utc
+                .with_ymd_and_hms(y, m, day, 0, 0, 0)
+                .single()
+                .expect("valid test date")
         }
         let err = codcel_x_npv(0.1, vec![1.0, 2.0], vec![d(2024, 1, 1)]).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");

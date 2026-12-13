@@ -129,14 +129,22 @@ mod tests {
     fn test_crit_binom_alpha_zero() {
         // =CRITBINOM(10, 0.5, 0) is #NUM! in Excel
         let err = codcel_crit_binom(10, 0.5, 0.0).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Num,
+            "{err}"
+        );
     }
 
     #[test]
     fn test_crit_binom_alpha_one() {
         // =CRITBINOM(10, 0.5, 1) is #NUM! in Excel
         let err = codcel_crit_binom(10, 0.5, 1.0).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Num,
+            "{err}"
+        );
     }
 
     #[test]
@@ -179,12 +187,28 @@ mod tests {
     fn excel_excludes_0_and_1() {
         // =CRITBINOM(10, 0, 0.75), (10, 1, 0.75), (10, 0.5, 0) and (10, 0.5, 1) are #NUM! in Excel
         let err = codcel_crit_binom(10, 0.0, 0.75).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Num,
+            "{err}"
+        );
         let err = codcel_crit_binom(10, 1.0, 0.75).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Num,
+            "{err}"
+        );
         let err = codcel_crit_binom(10, 0.5, 0.0).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Num,
+            "{err}"
+        );
         let err = codcel_crit_binom(10, 0.5, 1.0).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Num,
+            "{err}"
+        );
     }
 }

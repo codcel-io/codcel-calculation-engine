@@ -63,7 +63,8 @@ pub fn codcel_n_per(
     let ratio = numerator / denominator;
     if ratio <= 0.0 {
         return Err(
-            "#NUM! NPER: Invalid parameters: cannot calculate logarithm of non-positive number".into(),
+            "#NUM! NPER: Invalid parameters: cannot calculate logarithm of non-positive number"
+                .into(),
         );
     }
 
@@ -76,7 +77,11 @@ mod tests {
     fn a_rate_of_minus_one_is_num() {
         // =NPER(-1, -1000, 100000) is #NUM! in Excel
         let err = super::codcel_n_per(-1.0, -1000.0, 100000.0, None, None).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Num,
+            "{err}"
+        );
     }
 
     use super::*;
@@ -105,7 +110,10 @@ mod tests {
         #[allow(dead_code)]
         fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
             use chrono::TimeZone;
-            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+            chrono::Utc
+                .with_ymd_and_hms(y, m, day, 0, 0, 0)
+                .single()
+                .expect("valid test date")
         }
         let err = codcel_n_per(0.1, 100.0, -2000.0, None, None).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");

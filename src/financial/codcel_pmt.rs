@@ -45,7 +45,13 @@ pub fn codcel_pmt(
         return Err("PMT: Type must be 0 (end of period) or 1 (beginning of period).".into());
     }
 
-    Ok(crate::financial::helpers::payment(rate, nper, pv, fv, type_ == 1))
+    Ok(crate::financial::helpers::payment(
+        rate,
+        nper,
+        pv,
+        fv,
+        type_ == 1,
+    ))
 }
 
 #[cfg(test)]
@@ -397,7 +403,10 @@ mod tests {
         assert!(codcel_pmt(-1.0, 360.0, 200000.0, None, None).is_err());
         // =PMT(0.004, 0.5, 200000) is -401199.6007980057 in Excel
         let got = codcel_pmt(0.004, 0.5, 200000.0, None, None).unwrap();
-        assert!((got - -401199.6007980057).abs() <= 1e-14 * 401199.6, "{got}");
+        assert!(
+            (got - -401199.6007980057).abs() <= 1e-14 * 401199.6,
+            "{got}"
+        );
 
         // Test with invalid type
         assert!(codcel_pmt(0.01, 12.0, 1000.0, None, Some(2)).is_err());
@@ -410,7 +419,10 @@ mod tests {
         #[allow(dead_code)]
         fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
             use chrono::TimeZone;
-            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+            chrono::Utc
+                .with_ymd_and_hms(y, m, day, 0, 0, 0)
+                .single()
+                .expect("valid test date")
         }
         let err = codcel_pmt(0.05, 0.0, 100.0, None, None).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");

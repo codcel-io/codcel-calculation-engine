@@ -32,7 +32,9 @@ pub fn codcel_forecast_ets_seasonality(
     }
     // Two points are enough for Excel (a level and a trend); one is #DIV/0!.
     if values.len() < 2 {
-        return Err("#DIV/0! FORECAST.ETS.SEASONALITY: at least 2 data points are required.".into());
+        return Err(
+            "#DIV/0! FORECAST.ETS.SEASONALITY: at least 2 data points are required.".into(),
+        );
     }
 
     let data_completion = data_completion.unwrap_or(1);

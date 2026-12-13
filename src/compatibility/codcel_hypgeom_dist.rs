@@ -23,7 +23,9 @@ pub fn codcel_hypgeom_dist(
         return Err("#NUM! HYPGEOMDIST: Population size must not be negative".into());
     }
     if sample_size < 0 || sample_size > population_size {
-        return Err("#NUM! HYPGEOMDIST: Sample size must be between 0 and the population size".into());
+        return Err(
+            "#NUM! HYPGEOMDIST: Sample size must be between 0 and the population size".into(),
+        );
     }
     if total_successes < 0 || total_successes > population_size {
         return Err(

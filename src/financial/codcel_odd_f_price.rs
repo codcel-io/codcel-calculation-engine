@@ -43,7 +43,17 @@ pub fn codcel_odd_f_price(
     if redemption <= 0.0 {
         return Err("#NUM! ODDFPRICE: Redemption must be greater than 0".into());
     }
-    odd_f_price_any_yield(settlement, maturity, issue, first_coupon, rate, yield_rate, redemption, frequency, basis)
+    odd_f_price_any_yield(
+        settlement,
+        maturity,
+        issue,
+        first_coupon,
+        rate,
+        yield_rate,
+        redemption,
+        frequency,
+        basis,
+    )
 }
 
 /// ODDFPRICE without the checks of the yield and redemption, for ODDFYIELD's solver, which
@@ -72,7 +82,10 @@ pub(crate) fn odd_f_price_any_yield(
         return Err("#NUM! ODDFPRICE: Rate must not be negative".into());
     }
     if !(maturity > first_coupon && first_coupon > settlement && settlement > issue) {
-        return Err("#NUM! ODDFPRICE: The dates must be issue < settlement < first coupon < maturity".into());
+        return Err(
+            "#NUM! ODDFPRICE: The dates must be issue < settlement < first coupon < maturity"
+                .into(),
+        );
     }
     let freq = frequency as f64;
     let coupon = 100.0 * rate / freq;
@@ -395,14 +408,40 @@ mod tests {
     fn a_redemption_of_zero_or_below_is_num() {
         use crate::excel_error::ExcelError;
         use chrono::TimeZone;
-        let d = |y, m, day| Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date");
+        let d = |y, m, day| {
+            Utc.with_ymd_and_hms(y, m, day, 0, 0, 0)
+                .single()
+                .expect("valid test date")
+        };
         // =ODDFPRICE(DATE(2024,11,11), DATE(2036,3,1), DATE(2024,10,15), DATE(2025,3,1), 0.0785,
         // 0.0625, 0, 2) is #NUM! in Excel (and with -1); with 0.5 it is 63.218091675000316
         for redemption in [0.0, -1.0] {
-            let err = codcel_odd_f_price(d(2024, 11, 11), d(2036, 3, 1), d(2024, 10, 15), d(2025, 3, 1), 0.0785, 0.0625, redemption, 2, None).unwrap_err();
+            let err = codcel_odd_f_price(
+                d(2024, 11, 11),
+                d(2036, 3, 1),
+                d(2024, 10, 15),
+                d(2025, 3, 1),
+                0.0785,
+                0.0625,
+                redemption,
+                2,
+                None,
+            )
+            .unwrap_err();
             assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
         }
-        let got = codcel_odd_f_price(d(2024, 11, 11), d(2036, 3, 1), d(2024, 10, 15), d(2025, 3, 1), 0.0785, 0.0625, 0.5, 2, None).unwrap();
+        let got = codcel_odd_f_price(
+            d(2024, 11, 11),
+            d(2036, 3, 1),
+            d(2024, 10, 15),
+            d(2025, 3, 1),
+            0.0785,
+            0.0625,
+            0.5,
+            2,
+            None,
+        )
+        .unwrap();
         assert!((got - 63.218091675000316).abs() < 1e-12, "{got}");
     }
 

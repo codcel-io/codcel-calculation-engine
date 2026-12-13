@@ -30,7 +30,9 @@ pub fn codcel_binom_dist(
         return Err("#NUM! BINOMDIST: Probability must be in the range [0, 1].".into());
     }
     if successes > trials {
-        return Err("#NUM! BINOMDIST: Number of successes cannot exceed the number of trials.".into());
+        return Err(
+            "#NUM! BINOMDIST: Number of successes cannot exceed the number of trials.".into(),
+        );
     }
 
     // Calculate the binomial distribution value

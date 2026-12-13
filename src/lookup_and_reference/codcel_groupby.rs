@@ -92,7 +92,13 @@ pub fn codcel_groupby(
     // each cell formula references a specific position in the result array, and the
     // transpiler handles header positioning separately.
     let headers = if field_headers == 3 && !row_fields.is_empty() && !values.is_empty() {
-        Some(row_fields[0].iter().chain(values[0].iter()).cloned().collect())
+        Some(
+            row_fields[0]
+                .iter()
+                .chain(values[0].iter())
+                .cloned()
+                .collect(),
+        )
     } else {
         None
     };
@@ -161,7 +167,8 @@ pub fn codcel_groupby(
             let first = (order.abs() - 1) as usize;
             groups.sort_by(|a, b| {
                 // The chosen column first, then the other key columns in order.
-                let columns = std::iter::once(first).chain((0..a.key.len()).filter(|c| *c != first));
+                let columns =
+                    std::iter::once(first).chain((0..a.key.len()).filter(|c| *c != first));
                 for column in columns {
                     let (va, vb) = (&a.key[column], &b.key[column]);
                     let cmp = compare_values(va, vb);

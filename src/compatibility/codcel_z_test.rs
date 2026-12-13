@@ -170,6 +170,10 @@ mod tests {
         let err = codcel_z_test(vec![], 0.0, None).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Na, "{err}");
         let err = codcel_z_test(vec![2.0, 2.0], 0.0, None).unwrap_err();
-        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Div0, "{err}");
+        assert_eq!(
+            ExcelError::from_err(err.as_ref()),
+            ExcelError::Div0,
+            "{err}"
+        );
     }
 }

@@ -4,6 +4,9 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
+use crate::aggregate_args::{
+    collect_number_pairs, collect_numbers, collect_numbers_in_ref, ArgPolicy,
+};
 use crate::area::{
     process_area_float_float_bool_to_float, process_area_float_float_float_bool_to_float,
     process_area_float_float_float_opt_float_opt_float_to_float,
@@ -52,7 +55,6 @@ use crate::compatibility::codcel_z_test::codcel_z_test;
 use crate::value::Value;
 use crate::value_format::ValueFormat;
 use std::error::Error;
-use crate::aggregate_args::{collect_number_pairs, collect_numbers, ArgPolicy, collect_numbers_in_ref};
 
 /// Excel-compatible `BETADIST` function.
 /// Returns the cumulative beta probability density function.
@@ -214,7 +216,12 @@ pub fn chi_test(
         (rows, cols)
     };
     // The positions where both ranges hold a number; the others are skipped.
-    let (actual_range, expected_range) = collect_number_pairs(&actual_range, &expected_range, &ArgPolicy::new("CHITEST", strict_type_conversion), value_format)?;
+    let (actual_range, expected_range) = collect_number_pairs(
+        &actual_range,
+        &expected_range,
+        &ArgPolicy::new("CHITEST", strict_type_conversion),
+        value_format,
+    )?;
 
     Ok(Value::F64(codcel_chi_test(
         actual_range,
@@ -239,7 +246,12 @@ pub fn co_var(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let (array1, array2) = collect_number_pairs(&array1, &array2, &ArgPolicy::new("COVAR", strict_type_conversion), value_format)?;
+    let (array1, array2) = collect_number_pairs(
+        &array1,
+        &array2,
+        &ArgPolicy::new("COVAR", strict_type_conversion),
+        value_format,
+    )?;
     Ok(Value::F64(codcel_co_var(array1, array2)?))
 }
 
@@ -329,12 +341,7 @@ pub fn f_dist(
     d2: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_float_multi_to_float(
-        vec![x, d1, d2],
-        value_format,
-        "FDIST",
-        codcel_f_dist_vec,
-    )
+    process_area_float_multi_to_float(vec![x, d1, d2], value_format, "FDIST", codcel_f_dist_vec)
 }
 
 /// Excel-compatible `FINV` function.
@@ -351,12 +358,7 @@ pub fn f_inv(
     d2: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_float_multi_to_float(
-        vec![p, d1, d2],
-        value_format,
-        "FINV",
-        codcel_f_inv_vec,
-    )
+    process_area_float_multi_to_float(vec![p, d1, d2], value_format, "FINV", codcel_f_inv_vec)
 }
 
 /// Excel-compatible `FTEST` function.
@@ -512,7 +514,11 @@ pub fn mode(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let values = collect_numbers(&values, &ArgPolicy::new("MODE", strict_type_conversion), value_format)?;
+    let values = collect_numbers(
+        &values,
+        &ArgPolicy::new("MODE", strict_type_conversion),
+        value_format,
+    )?;
     Ok(Value::F64(codcel_mode(values)?))
 }
 
@@ -599,12 +605,7 @@ pub fn norm_s_dist(
     z: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_float_multi_to_float(
-        vec![z],
-        value_format,
-        "NORMSDIST",
-        codcel_norm_s_dist_vec,
-    )
+    process_area_float_multi_to_float(vec![z], value_format, "NORMSDIST", codcel_norm_s_dist_vec)
 }
 
 /// Excel-compatible `NORMSINV` function.
@@ -640,7 +641,11 @@ pub fn percent_rank(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let array = collect_numbers_in_ref(&array, &ArgPolicy::new("PERCENTRANK", strict_type_conversion), value_format)?;
+    let array = collect_numbers_in_ref(
+        &array,
+        &ArgPolicy::new("PERCENTRANK", strict_type_conversion),
+        value_format,
+    )?;
     let x = x.f64(value_format)?;
     let significance = significance.option_i32(value_format)?;
     Ok(Value::F64(codcel_percent_rank(array, x, significance)?))
@@ -659,7 +664,11 @@ pub fn percentile(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let array = collect_numbers_in_ref(&array, &ArgPolicy::new("PERCENTILE", strict_type_conversion), value_format)?;
+    let array = collect_numbers_in_ref(
+        &array,
+        &ArgPolicy::new("PERCENTILE", strict_type_conversion),
+        value_format,
+    )?;
     let k = k.f64(value_format)?;
     Ok(Value::F64(codcel_percentile(array, k)?))
 }
@@ -701,7 +710,11 @@ pub fn quartile(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn std::error::Error + Send + Sync>> {
-    let array = collect_numbers_in_ref(&array, &ArgPolicy::new("QUARTILE", strict_type_conversion), value_format)?;
+    let array = collect_numbers_in_ref(
+        &array,
+        &ArgPolicy::new("QUARTILE", strict_type_conversion),
+        value_format,
+    )?;
     let quart = quart.i32(value_format)?;
     Ok(Value::F64(codcel_quartile(array, quart)?))
 }
@@ -722,7 +735,11 @@ pub fn rank(
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let value = value.f64(value_format)?;
-    let array = collect_numbers_in_ref(&array, &ArgPolicy::new("RANK", strict_type_conversion), value_format)?;
+    let array = collect_numbers_in_ref(
+        &array,
+        &ArgPolicy::new("RANK", strict_type_conversion),
+        value_format,
+    )?;
     let order = order.option_bool(value_format)?;
     Ok(Value::I32(codcel_rank(value, array, order)?))
 }
@@ -738,7 +755,11 @@ pub fn st_dev(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let values = collect_numbers(&values, &ArgPolicy::new("STDEV", strict_type_conversion), value_format)?;
+    let values = collect_numbers(
+        &values,
+        &ArgPolicy::new("STDEV", strict_type_conversion),
+        value_format,
+    )?;
     Ok(Value::F64(codcel_st_dev(values)?))
 }
 
@@ -753,7 +774,11 @@ pub fn st_dev_p(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let values = collect_numbers(&values, &ArgPolicy::new("STDEVP", strict_type_conversion), value_format)?;
+    let values = collect_numbers(
+        &values,
+        &ArgPolicy::new("STDEVP", strict_type_conversion),
+        value_format,
+    )?;
     Ok(Value::F64(codcel_st_dev_p(values)?))
 }
 
@@ -820,7 +845,13 @@ pub fn t_test(
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let tails = tails.i32(value_format)?;
     let type_value = type_value.i32(value_format)?;
-    let (array1, array2) = crate::statistical_base::t_test_arrays(&array1, &array2, type_value, &ArgPolicy::new("TTEST", strict_type_conversion), value_format)?;
+    let (array1, array2) = crate::statistical_base::t_test_arrays(
+        &array1,
+        &array2,
+        type_value,
+        &ArgPolicy::new("TTEST", strict_type_conversion),
+        value_format,
+    )?;
 
     Ok(Value::F64(codcel_t_test(
         array1, array2, tails, type_value,
@@ -838,7 +869,11 @@ pub fn var(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let values = collect_numbers(&values, &ArgPolicy::new("VAR", strict_type_conversion), value_format)?;
+    let values = collect_numbers(
+        &values,
+        &ArgPolicy::new("VAR", strict_type_conversion),
+        value_format,
+    )?;
     Ok(Value::F64(codcel_var(values)?))
 }
 
@@ -884,7 +919,11 @@ pub fn z_test(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let data = collect_numbers_in_ref(&data, &ArgPolicy::new("ZTEST", strict_type_conversion), value_format)?;
+    let data = collect_numbers_in_ref(
+        &data,
+        &ArgPolicy::new("ZTEST", strict_type_conversion),
+        value_format,
+    )?;
     let hyp_mean = hyp_mean.f64(value_format)?;
     let sigma = sigma.option_f64(value_format)?;
 

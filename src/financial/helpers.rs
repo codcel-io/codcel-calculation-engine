@@ -301,7 +301,10 @@ mod tests {
         #[allow(dead_code)]
         fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
             use chrono::TimeZone;
-            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+            chrono::Utc
+                .with_ymd_and_hms(y, m, day, 0, 0, 0)
+                .single()
+                .expect("valid test date")
         }
         let err = calculate_days_between(&d(2024, 1, 1), &d(2025, 1, 1), 9).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
@@ -311,11 +314,20 @@ mod tests {
     fn payments_match_excel() {
         let close = |a: f64, b: f64| (a - b).abs() <= 1e-14 * b.abs();
         // =PMT(0.004, 0.5, 200000) is -401199.6007980057 in Excel
-        assert!(close(payment(0.004, 0.5, 200000.0, 0.0, false), -401199.6007980057));
+        assert!(close(
+            payment(0.004, 0.5, 200000.0, 0.0, false),
+            -401199.6007980057
+        ));
         // =PPMT(0.5, 1, 360, 200000) is -4.047126133948645E-59 in Excel
-        assert!(close(principal(0.5, 1.0, 360.0, 200000.0, 0.0, false), -4.047126133948645e-59));
+        assert!(close(
+            principal(0.5, 1.0, 360.0, 200000.0, 0.0, false),
+            -4.047126133948645e-59
+        ));
         // =PPMT(0.004, 1, 0.5, 200000) is -400399.6007980057 in Excel
-        assert!(close(principal(0.004, 1.0, 0.5, 200000.0, 0.0, false), -400399.6007980057));
+        assert!(close(
+            principal(0.004, 1.0, 0.5, 200000.0, 0.0, false),
+            -400399.6007980057
+        ));
         // =IPMT(0.004, 1, 0.5, 200000) is -800 in Excel
         assert_eq!(interest(0.004, 1.0, 0.5, 200000.0, 0.0, false), -800.0);
         // fractional periods and payments at the start (Excel's values as shown, to 4 decimals):
@@ -324,12 +336,33 @@ mod tests {
         // -399.5992, =PPMT(0.004, 2.5, 3, 200000) -66799.5121, =PPMT(0.004, 1.5, 3, 200000, 0, 1)
         // -66268.3054, =PPMT(0.004, 2.5, 3, 200000, 100, 1) -66566.6453
         let near = |a: f64, b: f64| (a - b).abs() < 1e-4;
-        assert!(near(interest(0.004, 2.0, 1.5, 200000.0, 0.0, false), -267.1991));
-        assert!(near(interest(0.004, 2.5, 3.0, 200000.0, 0.0, false), -401.1976));
-        assert!(near(interest(0.004, 1.5, 3.0, 200000.0, 0.0, true), -664.6724));
-        assert!(near(interest(0.004, 2.5, 3.0, 200000.0, 0.0, true), -399.5992));
-        assert!(near(principal(0.004, 2.5, 3.0, 200000.0, 0.0, false), -66799.5121));
-        assert!(near(principal(0.004, 1.5, 3.0, 200000.0, 0.0, true), -66268.3054));
-        assert!(near(principal(0.004, 2.5, 3.0, 200000.0, 100.0, true), -66566.6453));
+        assert!(near(
+            interest(0.004, 2.0, 1.5, 200000.0, 0.0, false),
+            -267.1991
+        ));
+        assert!(near(
+            interest(0.004, 2.5, 3.0, 200000.0, 0.0, false),
+            -401.1976
+        ));
+        assert!(near(
+            interest(0.004, 1.5, 3.0, 200000.0, 0.0, true),
+            -664.6724
+        ));
+        assert!(near(
+            interest(0.004, 2.5, 3.0, 200000.0, 0.0, true),
+            -399.5992
+        ));
+        assert!(near(
+            principal(0.004, 2.5, 3.0, 200000.0, 0.0, false),
+            -66799.5121
+        ));
+        assert!(near(
+            principal(0.004, 1.5, 3.0, 200000.0, 0.0, true),
+            -66268.3054
+        ));
+        assert!(near(
+            principal(0.004, 2.5, 3.0, 200000.0, 100.0, true),
+            -66566.6453
+        ));
     }
 }

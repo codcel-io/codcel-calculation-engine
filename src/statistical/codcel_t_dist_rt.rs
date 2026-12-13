@@ -132,7 +132,11 @@ mod tests {
     fn excel_truncates_df_and_takes_a_negative_x() {
         // =T.DIST.RT(1.5, 0.5) is #NUM! in Excel; =T.DIST.RT(-1, 10) is 0.8295534338489701
         let err = codcel_t_dist_rt(1.5, 0.5).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Num,
+            "{err}"
+        );
         assert!((codcel_t_dist_rt(-1.0, 10.0).unwrap() - 0.829_553_433_848_970_1).abs() < 1e-14);
     }
 }

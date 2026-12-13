@@ -207,7 +207,10 @@ mod tests {
     #[test]
     fn tocol_ignore_errors_drops_error_values_and_na() {
         let array = vec![
-            vec![Value::I32(1), Value::Error(crate::excel_error::ExcelError::Na)],
+            vec![
+                Value::I32(1),
+                Value::Error(crate::excel_error::ExcelError::Na),
+            ],
             vec![Value::F64(f64::NAN), Value::None],
         ];
         let errors = area(codcel_tocol(array.clone(), Some(2), None).unwrap());
@@ -219,11 +222,21 @@ mod tests {
     #[test]
     fn tocol_keeps_a_blank_cell_as_zero() {
         let array = vec![vec![Value::I32(1), Value::None]];
-        assert_eq!(area(codcel_tocol(array, None, None).unwrap()), vec![vec![Value::I32(1)], vec![Value::F64(0.0)]]);
+        assert_eq!(
+            area(codcel_tocol(array, None, None).unwrap()),
+            vec![vec![Value::I32(1)], vec![Value::F64(0.0)]]
+        );
     }
 
     #[test]
     fn tocol_error_kind() {
-        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_tocol(vec![vec![Value::None]], Some(1), None).unwrap_err().as_ref()), crate::excel_error::ExcelError::Calc);
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(
+                super::codcel_tocol(vec![vec![Value::None]], Some(1), None)
+                    .unwrap_err()
+                    .as_ref()
+            ),
+            crate::excel_error::ExcelError::Calc
+        );
     }
 }

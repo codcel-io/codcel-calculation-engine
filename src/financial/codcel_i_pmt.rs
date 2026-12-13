@@ -29,7 +29,14 @@ pub fn codcel_i_pmt(
     type_: Option<i32>,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     validate_period("IPMT", rate, per, nper, type_)?;
-    Ok(interest(rate, per, nper, pv, fv.unwrap_or(0.0), type_ == Some(1)))
+    Ok(interest(
+        rate,
+        per,
+        nper,
+        pv,
+        fv.unwrap_or(0.0),
+        type_ == Some(1),
+    ))
 }
 
 /// Excel's checks for IPMT and PPMT: a rate above -1 (=IPMT(-1, 1, 360, 200000) is #NUM!), a
@@ -48,7 +55,10 @@ pub(crate) fn validate_period(
         return Err(format!("#NUM! {function}: Number of periods must be positive").into());
     }
     if per < 1.0 || per >= nper + 1.0 {
-        return Err(format!("#NUM! {function}: Period must be between 1 and total number of periods").into());
+        return Err(format!(
+            "#NUM! {function}: Period must be between 1 and total number of periods"
+        )
+        .into());
     }
     if !matches!(type_.unwrap_or(0), 0 | 1) {
         return Err(format!("{function}: Type must be 0 or 1").into());
@@ -104,7 +114,10 @@ mod tests {
         #[allow(dead_code)]
         fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
             use chrono::TimeZone;
-            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+            chrono::Utc
+                .with_ymd_and_hms(y, m, day, 0, 0, 0)
+                .single()
+                .expect("valid test date")
         }
         let err = codcel_i_pmt(0.1, 11.0, 10.0, 1000.0, None, None).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
@@ -112,6 +125,9 @@ mod tests {
         let err = codcel_i_pmt(-1.0, 1.0, 360.0, 200000.0, None, None).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
         // =IPMT(0.004, 1, 0.5, 200000) is -800 in Excel
-        assert_eq!(codcel_i_pmt(0.004, 1.0, 0.5, 200000.0, None, None).unwrap(), -800.0);
+        assert_eq!(
+            codcel_i_pmt(0.004, 1.0, 0.5, 200000.0, None, None).unwrap(),
+            -800.0
+        );
     }
 }

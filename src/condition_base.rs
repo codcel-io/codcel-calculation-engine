@@ -4,20 +4,18 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
+use crate::aggregate_args::{for_each_logical, ref_cell, ArgPolicy};
 use crate::compensated_sum::CompensatedSum;
 use crate::condition::Condition;
 use crate::criterion::Criterion;
+use crate::excel_error::{err_to_box, ExcelError};
 use crate::logical::codcel_and::codcel_and;
 use crate::logical::codcel_or::codcel_or;
 use crate::logical::codcel_xor::codcel_xor;
 use crate::match_type_and_compare_macro::compare;
-use crate::value::{
-    flatten_value_to_partial_refs, flatten_value_to_partial_vec, Value,
-};
+use crate::value::{flatten_value_to_partial_refs, flatten_value_to_partial_vec, Value};
 use crate::value_format::ValueFormat;
 use std::error::Error;
-use crate::aggregate_args::{for_each_logical, ref_cell, ArgPolicy};
-use crate::excel_error::{err_to_box, ExcelError};
 
 pub fn equals(
     input_lhs: Value,
@@ -112,7 +110,12 @@ pub fn xor(
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let mut all_values = Vec::new();
-    for_each_logical(&values, &ArgPolicy::new("XOR", strict_type_conversion), value_format, |b| all_values.push(b))?;
+    for_each_logical(
+        &values,
+        &ArgPolicy::new("XOR", strict_type_conversion),
+        value_format,
+        |b| all_values.push(b),
+    )?;
     Ok(Value::Bool(codcel_xor(all_values)?))
 }
 
@@ -122,7 +125,12 @@ pub fn and(
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let mut all_values = Vec::new();
-    for_each_logical(&values, &ArgPolicy::new("AND", strict_type_conversion), value_format, |b| all_values.push(b))?;
+    for_each_logical(
+        &values,
+        &ArgPolicy::new("AND", strict_type_conversion),
+        value_format,
+        |b| all_values.push(b),
+    )?;
     Ok(Value::Bool(codcel_and(all_values)?))
 }
 
@@ -132,7 +140,12 @@ pub fn or(
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let mut all_values = Vec::new();
-    for_each_logical(&values, &ArgPolicy::new("OR", strict_type_conversion), value_format, |b| all_values.push(b))?;
+    for_each_logical(
+        &values,
+        &ArgPolicy::new("OR", strict_type_conversion),
+        value_format,
+        |b| all_values.push(b),
+    )?;
     Ok(Value::Bool(codcel_or(all_values)?))
 }
 
@@ -204,10 +217,14 @@ pub fn average_if(
     let argument = if average_range_area.is_some() { 3 } else { 1 };
     let mut sum = CompensatedSum::new();
     let mut count = 0;
-    let cells = values_area.iter().flatten().zip(average_area.iter().flatten());
+    let cells = values_area
+        .iter()
+        .flatten()
+        .zip(average_area.iter().flatten());
     for (position, (value_cell, average_cell)) in cells.enumerate() {
         if criterion.matches(value_cell, value_format) {
-            if let Some(n) = ref_cell(average_cell, &policy, argument, position + 1, value_format)? {
+            if let Some(n) = ref_cell(average_cell, &policy, argument, position + 1, value_format)?
+            {
                 sum.add(n);
                 count += 1;
             }
@@ -230,7 +247,12 @@ pub fn sum_ifs(
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let criteria = criteria.into_vec_value()?;
     let criteria: Vec<&Value> = criteria.iter().collect();
-    sum_ifs_ref(&sum_range_values, &criteria, strict_type_conversion, value_format)
+    sum_ifs_ref(
+        &sum_range_values,
+        &criteria,
+        strict_type_conversion,
+        value_format,
+    )
 }
 
 /// [`sum_ifs`] reading its ranges where they are: `criteria` is the list of (range, condition)
@@ -418,7 +440,13 @@ pub fn sum_if(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    sum_if_ref(&values, condition, &sum_range_values, strict_type_conversion, value_format)
+    sum_if_ref(
+        &values,
+        condition,
+        &sum_range_values,
+        strict_type_conversion,
+        value_format,
+    )
 }
 
 /// [`sum_if`] reading its ranges where they are.
@@ -669,7 +697,11 @@ mod sum_ifs_one_cell_area_tests {
             Value::AreaValue(vec![vec![Value::F64(5.0)]]),
             Value::F64(7.0),
         ]]);
-        let criteria_range = Value::AreaValue(vec![vec![Value::F64(1.0), Value::F64(2.0), Value::F64(3.0)]]);
+        let criteria_range = Value::AreaValue(vec![vec![
+            Value::F64(1.0),
+            Value::F64(2.0),
+            Value::F64(3.0),
+        ]]);
         let condition = Value::F64(2.0);
         let total = sum_ifs_ref(&sum_range, &[&criteria_range, &condition], true, &format).unwrap();
         assert_eq!(total, Value::F64(5.0));

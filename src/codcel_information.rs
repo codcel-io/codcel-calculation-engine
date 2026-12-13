@@ -5,6 +5,7 @@
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
 use crate::area::{process_area_value_to_bool, process_area_value_to_float};
+use crate::excel_error::{err_to_box, ExcelError};
 use crate::information::codcel_error_type::codcel_error_type;
 use crate::information::codcel_is_blank::codcel_is_blank;
 use crate::information::codcel_is_even::codcel_is_even;
@@ -19,7 +20,6 @@ use crate::information::codcel_iserror::codcel_iserror;
 use crate::information::codcel_isna::codcel_isna;
 use crate::information::codcel_n::codcel_n;
 use crate::information::codcel_type::codcel_type;
-use crate::excel_error::{err_to_box, ExcelError};
 use crate::value::Value;
 use crate::value_format::ValueFormat;
 use std::error::Error;
@@ -30,15 +30,17 @@ use std::error::Error;
 /// Not an Excel function: it is the transpiler's `CODCEL.ERROR`, standing in for an error value
 /// typed into a cell (`#NAME?`), which a formula cannot otherwise write. An unknown code is
 /// `#VALUE!`.
-pub fn codcel_error(code: Value, value_format: &ValueFormat) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let code = code.f64(value_format)?;
-    Err(err_to_box(ExcelError::from_type_code(code).unwrap_or(ExcelError::Value)))
-}
-
-pub fn n(
-    value: Value,
+pub fn codcel_error(
+    code: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    let code = code.f64(value_format)?;
+    Err(err_to_box(
+        ExcelError::from_type_code(code).unwrap_or(ExcelError::Value),
+    ))
+}
+
+pub fn n(value: Value, value_format: &ValueFormat) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_value_to_float(value, value_format, codcel_n)
 }
 
@@ -70,22 +72,14 @@ pub fn is_number(
     value: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_value_to_bool(
-        value,
-        value_format,
-        codcel_is_number,
-    )
+    process_area_value_to_bool(value, value_format, codcel_is_number)
 }
 
 pub fn is_logical(
     value: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_value_to_bool(
-        value,
-        value_format,
-        codcel_is_logical,
-    )
+    process_area_value_to_bool(value, value_format, codcel_is_logical)
 }
 
 pub fn is_text(
@@ -99,11 +93,7 @@ pub fn is_non_text(
     value: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_value_to_bool(
-        value,
-        value_format,
-        codcel_is_non_text,
-    )
+    process_area_value_to_bool(value, value_format, codcel_is_non_text)
 }
 
 pub fn is_blank(
@@ -131,11 +121,7 @@ pub fn is_omitted(
     value: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_value_to_bool(
-        value,
-        value_format,
-        codcel_is_omitted,
-    )
+    process_area_value_to_bool(value, value_format, codcel_is_omitted)
 }
 
 pub fn excel_type(
@@ -156,11 +142,7 @@ pub fn error_type(
     value: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_value_to_float(
-        value,
-        value_format,
-        codcel_error_type,
-    )
+    process_area_value_to_float(value, value_format, codcel_error_type)
 }
 
 #[cfg(test)]
@@ -194,9 +176,18 @@ mod is_function_shape_tests {
     #[test]
     fn an_is_function_of_one_value_is_one_value_and_of_an_area_an_area() {
         let format = ValueFormat::default();
-        assert_eq!(iserror(Value::F64(1.0), &format).unwrap(), Value::Bool(false));
-        assert_eq!(isna(Value::String("x".into()), &format).unwrap(), Value::Bool(false));
-        let area = Value::AreaValue(vec![vec![Value::F64(1.0), Value::Error(crate::excel_error::ExcelError::Na)]]);
+        assert_eq!(
+            iserror(Value::F64(1.0), &format).unwrap(),
+            Value::Bool(false)
+        );
+        assert_eq!(
+            isna(Value::String("x".into()), &format).unwrap(),
+            Value::Bool(false)
+        );
+        let area = Value::AreaValue(vec![vec![
+            Value::F64(1.0),
+            Value::Error(crate::excel_error::ExcelError::Na),
+        ]]);
         assert_eq!(
             iserror(area, &format).unwrap(),
             Value::AreaValue(vec![vec![Value::Bool(false), Value::Bool(true)]])

@@ -96,16 +96,31 @@ mod tests {
     #[test]
     fn test_fixed_negative_decimals_round_left_of_the_point() {
         // =FIXED(1234.567, -1) and =FIXED(-1234.567, -2)
-        assert_eq!(codcel_fixed(1234.567, Some(-1), None, ",", ".").unwrap(), "1,230");
-        assert_eq!(codcel_fixed(-1234.567, Some(-2), None, ",", ".").unwrap(), "-1,200");
-        assert_eq!(codcel_fixed(1234.567, Some(-1), None, " ", ",").unwrap(), "1 230");
+        assert_eq!(
+            codcel_fixed(1234.567, Some(-1), None, ",", ".").unwrap(),
+            "1,230"
+        );
+        assert_eq!(
+            codcel_fixed(-1234.567, Some(-2), None, ",", ".").unwrap(),
+            "-1,200"
+        );
+        assert_eq!(
+            codcel_fixed(1234.567, Some(-1), None, " ", ",").unwrap(),
+            "1 230"
+        );
     }
 
     #[test]
     fn test_fixed_negative_number_groups_digits_only() {
         // =FIXED(-123456, 0)
-        assert_eq!(codcel_fixed(-123456.0, Some(0), None, ",", ".").unwrap(), "-123,456");
-        assert_eq!(codcel_fixed(-123456.789, Some(2), None, ",", ".").unwrap(), "-123,456.79");
+        assert_eq!(
+            codcel_fixed(-123456.0, Some(0), None, ",", ".").unwrap(),
+            "-123,456"
+        );
+        assert_eq!(
+            codcel_fixed(-123456.789, Some(2), None, ",", ".").unwrap(),
+            "-123,456.79"
+        );
     }
 
     #[test]

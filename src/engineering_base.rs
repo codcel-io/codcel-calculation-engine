@@ -420,7 +420,7 @@ pub fn erf_precise(
     crate::area::map_cells(vec![x], |args| {
         let x = args[0].clone();
         let x = x.f64(value_format)?;
-    
+
         Ok(Value::F64(codcel_erf_precise(x)?))
     })
 }
@@ -438,7 +438,7 @@ pub fn erfc_precise(
     crate::area::map_cells(vec![x], |args| {
         let x = args[0].clone();
         let x = x.f64(value_format)?;
-    
+
         Ok(Value::F64(codcel_erfc_precise(x)?))
     })
 }
@@ -453,7 +453,7 @@ pub fn erfc(x: Value, value_format: &ValueFormat) -> Result<Value, Box<dyn Error
     crate::area::map_cells(vec![x], |args| {
         let x = args[0].clone();
         let x = x.f64(value_format)?;
-    
+
         Ok(Value::F64(codcel_erfc(x)?))
     })
 }
@@ -505,7 +505,7 @@ pub fn hex_2_dec(
     crate::area::map_cells(vec![text], |args| {
         let text = args[0].clone();
         let text = text.string(value_format)?;
-    
+
         Ok(Value::F64(codcel_hex_2_dec(text)? as f64))
     })
 }
@@ -540,7 +540,7 @@ pub fn im_abs(
     crate::area::map_cells(vec![complex], |args| {
         let complex = args[0].clone();
         let complex = complex.string(value_format)?;
-    
+
         Ok(Value::F64(codcel_im_abs(complex)?))
     })
 }
@@ -558,7 +558,7 @@ pub fn imaginary(
     crate::area::map_cells(vec![complex], |args| {
         let complex = args[0].clone();
         let complex = complex.string(value_format)?;
-    
+
         Ok(Value::F64(codcel_imaginary(complex)?))
     })
 }
@@ -576,7 +576,7 @@ pub fn im_argument(
     crate::area::map_cells(vec![complex], |args| {
         let complex = args[0].clone();
         let complex = complex.string(value_format)?;
-    
+
         Ok(Value::F64(codcel_im_argument(complex)?))
     })
 }
@@ -594,7 +594,7 @@ pub fn im_conjugate(
     crate::area::map_cells(vec![complex], |args| {
         let complex = args[0].clone();
         let complex = complex.string(value_format)?;
-    
+
         Ok(Value::String(codcel_im_conjugate(
             complex,
             &value_format.decimal_separator,
@@ -616,7 +616,7 @@ pub fn im_cos(
     crate::area::map_cells(vec![complex], |args| {
         let complex = args[0].clone();
         let complex = complex.string(value_format)?;
-    
+
         Ok(Value::String(codcel_im_cos(
             complex,
             &value_format.decimal_separator,
@@ -638,7 +638,7 @@ pub fn im_cosh(
     crate::area::map_cells(vec![complex], |args| {
         let complex = args[0].clone();
         let complex = complex.string(value_format)?;
-    
+
         Ok(Value::String(codcel_im_cosh(
             complex,
             &value_format.decimal_separator,
@@ -660,7 +660,7 @@ pub fn im_cot(
     crate::area::map_cells(vec![complex], |args| {
         let complex = args[0].clone();
         let complex = complex.string(value_format)?;
-    
+
         Ok(Value::String(codcel_im_cot(
             complex,
             &value_format.decimal_separator,
@@ -682,7 +682,7 @@ pub fn im_csc(
     crate::area::map_cells(vec![complex], |args| {
         let complex = args[0].clone();
         let complex = complex.string(value_format)?;
-    
+
         Ok(Value::String(codcel_im_csc(
             complex,
             &value_format.decimal_separator,
@@ -704,7 +704,7 @@ pub fn im_csch(
     crate::area::map_cells(vec![complex], |args| {
         let complex = args[0].clone();
         let complex = complex.string(value_format)?;
-    
+
         Ok(Value::String(codcel_im_csch(
             complex,
             &value_format.decimal_separator,
@@ -748,7 +748,7 @@ pub fn im_exp(
     crate::area::map_cells(vec![complex], |args| {
         let complex = args[0].clone();
         let complex = complex.string(value_format)?;
-    
+
         Ok(Value::String(codcel_im_exp(
             complex,
             &value_format.decimal_separator,
@@ -770,7 +770,7 @@ pub fn im_ln(
     crate::area::map_cells(vec![complex], |args| {
         let complex = args[0].clone();
         let complex = complex.string(value_format)?;
-    
+
         Ok(Value::String(codcel_im_ln(
             complex,
             &value_format.decimal_separator,
@@ -792,7 +792,7 @@ pub fn im_log10(
     crate::area::map_cells(vec![complex], |args| {
         let complex = args[0].clone();
         let complex = complex.string(value_format)?;
-    
+
         Ok(Value::String(codcel_im_log10(
             complex,
             &value_format.decimal_separator,
@@ -814,7 +814,7 @@ pub fn im_log2(
     crate::area::map_cells(vec![complex], |args| {
         let complex = args[0].clone();
         let complex = complex.string(value_format)?;
-    
+
         Ok(Value::String(codcel_im_log2(
             complex,
             &value_format.decimal_separator,
@@ -880,7 +880,7 @@ pub fn im_real(
     crate::area::map_cells(vec![complex], |args| {
         let complex = args[0].clone();
         let complex = complex.string(value_format)?;
-    
+
         Ok(Value::F64(codcel_im_real(complex)?))
     })
 }
@@ -898,7 +898,7 @@ pub fn im_sec(
     crate::area::map_cells(vec![complex], |args| {
         let complex = args[0].clone();
         let complex = complex.string(value_format)?;
-    
+
         Ok(Value::String(codcel_im_sec(
             complex,
             &value_format.decimal_separator,
@@ -920,7 +920,7 @@ pub fn im_sech(
     crate::area::map_cells(vec![complex], |args| {
         let complex = args[0].clone();
         let complex = complex.string(value_format)?;
-    
+
         Ok(Value::String(codcel_im_sech(
             complex,
             &value_format.decimal_separator,
@@ -942,7 +942,7 @@ pub fn im_sin(
     crate::area::map_cells(vec![complex], |args| {
         let complex = args[0].clone();
         let complex = complex.string(value_format)?;
-    
+
         Ok(Value::String(codcel_im_sin(
             complex,
             &value_format.decimal_separator,
@@ -964,7 +964,7 @@ pub fn im_sinh(
     crate::area::map_cells(vec![complex], |args| {
         let complex = args[0].clone();
         let complex = complex.string(value_format)?;
-    
+
         Ok(Value::String(codcel_im_sinh(
             complex,
             &value_format.decimal_separator,
@@ -986,7 +986,7 @@ pub fn im_sqrt(
     crate::area::map_cells(vec![complex], |args| {
         let complex = args[0].clone();
         let complex = complex.string(value_format)?;
-    
+
         Ok(Value::String(codcel_im_sqrt(
             complex,
             &value_format.decimal_separator,
@@ -1047,7 +1047,7 @@ pub fn im_tan(
     crate::area::map_cells(vec![complex], |args| {
         let complex = args[0].clone();
         let complex = complex.string(value_format)?;
-    
+
         Ok(Value::String(codcel_im_tan(
             complex,
             &value_format.decimal_separator,
@@ -1086,7 +1086,7 @@ pub fn oct_2_dec(
     crate::area::map_cells(vec![text], |args| {
         let text = args[0].clone();
         let text = text.string(value_format)?;
-    
+
         Ok(Value::F64(codcel_oct_2_dec(text)? as f64))
     })
 }

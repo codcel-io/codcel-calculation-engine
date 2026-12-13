@@ -29,7 +29,14 @@ pub fn codcel_p_pmt(
     type_: Option<i32>,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     validate_period("PPMT", rate, per, nper, type_)?;
-    Ok(principal(rate, per, nper, pv, fv.unwrap_or(0.0), type_ == Some(1)))
+    Ok(principal(
+        rate,
+        per,
+        nper,
+        pv,
+        fv.unwrap_or(0.0),
+        type_ == Some(1),
+    ))
 }
 
 #[cfg(test)]
@@ -60,10 +67,16 @@ mod tests {
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
         // =PPMT(0.004, 1, 0.5, 200000) is -400399.6007980057 in Excel
         let got = codcel_p_pmt(0.004, 1.0, 0.5, 200000.0, None, None).unwrap();
-        assert!((got - -400399.6007980057).abs() <= 1e-14 * 400399.6, "{got}");
+        assert!(
+            (got - -400399.6007980057).abs() <= 1e-14 * 400399.6,
+            "{got}"
+        );
         // =PPMT(0.5, 1, 360, 200000) is -4.047126133948645E-59 in Excel
         let got = codcel_p_pmt(0.5, 1.0, 360.0, 200000.0, None, None).unwrap();
-        assert!((got - -4.047126133948645e-59).abs() <= 1e-14 * 4.05e-59, "{got}");
+        assert!(
+            (got - -4.047126133948645e-59).abs() <= 1e-14 * 4.05e-59,
+            "{got}"
+        );
     }
 
     #[test]

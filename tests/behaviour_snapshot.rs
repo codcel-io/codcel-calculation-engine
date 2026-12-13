@@ -185,7 +185,11 @@ fn behaviour_matches_snapshot() {
             ab::sum_sq(vec![r2()], false, &ValueFormat::default())
         });
         o.guarded(&format!("SUMPRODUCT({rn})"), || {
-            ab::sum_product(Value::VecValue(vec![r2(), r2()]), false, &ValueFormat::default())
+            ab::sum_product(
+                Value::VecValue(vec![r2(), r2()]),
+                false,
+                &ValueFormat::default(),
+            )
         });
         o.guarded(&format!("AND({rn})"), || {
             cb::and(vec![r2()], false, &ValueFormat::default())
@@ -206,13 +210,31 @@ fn behaviour_matches_snapshot() {
         for x in [f(3.0), f(1.0), f(4.0), f(9.0)] {
             for order in [Value::None, f(1.0)] {
                 o.guarded(&format!("RANK.EQ({x:?},{rn},{order:?})"), || {
-                    st::rank_eq(x.clone(), r2(), order.clone(), false, &ValueFormat::default())
+                    st::rank_eq(
+                        x.clone(),
+                        r2(),
+                        order.clone(),
+                        false,
+                        &ValueFormat::default(),
+                    )
                 });
                 o.guarded(&format!("RANK.AVG({x:?},{rn},{order:?})"), || {
-                    st::rank_avg(x.clone(), r2(), order.clone(), false, &ValueFormat::default())
+                    st::rank_avg(
+                        x.clone(),
+                        r2(),
+                        order.clone(),
+                        false,
+                        &ValueFormat::default(),
+                    )
                 });
                 o.guarded(&format!("RANK({x:?},{rn},{order:?})"), || {
-                    compat::rank(x.clone(), r2(), order.clone(), false, &ValueFormat::default())
+                    compat::rank(
+                        x.clone(),
+                        r2(),
+                        order.clone(),
+                        false,
+                        &ValueFormat::default(),
+                    )
                 });
             }
             o.guarded(&format!("PERCENTRANK.INC({rn},{x:?})"), || {

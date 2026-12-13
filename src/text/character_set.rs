@@ -55,7 +55,10 @@ impl CharacterSet {
         if (c as u32) < 0x80 {
             return Ok(c as i32);
         }
-        Ok(high.iter().position(|&h| h == c).map_or(63, |i| 0x80 + i as i32))
+        Ok(high
+            .iter()
+            .position(|&h| h == c)
+            .map_or(63, |i| 0x80 + i as i32))
     }
 
     /// Excel's `CHAR`: the character numbered `code`, 1 to 255 (`#VALUE!` otherwise).
@@ -66,7 +69,9 @@ impl CharacterSet {
         match code {
             1..=0x7F => Ok(char::from(code as u8).to_string()),
             0x80..=0xFF => Ok(high[(code - 0x80) as usize].to_string()),
-            _ => Err(crate::excel_error::err_to_box(crate::excel_error::ExcelError::Value)),
+            _ => Err(crate::excel_error::err_to_box(
+                crate::excel_error::ExcelError::Value,
+            )),
         }
     }
 }
@@ -75,10 +80,11 @@ impl CharacterSet {
 /// (0x81, 0x8D, 0x8F, 0x90, 0x9D) are the control characters of the same number, as Windows maps them.
 const WINDOWS_1252_HIGH: [char; 128] = {
     const LOW: [char; 32] = [
-        '\u{20AC}', '\u{0081}', '\u{201A}', '\u{0192}', '\u{201E}', '\u{2026}', '\u{2020}', '\u{2021}',
-        '\u{02C6}', '\u{2030}', '\u{0160}', '\u{2039}', '\u{0152}', '\u{008D}', '\u{017D}', '\u{008F}',
-        '\u{0090}', '\u{2018}', '\u{2019}', '\u{201C}', '\u{201D}', '\u{2022}', '\u{2013}', '\u{2014}',
-        '\u{02DC}', '\u{2122}', '\u{0161}', '\u{203A}', '\u{0153}', '\u{009D}', '\u{017E}', '\u{0178}',
+        '\u{20AC}', '\u{0081}', '\u{201A}', '\u{0192}', '\u{201E}', '\u{2026}', '\u{2020}',
+        '\u{2021}', '\u{02C6}', '\u{2030}', '\u{0160}', '\u{2039}', '\u{0152}', '\u{008D}',
+        '\u{017D}', '\u{008F}', '\u{0090}', '\u{2018}', '\u{2019}', '\u{201C}', '\u{201D}',
+        '\u{2022}', '\u{2013}', '\u{2014}', '\u{02DC}', '\u{2122}', '\u{0161}', '\u{203A}',
+        '\u{0153}', '\u{009D}', '\u{017E}', '\u{0178}',
     ];
     let mut table = ['\0'; 128];
     let mut i = 0;
@@ -124,7 +130,11 @@ mod tests {
 
     #[test]
     fn ascii_is_the_same_in_every_set() {
-        for set in [CharacterSet::Windows, CharacterSet::Mac, CharacterSet::Unicode] {
+        for set in [
+            CharacterSet::Windows,
+            CharacterSet::Mac,
+            CharacterSet::Unicode,
+        ] {
             assert_eq!(set.code("A").unwrap(), 65);
             assert_eq!(set.code("m").unwrap(), 109);
             assert_eq!(set.char(45).unwrap(), "-");
@@ -162,7 +172,11 @@ mod tests {
     fn every_byte_round_trips() {
         for set in [CharacterSet::Windows, CharacterSet::Mac] {
             for code in 1..=255 {
-                assert_eq!(set.code(&set.char(code).unwrap()).unwrap(), code, "{set:?} {code}");
+                assert_eq!(
+                    set.code(&set.char(code).unwrap()).unwrap(),
+                    code,
+                    "{set:?} {code}"
+                );
             }
         }
     }

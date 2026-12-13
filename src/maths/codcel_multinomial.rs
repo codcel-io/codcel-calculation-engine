@@ -30,7 +30,9 @@ pub fn codcel_multinomial(numbers: Vec<i32>) -> Result<f64, Box<dyn Error + Send
     for &n in &numbers {
         for j in 1..=n.unsigned_abs() {
             total += 1;
-            exact = exact.and_then(|r| r.checked_mul(u128::from(total))).map(|r| r / u128::from(j));
+            exact = exact
+                .and_then(|r| r.checked_mul(u128::from(total)))
+                .map(|r| r / u128::from(j));
             approximate = approximate * f64::from(total) / f64::from(j);
         }
     }
@@ -53,7 +55,10 @@ mod tests {
         // 45! / (1! 2! 3! 4! 5! 2! 4! 6! 8! 10!) = 684511639294828654611080636457600000 exactly.
         // Excel shows 6.845116392948165E+35, off in the 13th digit; this is the exact value.
         let result = codcel_multinomial(vec![1, 2, 3, 4, 5, 2, 4, 6, 8, 10]).unwrap();
-        assert_eq!(result, 684_511_639_294_828_654_611_080_636_457_600_000_u128 as f64);
+        assert_eq!(
+            result,
+            684_511_639_294_828_654_611_080_636_457_600_000_u128 as f64
+        );
     }
 
     #[test]

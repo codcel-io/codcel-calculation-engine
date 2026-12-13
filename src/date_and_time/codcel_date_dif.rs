@@ -117,7 +117,10 @@ pub fn codcel_date_dif<S: AsRef<str>>(
 
             Ok(days_diff as i32)
         }
-        _ => Err("#NUM! DATEDIF: Invalid unit. Supported units are 'Y', 'M', 'D', 'MD', 'YM', 'YD'.".into()),
+        _ => Err(
+            "#NUM! DATEDIF: Invalid unit. Supported units are 'Y', 'M', 'D', 'MD', 'YM', 'YD'."
+                .into(),
+        ),
     }
 }
 
@@ -257,7 +260,10 @@ mod tests {
         #[allow(dead_code)]
         fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
             use chrono::TimeZone;
-            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+            chrono::Utc
+                .with_ymd_and_hms(y, m, day, 0, 0, 0)
+                .single()
+                .expect("valid test date")
         }
         let err = codcel_date_dif(d(2025, 1, 1), d(2024, 1, 1), "D").unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");

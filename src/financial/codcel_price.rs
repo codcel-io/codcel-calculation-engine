@@ -43,7 +43,9 @@ pub fn codcel_price(
     if redemption <= 0.0 {
         return Err("#NUM! PRICE: Redemption must be greater than 0".into());
     }
-    price_any_yield(settlement, maturity, rate, yld, redemption, frequency, basis)
+    price_any_yield(
+        settlement, maturity, rate, yld, redemption, frequency, basis,
+    )
 }
 
 /// PRICE without the checks of the rate, yield and redemption, for YIELD's solver, which
@@ -229,15 +231,34 @@ mod tests {
     fn negative_inputs_are_num_as_in_excel() {
         use crate::excel_error::ExcelError;
         use chrono::TimeZone;
-        let d = |y, m, day| Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date");
+        let d = |y, m, day| {
+            Utc.with_ymd_and_hms(y, m, day, 0, 0, 0)
+                .single()
+                .expect("valid test date")
+        };
         // =PRICE(DATE(2024,2,15), DATE(2030,11,15), -1, 0.065, 100, 2) is #NUM! in Excel, and so
         // are a yield of -1 and a redemption of 0 or -1
-        for (rate, yld, redemption) in [(-1.0, 0.065, 100.0), (0.0575, -1.0, 100.0), (0.0575, 0.065, 0.0), (0.0575, 0.065, -1.0)] {
-            let err = codcel_price(d(2024, 2, 15), d(2030, 11, 15), rate, yld, redemption, 2, None).unwrap_err();
+        for (rate, yld, redemption) in [
+            (-1.0, 0.065, 100.0),
+            (0.0575, -1.0, 100.0),
+            (0.0575, 0.065, 0.0),
+            (0.0575, 0.065, -1.0),
+        ] {
+            let err = codcel_price(
+                d(2024, 2, 15),
+                d(2030, 11, 15),
+                rate,
+                yld,
+                redemption,
+                2,
+                None,
+            )
+            .unwrap_err();
             assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
         }
         // =PRICE(DATE(2024,2,15), DATE(2030,11,15), 0.0575, 0, 100, 2) is 138.8125 in Excel
-        let got = codcel_price(d(2024, 2, 15), d(2030, 11, 15), 0.0575, 0.0, 100.0, 2, None).unwrap();
+        let got =
+            codcel_price(d(2024, 2, 15), d(2030, 11, 15), 0.0575, 0.0, 100.0, 2, None).unwrap();
         assert!((got - 138.8125).abs() < 1e-12, "{got}");
     }
 
@@ -907,9 +928,13 @@ mod tests {
         #[allow(dead_code)]
         fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
             use chrono::TimeZone;
-            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+            chrono::Utc
+                .with_ymd_and_hms(y, m, day, 0, 0, 0)
+                .single()
+                .expect("valid test date")
         }
-        let err = codcel_price(d(2030, 1, 1), d(2024, 1, 1), 0.05, 0.05, 100.0, 2, None).unwrap_err();
+        let err =
+            codcel_price(d(2030, 1, 1), d(2024, 1, 1), 0.05, 0.05, 100.0, 2, None).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

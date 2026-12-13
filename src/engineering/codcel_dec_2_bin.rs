@@ -117,7 +117,17 @@ mod tests {
 
     #[test]
     fn dec_2_bin_error_kind() {
-        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_dec_2_bin(512, None).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
-        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_dec_2_bin(8, Some(1)).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(
+                super::codcel_dec_2_bin(512, None).unwrap_err().as_ref()
+            ),
+            crate::excel_error::ExcelError::Num
+        );
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(
+                super::codcel_dec_2_bin(8, Some(1)).unwrap_err().as_ref()
+            ),
+            crate::excel_error::ExcelError::Num
+        );
     }
 }

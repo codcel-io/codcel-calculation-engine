@@ -55,7 +55,7 @@ SPDX-License-Identifier: MIT OR Apache-2.0
   separators and currency symbol from CLDR, not from the language (`es-PE` had
   Spain's), and so does a language without any (`vi`, `is`, `sr`).
 
-### Fixed (found by the Excel-built formula corpus, `codcel-tests/functions/`)
+### Fixed (found by the Excel-built formula corpus)
 
 3,188 formulas built in Excel for Windows: 49 still differ, each listed with its
 reason in `codcel-vba-engine/tests/functions.rs` (mostly where Excel is the less
@@ -89,7 +89,7 @@ exact one).
   negative count is `#VALUE!`; the .INTL weekend errors follow Excel.
 - Removed `println!`s in IMDIV and ROMAN.
 
-### Fixed (found by the Excel-built VBA corpus, `codcel-tests/vba/semantics/wsf-*`)
+### Fixed (found by the Excel-built VBA corpus)
 
 - Error kinds: 632 error messages now start with the error Excel gives
   (`#NUM!`, `#N/A`, `#DIV/0!`, `#REF!`, `#CALC!`), so `=ACOSH(0)` is `#NUM!`,

@@ -124,7 +124,10 @@ impl Criterion {
     fn is_ordering(&self) -> bool {
         matches!(
             self.operator,
-            Condition::LessThan | Condition::GreaterThan | Condition::LessThanOrEqual | Condition::GreaterThanOrEqual
+            Condition::LessThan
+                | Condition::GreaterThan
+                | Condition::LessThanOrEqual
+                | Condition::GreaterThanOrEqual
         )
     }
 
@@ -328,12 +331,17 @@ mod tests {
                     let by_design = criterion.wildcard.is_none()
                         && match &cell {
                             Value::Bool(_) | Value::OptionBool(Some(_)) => {
-                                criterion.numeric || (criterion.boolean.is_none() && criterion.is_ordering())
+                                criterion.numeric
+                                    || (criterion.boolean.is_none() && criterion.is_ordering())
                             }
                             Value::None => criterion.numeric,
-                            Value::String(_) | Value::OptionString(Some(_)) => criterion.numeric && criterion.is_ordering(),
+                            Value::String(_) | Value::OptionString(Some(_)) => {
+                                criterion.numeric && criterion.is_ordering()
+                            }
                             Value::F64(_) => criterion.number.is_none() && criterion.is_ordering(),
-                            Value::I32(_) => criterion.whole_number.is_none() && criterion.is_ordering(),
+                            Value::I32(_) => {
+                                criterion.whole_number.is_none() && criterion.is_ordering()
+                            }
                             _ => false,
                         };
                     if by_design {
@@ -354,7 +362,13 @@ mod tests {
         let vf = ValueFormat::default();
         let count = |criteria: &str| {
             let c = Criterion::new(criteria, &vf);
-            let cells = [Value::F64(1.0), Value::String("x".into()), Value::Bool(true), Value::None, Value::F64(3.0)];
+            let cells = [
+                Value::F64(1.0),
+                Value::String("x".into()),
+                Value::Bool(true),
+                Value::None,
+                Value::F64(3.0),
+            ];
             cells.iter().filter(|cell| c.matches(cell, &vf)).count()
         };
         // Excel: COUNTIF({1;"x";TRUE;blank;3}, ">2") is 1.

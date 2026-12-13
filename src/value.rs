@@ -1057,7 +1057,11 @@ impl Value {
     ) -> Result<Vec<Vec<Option<f64>>>, Box<dyn Error + Send + Sync>> {
         self.area_of_value()?
             .iter()
-            .map(|row| row.iter().map(|cell| nullable_f64(cell, value_format)).collect())
+            .map(|row| {
+                row.iter()
+                    .map(|cell| nullable_f64(cell, value_format))
+                    .collect()
+            })
             .collect()
     }
 
@@ -3193,7 +3197,7 @@ impl Value {
         &self,
         value_format: &ValueFormat,
     ) -> Result<Vec<DateTime<Utc>>, Box<dyn Error + Send + Sync>> {
-        let array = self.area_of_date_time( value_format)?;
+        let array = self.area_of_date_time(value_format)?;
         Ok(array
             .iter()
             .flat_map(|row| row.iter().cloned())
@@ -3888,10 +3892,10 @@ mod tests {
         ]);
         let area_bool_values = area_bool(vec![vec![true, false], vec![false, true]]);
 
-        let result1 = area_f64_values.area_of_f64( &value_format);
-        let result2 = area_i32_values.area_of_i32( &value_format);
-        let result3 = area_string_values.area_of_string( &value_format);
-        let result4 = area_bool_values.area_of_bool( &value_format);
+        let result1 = area_f64_values.area_of_f64(&value_format);
+        let result2 = area_i32_values.area_of_i32(&value_format);
+        let result3 = area_string_values.area_of_string(&value_format);
+        let result4 = area_bool_values.area_of_bool(&value_format);
 
         println!("result1: {:?}", result1);
         println!("result2: {:?}", result2);

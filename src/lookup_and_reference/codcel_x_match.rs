@@ -562,7 +562,31 @@ mod tests {
 
     #[test]
     fn x_match_error_kind() {
-        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_x_match(Value::I32(100), vec![Value::I32(1), Value::I32(2)], Some(1), None).unwrap_err().as_ref()), crate::excel_error::ExcelError::Na);
-        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_x_match(Value::I32(0), vec![Value::I32(1), Value::I32(2)], Some(-1), Some(2)).unwrap_err().as_ref()), crate::excel_error::ExcelError::Na);
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(
+                super::codcel_x_match(
+                    Value::I32(100),
+                    vec![Value::I32(1), Value::I32(2)],
+                    Some(1),
+                    None
+                )
+                .unwrap_err()
+                .as_ref()
+            ),
+            crate::excel_error::ExcelError::Na
+        );
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(
+                super::codcel_x_match(
+                    Value::I32(0),
+                    vec![Value::I32(1), Value::I32(2)],
+                    Some(-1),
+                    Some(2)
+                )
+                .unwrap_err()
+                .as_ref()
+            ),
+            crate::excel_error::ExcelError::Na
+        );
     }
 }

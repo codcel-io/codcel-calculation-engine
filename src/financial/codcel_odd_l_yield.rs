@@ -71,7 +71,15 @@ pub fn codcel_odd_l_yield(
     //   × frequency / Σ DSC/NL,
     // which can be below -1 (=ODDLYIELD(DATE(2024,4,20), DATE(2024,6,15), DATE(2023,12,24),
     // 0.0375, 99.875, 0.5, 2) is -6.397736640935322 in Excel).
-    let terms = odd_l_price_terms(settlement, maturity, last_interest, rate, redemption, frequency, basis)?;
+    let terms = odd_l_price_terms(
+        settlement,
+        maturity,
+        last_interest,
+        rate,
+        redemption,
+        frequency,
+        basis,
+    )?;
     let paid = price + terms.accrued;
     Ok((terms.paid_at_maturity - paid) / paid * (terms.frequency / terms.discount_periods))
 }
@@ -81,15 +89,42 @@ mod tests {
     #[test]
     fn closed_form_matches_excel() {
         use chrono::TimeZone;
-        let d = |y, m, day| Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date");
+        let d = |y, m, day| {
+            Utc.with_ymd_and_hms(y, m, day, 0, 0, 0)
+                .single()
+                .expect("valid test date")
+        };
         // =ODDLYIELD(DATE(2024,4,20), DATE(2024,6,15), DATE(2023,12,24), 0.0375, 99.875, 0.5, 2)
         // is -6.397736640935322 in Excel
-        let got = codcel_odd_l_yield(d(2024, 4, 20), d(2024, 6, 15), d(2023, 12, 24), 0.0375, 99.875, 0.5, 2, None).unwrap();
+        let got = codcel_odd_l_yield(
+            d(2024, 4, 20),
+            d(2024, 6, 15),
+            d(2023, 12, 24),
+            0.0375,
+            99.875,
+            0.5,
+            2,
+            None,
+        )
+        .unwrap();
         assert!((got - -6.397736640935322).abs() <= 1e-14 * 6.4, "{got}");
         // =ODDLYIELD(DATE(2024,4,20), DATE(2024,6,15), DATE(2023,12,24), 0, 99.875, 100, 2)
         // is 0.008192058254636477 in Excel
-        let got = codcel_odd_l_yield(d(2024, 4, 20), d(2024, 6, 15), d(2023, 12, 24), 0.0, 99.875, 100.0, 2, None).unwrap();
-        assert!((got - 0.008192058254636477).abs() <= 1e-14 * 0.0082, "{got}");
+        let got = codcel_odd_l_yield(
+            d(2024, 4, 20),
+            d(2024, 6, 15),
+            d(2023, 12, 24),
+            0.0,
+            99.875,
+            100.0,
+            2,
+            None,
+        )
+        .unwrap();
+        assert!(
+            (got - 0.008192058254636477).abs() <= 1e-14 * 0.0082,
+            "{got}"
+        );
     }
 
     use super::*;
@@ -1474,9 +1509,22 @@ mod tests {
         #[allow(dead_code)]
         fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
             use chrono::TimeZone;
-            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+            chrono::Utc
+                .with_ymd_and_hms(y, m, day, 0, 0, 0)
+                .single()
+                .expect("valid test date")
         }
-        let err = codcel_odd_l_yield(d(2030, 1, 1), d(2024, 1, 1), d(2023, 1, 1), 0.05, 95.0, 100.0, 2, None).unwrap_err();
+        let err = codcel_odd_l_yield(
+            d(2030, 1, 1),
+            d(2024, 1, 1),
+            d(2023, 1, 1),
+            0.05,
+            95.0,
+            100.0,
+            2,
+            None,
+        )
+        .unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

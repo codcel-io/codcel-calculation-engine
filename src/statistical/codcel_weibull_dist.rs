@@ -185,6 +185,9 @@ mod tests {
     fn a_small_cumulative_result_keeps_its_digits() {
         // =WEIBULL.DIST(0.5, 3, 4, TRUE) is 0.0019512188925245291 in Excel
         let result = codcel_weibull_dist(0.5, 3.0, 4.0, true).unwrap();
-        assert!((result - 0.001_951_218_892_524_529_1).abs() < 1e-14 * result, "{result}");
+        assert!(
+            (result - 0.001_951_218_892_524_529_1).abs() < 1e-14 * result,
+            "{result}"
+        );
     }
 }

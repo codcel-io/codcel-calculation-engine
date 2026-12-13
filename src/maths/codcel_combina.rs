@@ -23,7 +23,8 @@ pub fn codcel_combina(
     }
     if number == 0 {
         return Err(
-            "#NUM! COMBINA: For combinations with repetition, n must be greater than 0 if k > 0".into(),
+            "#NUM! COMBINA: For combinations with repetition, n must be greater than 0 if k > 0"
+                .into(),
         );
     }
     // C(n + k - 1, k), exactly (factorials in u64 overflowed past 20!: wrong in release builds,

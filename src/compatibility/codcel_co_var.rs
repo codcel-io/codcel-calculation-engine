@@ -122,6 +122,10 @@ mod tests {
         let err = codcel_co_var(vec![1.0, 2.0], vec![1.0]).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Na, "{err}");
         let err = codcel_co_var(vec![], vec![]).unwrap_err();
-        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Div0, "{err}");
+        assert_eq!(
+            ExcelError::from_err(err.as_ref()),
+            ExcelError::Div0,
+            "{err}"
+        );
     }
 }

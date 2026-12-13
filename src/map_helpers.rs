@@ -570,14 +570,22 @@ where
                     (Some(va), Some(vb)) => compare_values(va, vb),
                     _ => std::cmp::Ordering::Equal,
                 };
-                if order < 0 { cmp.reverse() } else { cmp }
+                if order < 0 {
+                    cmp.reverse()
+                } else {
+                    cmp
+                }
             });
         }
     }
 
     // A total row: its label in the first key column, then `key_cells`, then the aggregates.
     async fn total_row<F, Fut>(
-        f: &F, label: Value, key_cells: Vec<Value>, values: &[Vec<Value>], num_value_cols: usize,
+        f: &F,
+        label: Value,
+        key_cells: Vec<Value>,
+        values: &[Vec<Value>],
+        num_value_cols: usize,
     ) -> Result<Vec<Value>, Box<dyn Error + Send + Sync>>
     where
         F: Fn(Value) -> Fut,
@@ -596,8 +604,21 @@ where
     let blanks = |n: usize| vec![Value::None; n];
 
     let grand_row = if grand {
-        let label = if total_depth_val.abs() >= 2 { "Grand Total" } else { "Total" };
-        Some(total_row(&f, Value::String(label.to_string()), blanks(num_key_cols.saturating_sub(1)), &group_data.all_values, num_value_cols).await?)
+        let label = if total_depth_val.abs() >= 2 {
+            "Grand Total"
+        } else {
+            "Total"
+        };
+        Some(
+            total_row(
+                &f,
+                Value::String(label.to_string()),
+                blanks(num_key_cols.saturating_sub(1)),
+                &group_data.all_values,
+                num_value_cols,
+            )
+            .await?,
+        )
     } else {
         None
     };
@@ -620,14 +641,25 @@ where
             }
         }
         for top in top_keys {
-            let members: Vec<&Vec<Value>> = group_rows.iter().filter(|(key, _)| key[0] == top).map(|(_, row)| row).collect();
+            let members: Vec<&Vec<Value>> = group_rows
+                .iter()
+                .filter(|(key, _)| key[0] == top)
+                .map(|(_, row)| row)
+                .collect();
             let values: Vec<Vec<Value>> = group_data
                 .groups
                 .iter()
                 .filter(|group| group.key[0] == top)
                 .flat_map(|group| group.values.iter().cloned())
                 .collect();
-            let subtotal = total_row(&f, top.clone(), blanks(num_key_cols - 1), &values, num_value_cols).await?;
+            let subtotal = total_row(
+                &f,
+                top.clone(),
+                blanks(num_key_cols - 1),
+                &values,
+                num_value_cols,
+            )
+            .await?;
             if at_top {
                 result_rows.push(subtotal);
                 result_rows.extend(members.into_iter().cloned());
@@ -655,7 +687,10 @@ where
 /// Appends the function over each value column of `values` (rows) to `row`. A single value
 /// column is passed as it is; with several, each column is passed on its own, as in Excel.
 async fn aggregate_columns<F, Fut>(
-    f: &F, values: &[Vec<Value>], num_value_cols: usize, row: &mut Vec<Value>,
+    f: &F,
+    values: &[Vec<Value>],
+    num_value_cols: usize,
+    row: &mut Vec<Value>,
 ) -> Result<(), Box<dyn Error + Send + Sync>>
 where
     F: Fn(Value) -> Fut,

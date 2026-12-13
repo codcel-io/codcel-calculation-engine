@@ -4,6 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
+use crate::aggregate_args::{collect_numbers, collect_numbers_in_ref, ArgPolicy};
 use crate::area::{
     process_area_datetime_datetime_datetime_float_float_float_int_opt_int_to_float,
     process_area_datetime_datetime_datetime_float_float_int_opt_int_opt_bool_to_float,
@@ -12,9 +13,11 @@ use crate::area::{
     process_area_float_float_float_float_float_opt_float_opt_bool_to_float,
     process_area_float_float_float_float_opt_float_to_float,
     process_area_float_float_float_float_to_float,
+    process_area_float_float_float_opt_float_opt_float_to_float,
     process_area_float_float_float_opt_float_opt_int_opt_float_to_float,
-    process_area_float_float_float_opt_float_opt_float_to_float, process_area_float_multi_to_float,
+    process_area_float_multi_to_float,
 };
+use crate::excel_error::{err_to_box, ExcelError};
 use crate::financial::codcel_accr_int::codcel_accr_int;
 use crate::financial::codcel_accr_intm::codcel_accr_intm;
 use crate::financial::codcel_amor_degrc::codcel_amor_degrc;
@@ -73,8 +76,6 @@ use crate::financial::codcel_yield_mat::codcel_yield_mat;
 use crate::value::Value;
 use crate::value_format::ValueFormat;
 use std::error::Error;
-use crate::excel_error::{err_to_box, ExcelError};
-use crate::aggregate_args::{collect_numbers, collect_numbers_in_ref, ArgPolicy};
 
 /// Excel-compatible `ACCRINT` function.
 /// Calculates the accrued interest for a security that pays periodic interest.
@@ -481,7 +482,11 @@ pub fn db(
         value_format,
         "DB",
         |cost, salvage, life, period, month| {
-            let period = if period > 0.0 { period.trunc().clamp(1.0, i32::MAX as f64) as i32 } else { 0 };
+            let period = if period > 0.0 {
+                period.trunc().clamp(1.0, i32::MAX as f64) as i32
+            } else {
+                0
+            };
             let month = month.map(|m| m.trunc().clamp(i32::MIN as f64, i32::MAX as f64) as i32);
             codcel_db(cost, salvage, life, period, month)
         },
@@ -725,7 +730,9 @@ pub fn i_pmt(
         [fv, type_],
         value_format,
         "IPMT",
-        |[rate, per, nper, pv], [fv, type_]| codcel_i_pmt(rate, per, nper, pv, fv, payment_timing(type_)),
+        |[rate, per, nper, pv], [fv, type_]| {
+            codcel_i_pmt(rate, per, nper, pv, fv, payment_timing(type_))
+        },
     )
 }
 
@@ -743,8 +750,18 @@ pub fn irr(
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let guess = guess.option_f64(value_format)?;
     // Excel skips text, logical values and blanks, and gives #VALUE! for an error value.
-    let cash_flows = collect_numbers_in_ref(&cash_flows, &ArgPolicy::new("IRR", strict_type_conversion), value_format)
-        .map_err(|e| if ExcelError::from_err(e.as_ref()) == ExcelError::Value { e } else { err_to_box(ExcelError::Value) })?;
+    let cash_flows = collect_numbers_in_ref(
+        &cash_flows,
+        &ArgPolicy::new("IRR", strict_type_conversion),
+        value_format,
+    )
+    .map_err(|e| {
+        if ExcelError::from_err(e.as_ref()) == ExcelError::Value {
+            e
+        } else {
+            err_to_box(ExcelError::Value)
+        }
+    })?;
 
     Ok(Value::F64(codcel_irr(cash_flows, guess)?))
 }
@@ -821,7 +838,11 @@ pub fn m_irr(
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     // Excel skips text, logical values and blanks.
-    let cash_flows = collect_numbers_in_ref(&cash_flows, &ArgPolicy::new("MIRR", strict_type_conversion), value_format)?;
+    let cash_flows = collect_numbers_in_ref(
+        &cash_flows,
+        &ArgPolicy::new("MIRR", strict_type_conversion),
+        value_format,
+    )?;
     let finance_rate = finance_rate.f64(value_format)?;
     let reinvest_rate = reinvest_rate.f64(value_format)?;
 
@@ -897,7 +918,11 @@ pub fn npv(
     // logical values and blanks without using a period; a value given directly converts
     // (`NPV(0.1, "12")` and `NPV(0.1, TRUE)` count, `NPV(0.1, "abc")` is #VALUE!) and an empty
     // argument is a period of 0. An error value is the result.
-    let cash_flows = collect_numbers(&values, &ArgPolicy::new("NPV", strict_type_conversion).numbered_from(2), value_format)?;
+    let cash_flows = collect_numbers(
+        &values,
+        &ArgPolicy::new("NPV", strict_type_conversion).numbered_from(2),
+        value_format,
+    )?;
     let rate = rate.f64(value_format)?;
     // No numbers (`NPV(0.1, A1)` with A1 text): 0, as in Excel.
     if cash_flows.is_empty() {
@@ -1158,7 +1183,9 @@ pub fn p_pmt(
         [fv, type_],
         value_format,
         "PPMT",
-        |[rate, per, nper, pv], [fv, type_]| codcel_p_pmt(rate, per, nper, pv, fv, payment_timing(type_)),
+        |[rate, per, nper, pv], [fv, type_]| {
+            codcel_p_pmt(rate, per, nper, pv, fv, payment_timing(type_))
+        },
     )
 }
 
@@ -1357,12 +1384,7 @@ pub fn rri(
     fv: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_float_multi_to_float(
-        vec![nper, pv, fv],
-        value_format,
-        "RRI",
-        codcel_rri_vec,
-    )
+    process_area_float_multi_to_float(vec![nper, pv, fv], value_format, "RRI", codcel_rri_vec)
 }
 
 /// Excel-compatible `SLN` function.
@@ -1525,7 +1547,7 @@ pub fn x_irr(
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let cash_flows = cash_flows.to_flatterned_vec_f64(value_format)?;
-    let dates = dates.to_flatterned_vec_date_time( value_format)?;
+    let dates = dates.to_flatterned_vec_date_time(value_format)?;
     let guess = guess.option_f64(value_format)?;
 
     Ok(Value::F64(codcel_x_irr(cash_flows, dates, guess)?))
@@ -1546,7 +1568,7 @@ pub fn x_npv(
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let rate = rate.f64(value_format)?;
     let cash_flows = cash_flows.to_flatterned_vec_f64(value_format)?;
-    let dates = dates.to_flatterned_vec_date_time( value_format)?;
+    let dates = dates.to_flatterned_vec_date_time(value_format)?;
 
     Ok(Value::F64(codcel_x_npv(rate, cash_flows, dates)?))
 }
@@ -1669,7 +1691,10 @@ fn broadcast_f64<const N: usize, const M: usize>(
     }
     let all = required_areas.iter().chain(optional_areas.iter().flatten());
     let rows = all.clone().map(Vec::len).max().unwrap_or(0);
-    let columns = all.filter_map(|area| area.first().map(Vec::len)).max().unwrap_or(0);
+    let columns = all
+        .filter_map(|area| area.first().map(Vec::len))
+        .max()
+        .unwrap_or(0);
     let cell = |area: &Vec<Vec<f64>>, i: usize, j: usize| -> Option<f64> {
         let row = area.get(i % area.len().max(1))?;
         row.get(j % row.len().max(1)).copied()
@@ -1678,9 +1703,11 @@ fn broadcast_f64<const N: usize, const M: usize>(
     for i in 0..rows {
         let mut row = Vec::with_capacity(columns);
         for j in 0..columns {
-            let values: [f64; N] = std::array::from_fn(|k| cell(&required_areas[k], i, j).unwrap_or_default());
-            let options: [Option<f64>; M] =
-                std::array::from_fn(|k| optional_areas[k].as_ref().and_then(|area| cell(area, i, j)));
+            let values: [f64; N] =
+                std::array::from_fn(|k| cell(&required_areas[k], i, j).unwrap_or_default());
+            let options: [Option<f64>; M] = std::array::from_fn(|k| {
+                optional_areas[k].as_ref().and_then(|area| cell(area, i, j))
+            });
             let value = operation(values, options).map_err(|e| format!("{function_name}: {e}"))?;
             row.push(Value::F64(value));
         }
@@ -1724,7 +1751,10 @@ mod npv_argument_tests {
     fn values_given_directly_convert_as_in_excel() {
         approx(npv_of(vec![text("12")], false), 12.0 / 1.1);
         approx(npv_of(vec![Value::Bool(true)], false), 1.0 / 1.1);
-        assert!(npv_of(vec![text("abc")], false).unwrap_err().to_string().starts_with("#VALUE!"));
+        assert!(npv_of(vec![text("abc")], false)
+            .unwrap_err()
+            .to_string()
+            .starts_with("#VALUE!"));
         // An empty argument is a period of 0: NPV(0.1,,5).
         approx(npv_of(vec![Value::None, Value::F64(5.0)], true), 5.0 / 1.21);
     }
@@ -1732,11 +1762,29 @@ mod npv_argument_tests {
     #[test]
     fn a_reference_skips_text_and_logicals_without_using_a_period() {
         // NPV(0.1, K1, 5) with K1 the text "12", and NPV(0.1, 5, K3) with K3 TRUE: both 5/1.1.
-        approx(npv_of(vec![Value::VecValue(vec![text("12")]), Value::F64(5.0)], false), 5.0 / 1.1);
-        approx(npv_of(vec![Value::F64(5.0), Value::VecValue(vec![Value::Bool(true)])], true), 5.0 / 1.1);
+        approx(
+            npv_of(
+                vec![Value::VecValue(vec![text("12")]), Value::F64(5.0)],
+                false,
+            ),
+            5.0 / 1.1,
+        );
+        approx(
+            npv_of(
+                vec![Value::F64(5.0), Value::VecValue(vec![Value::Bool(true)])],
+                true,
+            ),
+            5.0 / 1.1,
+        );
         // NPV(0.1, K5:K6, "12") with K5:K6 = 1, 2.
         approx(
-            npv_of(vec![Value::VecValue(vec![Value::F64(1.0), Value::F64(2.0)]), text("12")], true),
+            npv_of(
+                vec![
+                    Value::VecValue(vec![Value::F64(1.0), Value::F64(2.0)]),
+                    text("12"),
+                ],
+                true,
+            ),
             1.0 / 1.1 + 2.0 / 1.21 + 12.0 / 1.331,
         );
     }
@@ -1748,8 +1796,11 @@ mod npv_argument_tests {
 
     #[test]
     fn strict_makes_text_in_a_reference_an_error() {
-        let error = npv_of(vec![Value::VecValue(vec![text("12")]), Value::F64(5.0)], true).unwrap_err();
+        let error = npv_of(
+            vec![Value::VecValue(vec![text("12")]), Value::F64(5.0)],
+            true,
+        )
+        .unwrap_err();
         assert!(error.to_string().starts_with("#VALUE! NPV:"), "{error}");
     }
 }
-

@@ -42,7 +42,13 @@ pub(crate) struct ArgPolicy {
 
 impl ArgPolicy {
     pub(crate) const fn new(name: &'static str, strict: bool) -> Self {
-        ArgPolicy { name, strict, skip_errors: false, skip_empty_argument: false, first_argument: 1 }
+        ArgPolicy {
+            name,
+            strict,
+            skip_errors: false,
+            skip_empty_argument: false,
+            first_argument: 1,
+        }
     }
 
     /// Numbers the arguments from `first` (the values follow `first - 1` other arguments).
@@ -52,11 +58,17 @@ impl ArgPolicy {
     }
 
     pub(crate) const fn skipping_empty_arguments(self) -> Self {
-        ArgPolicy { skip_empty_argument: true, ..self }
+        ArgPolicy {
+            skip_empty_argument: true,
+            ..self
+        }
     }
 
     pub(crate) const fn skipping_errors(self, skip_errors: bool) -> Self {
-        ArgPolicy { skip_errors, ..self }
+        ArgPolicy {
+            skip_errors,
+            ..self
+        }
     }
 }
 
@@ -64,7 +76,10 @@ impl ArgPolicy {
 pub(crate) fn is_reference(value: &Value) -> bool {
     matches!(
         value,
-        Value::VecValue(_) | Value::OptionVecValue(_) | Value::AreaValue(_) | Value::OptionAreaValue(_)
+        Value::VecValue(_)
+            | Value::OptionVecValue(_)
+            | Value::AreaValue(_)
+            | Value::OptionAreaValue(_)
     )
 }
 
@@ -120,7 +135,12 @@ pub(crate) fn ref_cell(
 }
 
 /// The strict error for text in a reference.
-fn text_in_reference(policy: &ArgPolicy, argument: usize, position: usize, text: &str) -> Box<dyn Error + Send + Sync> {
+fn text_in_reference(
+    policy: &ArgPolicy,
+    argument: usize,
+    position: usize,
+    text: &str,
+) -> Box<dyn Error + Send + Sync> {
     format!(
         "#VALUE! {}: argument {argument}, cell {position} is the text \"{text}\" (strict type conversion reads no text in a range; correct the data, or turn strict type conversion off to skip it as Excel does)",
         policy.name
@@ -213,8 +233,19 @@ pub(crate) fn for_each_number(
 ) -> Result<()> {
     for (index, argument) in arguments.iter().enumerate() {
         if is_reference(argument) {
-            for_each_number_in_ref(argument, policy, index + policy.first_argument, value_format, &mut add)?;
-        } else if let Some(number) = scalar_arg(argument, policy, index + policy.first_argument, value_format)? {
+            for_each_number_in_ref(
+                argument,
+                policy,
+                index + policy.first_argument,
+                value_format,
+                &mut add,
+            )?;
+        } else if let Some(number) = scalar_arg(
+            argument,
+            policy,
+            index + policy.first_argument,
+            value_format,
+        )? {
             add(number);
         }
     }
@@ -222,7 +253,11 @@ pub(crate) fn for_each_number(
 }
 
 /// The numbers the arguments contribute, in order.
-pub(crate) fn collect_numbers(arguments: &[Value], policy: &ArgPolicy, value_format: &ValueFormat) -> Result<Vec<f64>> {
+pub(crate) fn collect_numbers(
+    arguments: &[Value],
+    policy: &ArgPolicy,
+    value_format: &ValueFormat,
+) -> Result<Vec<f64>> {
     let mut numbers = Vec::new();
     for_each_number(arguments, policy, value_format, |n| numbers.push(n))?;
     Ok(numbers)
@@ -230,7 +265,11 @@ pub(crate) fn collect_numbers(arguments: &[Value], policy: &ArgPolicy, value_for
 
 /// The numbers of one array argument (LARGE's array, PERCENTILE's array, ...), read as a
 /// reference whether or not it came as one.
-pub(crate) fn collect_numbers_in_ref(array: &Value, policy: &ArgPolicy, value_format: &ValueFormat) -> Result<Vec<f64>> {
+pub(crate) fn collect_numbers_in_ref(
+    array: &Value,
+    policy: &ArgPolicy,
+    value_format: &ValueFormat,
+) -> Result<Vec<f64>> {
     let mut numbers = Vec::new();
     if is_reference(array) {
         for_each_number_in_ref(array, policy, 1, value_format, &mut |n| numbers.push(n))?;
@@ -243,8 +282,12 @@ pub(crate) fn collect_numbers_in_ref(array: &Value, policy: &ArgPolicy, value_fo
 /// The cells of `value`, nested lists and areas read cell by cell, in order.
 fn cells_of<'a>(value: &'a Value, cells: &mut Vec<&'a Value>) {
     match value {
-        Value::VecValue(list) | Value::OptionVecValue(Some(list)) => list.iter().for_each(|cell| cells_of(cell, cells)),
-        Value::AreaValue(rows) | Value::OptionAreaValue(Some(rows)) => rows.iter().flatten().for_each(|cell| cells_of(cell, cells)),
+        Value::VecValue(list) | Value::OptionVecValue(Some(list)) => {
+            list.iter().for_each(|cell| cells_of(cell, cells))
+        }
+        Value::AreaValue(rows) | Value::OptionAreaValue(Some(rows)) => {
+            rows.iter().flatten().for_each(|cell| cells_of(cell, cells))
+        }
         Value::OptionVecValue(None) | Value::OptionAreaValue(None) => {}
         cell => cells.push(cell),
     }
@@ -293,7 +336,10 @@ pub(crate) fn collect_number_pairs(
     }
     let (x_reference, y_reference) = (is_reference(x), is_reference(y));
     let (first, second) = (policy.first_argument, policy.first_argument + 1);
-    let mut pairs = (Vec::with_capacity(x_cells.len()), Vec::with_capacity(y_cells.len()));
+    let mut pairs = (
+        Vec::with_capacity(x_cells.len()),
+        Vec::with_capacity(y_cells.len()),
+    );
     for (index, (x_cell, y_cell)) in x_cells.into_iter().zip(y_cells).enumerate() {
         let x_number = paired_cell(x_cell, x_reference, policy, first, index + 1, value_format)?;
         let y_number = paired_cell(y_cell, y_reference, policy, second, index + 1, value_format)?;
@@ -366,18 +412,29 @@ pub(crate) fn sum_product_operand(
 fn a_cell(cell: &Value, value_format: &ValueFormat) -> Result<Option<f64>> {
     match cell {
         Value::Bool(b) | Value::OptionBool(Some(b)) => Ok(Some(if *b { 1.0 } else { 0.0 })),
-        Value::String(text) | Value::OptionString(Some(text)) => Ok((!text.is_empty()).then_some(0.0)),
+        Value::String(text) | Value::OptionString(Some(text)) => {
+            Ok((!text.is_empty()).then_some(0.0))
+        }
         _ => ref_cell(cell, &ArgPolicy::new("", false), 0, 0, value_format),
     }
 }
 
 /// The numbers the arguments contribute to an "A" function, in order.
-pub(crate) fn collect_numbers_a(arguments: &[Value], name: &'static str, value_format: &ValueFormat) -> Result<Vec<f64>> {
+pub(crate) fn collect_numbers_a(
+    arguments: &[Value],
+    name: &'static str,
+    value_format: &ValueFormat,
+) -> Result<Vec<f64>> {
     let mut numbers = Vec::new();
     for (index, argument) in arguments.iter().enumerate() {
         if !is_reference(argument) {
             // A value given directly is read as SUM reads one (`AVERAGEA("12")` is 12).
-            if let Some(n) = scalar_arg(argument, &ArgPolicy::new(name, false), index + 1, value_format)? {
+            if let Some(n) = scalar_arg(
+                argument,
+                &ArgPolicy::new(name, false),
+                index + 1,
+                value_format,
+            )? {
                 numbers.push(n);
             }
             continue;
@@ -395,10 +452,20 @@ pub(crate) fn collect_numbers_a(arguments: &[Value], name: &'static str, value_f
 
 /// The logical value one cell of a reference contributes to AND, OR or XOR: numbers count
 /// (0 is FALSE), text and blanks are skipped (text is an error when strict), errors propagate.
-fn ref_logical(cell: &Value, policy: &ArgPolicy, argument: usize, position: usize, value_format: &ValueFormat) -> Result<Option<bool>> {
+fn ref_logical(
+    cell: &Value,
+    policy: &ArgPolicy,
+    argument: usize,
+    position: usize,
+    value_format: &ValueFormat,
+) -> Result<Option<bool>> {
     match cell {
         Value::Bool(b) | Value::OptionBool(Some(b)) => Ok(Some(*b)),
-        Value::String(_) | Value::OptionString(Some(_)) | Value::Error(_) | Value::F64(_) | Value::OptionF64(Some(_)) => {
+        Value::String(_)
+        | Value::OptionString(Some(_))
+        | Value::Error(_)
+        | Value::F64(_)
+        | Value::OptionF64(Some(_)) => {
             ref_cell(cell, policy, argument, position, value_format).map(|n| n.map(|n| n != 0.0))
         }
         Value::I32(v) | Value::OptionI32(Some(v)) => Ok(Some(*v != 0)),
@@ -409,7 +476,12 @@ fn ref_logical(cell: &Value, policy: &ArgPolicy, argument: usize, position: usiz
 /// The logical value a value passed directly contributes: numbers count (0 is FALSE), the text
 /// "TRUE" or "FALSE" converts (`AND("TRUE")` is TRUE), other text is `#VALUE!`, an empty argument
 /// adds nothing, and an error value is the result.
-fn scalar_logical(value: &Value, policy: &ArgPolicy, argument: usize, value_format: &ValueFormat) -> Result<Option<bool>> {
+fn scalar_logical(
+    value: &Value,
+    policy: &ArgPolicy,
+    argument: usize,
+    value_format: &ValueFormat,
+) -> Result<Option<bool>> {
     match value {
         Value::String(text) | Value::OptionString(Some(text)) => match text.trim().to_ascii_uppercase().as_str() {
             "TRUE" => Ok(Some(true)),
@@ -432,7 +504,12 @@ pub(crate) fn for_each_logical(
     let mut count = 0;
     for (index, argument) in arguments.iter().enumerate() {
         if !is_reference(argument) {
-            if let Some(b) = scalar_logical(argument, policy, index + policy.first_argument, value_format)? {
+            if let Some(b) = scalar_logical(
+                argument,
+                policy,
+                index + policy.first_argument,
+                value_format,
+            )? {
                 count += 1;
                 visit(b);
             }
@@ -440,7 +517,13 @@ pub(crate) fn for_each_logical(
         }
         let mut position = 0;
         walk(argument, &mut position, &mut |cell, position| {
-            if let Some(b) = ref_logical(cell, policy, index + policy.first_argument, position, value_format)? {
+            if let Some(b) = ref_logical(
+                cell,
+                policy,
+                index + policy.first_argument,
+                position,
+                value_format,
+            )? {
                 count += 1;
                 visit(b);
             }
@@ -470,7 +553,15 @@ mod tests {
     }
 
     fn mixed() -> Value {
-        range(vec![Value::F64(1.0), text("12"), Value::Bool(true), Value::None, text(""), text("Hello"), Value::I32(2)])
+        range(vec![
+            Value::F64(1.0),
+            text("12"),
+            Value::Bool(true),
+            Value::None,
+            text(""),
+            text("Hello"),
+            Value::I32(2),
+        ])
     }
 
     #[test]
@@ -481,10 +572,18 @@ mod tests {
 
     #[test]
     fn strict_makes_text_in_a_reference_an_error_naming_it() {
-        let error = collect_numbers(&[Value::F64(5.0), mixed()], &ArgPolicy::new("SUM", true), &fmt()).unwrap_err();
+        let error = collect_numbers(
+            &[Value::F64(5.0), mixed()],
+            &ArgPolicy::new("SUM", true),
+            &fmt(),
+        )
+        .unwrap_err();
         assert_eq!(ExcelError::from_err(error.as_ref()), ExcelError::Value);
         let message = error.to_string();
-        assert!(message.contains("SUM: argument 2, cell 2 is the text \"12\""), "{message}");
+        assert!(
+            message.contains("SUM: argument 2, cell 2 is the text \"12\""),
+            "{message}"
+        );
     }
 
     /// Excel: `SUM(2,"12")` is 14, `SUM(2,TRUE)` 3, `SUM(2,"Hello")` #VALUE!, in both modes.
@@ -492,18 +591,34 @@ mod tests {
     fn values_given_directly_follow_excel_in_both_modes() {
         for strict in [false, true] {
             let policy = ArgPolicy::new("SUM", strict);
-            let numbers = collect_numbers(&[Value::F64(2.0), text("12"), Value::Bool(true)], &policy, &fmt()).unwrap();
+            let numbers = collect_numbers(
+                &[Value::F64(2.0), text("12"), Value::Bool(true)],
+                &policy,
+                &fmt(),
+            )
+            .unwrap();
             assert_eq!(numbers, vec![2.0, 12.0, 1.0]);
-            let error = collect_numbers(&[Value::F64(2.0), text("Hello")], &policy, &fmt()).unwrap_err();
+            let error =
+                collect_numbers(&[Value::F64(2.0), text("Hello")], &policy, &fmt()).unwrap_err();
             assert_eq!(ExcelError::from_err(error.as_ref()), ExcelError::Value);
-            assert!(error.to_string().contains("argument 2 is the text \"Hello\""), "{error}");
+            assert!(
+                error
+                    .to_string()
+                    .contains("argument 2 is the text \"Hello\""),
+                "{error}"
+            );
         }
     }
 
     /// Excel: an empty argument counts as 0 (`AVERAGE(1,)` is 0.5), except in PRODUCT.
     #[test]
     fn an_empty_argument_counts_as_zero_except_in_product() {
-        let numbers = collect_numbers(&[Value::F64(1.0), Value::None], &ArgPolicy::new("AVERAGE", true), &fmt()).unwrap();
+        let numbers = collect_numbers(
+            &[Value::F64(1.0), Value::None],
+            &ArgPolicy::new("AVERAGE", true),
+            &fmt(),
+        )
+        .unwrap();
         assert_eq!(numbers, vec![1.0, 0.0]);
         let policy = ArgPolicy::new("PRODUCT", true).skipping_empty_arguments();
         let numbers = collect_numbers(&[Value::F64(2.0), Value::None], &policy, &fmt()).unwrap();
@@ -512,7 +627,12 @@ mod tests {
 
     #[test]
     fn empty_text_is_a_blank_even_when_strict() {
-        let numbers = collect_numbers(&[range(vec![text(""), Value::F64(3.0)])], &ArgPolicy::new("SUM", true), &fmt()).unwrap();
+        let numbers = collect_numbers(
+            &[range(vec![text(""), Value::F64(3.0)])],
+            &ArgPolicy::new("SUM", true),
+            &fmt(),
+        )
+        .unwrap();
         assert_eq!(numbers, vec![3.0]);
     }
 
@@ -531,7 +651,10 @@ mod tests {
 
     #[test]
     fn nested_lists_and_areas_are_read_cell_by_cell() {
-        let area = Value::AreaValue(vec![vec![Value::F64(1.0), text("x")], vec![range(vec![Value::F64(2.0)]), Value::F64(3.0)]]);
+        let area = Value::AreaValue(vec![
+            vec![Value::F64(1.0), text("x")],
+            vec![range(vec![Value::F64(2.0)]), Value::F64(3.0)],
+        ]);
         let numbers = collect_numbers(&[area], &ArgPolicy::new("SUM", false), &fmt()).unwrap();
         assert_eq!(numbers, vec![1.0, 2.0, 3.0]);
     }
@@ -540,7 +663,12 @@ mod tests {
     fn a_functions_count_text_as_zero_and_logicals_as_numbers() {
         let numbers = collect_numbers_a(&[mixed()], "AVERAGEA", &fmt()).unwrap();
         assert_eq!(numbers, vec![1.0, 0.0, 1.0, 0.0, 2.0]);
-        let error = collect_numbers_a(&[range(vec![Value::Error(ExcelError::Ref)])], "AVERAGEA", &fmt()).unwrap_err();
+        let error = collect_numbers_a(
+            &[range(vec![Value::Error(ExcelError::Ref)])],
+            "AVERAGEA",
+            &fmt(),
+        )
+        .unwrap_err();
         assert_eq!(ExcelError::from_err(error.as_ref()), ExcelError::Ref);
     }
 
@@ -548,7 +676,12 @@ mod tests {
     fn logicals_count_numbers_and_skip_text() {
         let mut seen = Vec::new();
         let count = for_each_logical(
-            &[range(vec![Value::Bool(true), Value::F64(0.0), text("TRUE"), Value::None])],
+            &[range(vec![
+                Value::Bool(true),
+                Value::F64(0.0),
+                text("TRUE"),
+                Value::None,
+            ])],
             &ArgPolicy::new("AND", false),
             &fmt(),
             |b| seen.push(b),
@@ -561,16 +694,39 @@ mod tests {
     /// and (3, 3).
     #[test]
     fn pairs_keep_only_positions_where_both_cells_are_numbers() {
-        let w = range(vec![Value::F64(1.0), text("x"), Value::Bool(true), Value::None, Value::F64(3.0)]);
-        let v = range(vec![Value::F64(5.0), Value::F64(6.0), Value::F64(7.0), Value::F64(8.0), text("")]);
-        let (x, y) = collect_number_pairs(&w, &w, &ArgPolicy::new("CORREL", false), &fmt()).unwrap();
+        let w = range(vec![
+            Value::F64(1.0),
+            text("x"),
+            Value::Bool(true),
+            Value::None,
+            Value::F64(3.0),
+        ]);
+        let v = range(vec![
+            Value::F64(5.0),
+            Value::F64(6.0),
+            Value::F64(7.0),
+            Value::F64(8.0),
+            text(""),
+        ]);
+        let (x, y) =
+            collect_number_pairs(&w, &w, &ArgPolicy::new("CORREL", false), &fmt()).unwrap();
         assert_eq!((x, y), (vec![1.0, 3.0], vec![1.0, 3.0]));
-        let (x, y) = collect_number_pairs(&w, &v, &ArgPolicy::new("CORREL", false), &fmt()).unwrap();
+        let (x, y) =
+            collect_number_pairs(&w, &v, &ArgPolicy::new("CORREL", false), &fmt()).unwrap();
         assert_eq!((x, y), (vec![1.0], vec![5.0]));
         // An area and a list of the same size pair cell by cell, row by row.
-        let area = Value::AreaValue(vec![vec![Value::F64(1.0), Value::F64(2.0)], vec![text("a"), Value::F64(4.0)]]);
-        let list = range(vec![Value::F64(10.0), Value::None, Value::F64(30.0), Value::F64(40.0)]);
-        let (x, y) = collect_number_pairs(&area, &list, &ArgPolicy::new("SLOPE", false), &fmt()).unwrap();
+        let area = Value::AreaValue(vec![
+            vec![Value::F64(1.0), Value::F64(2.0)],
+            vec![text("a"), Value::F64(4.0)],
+        ]);
+        let list = range(vec![
+            Value::F64(10.0),
+            Value::None,
+            Value::F64(30.0),
+            Value::F64(40.0),
+        ]);
+        let (x, y) =
+            collect_number_pairs(&area, &list, &ArgPolicy::new("SLOPE", false), &fmt()).unwrap();
         assert_eq!((x, y), (vec![1.0, 4.0], vec![10.0, 40.0]));
     }
 
@@ -597,9 +753,20 @@ mod tests {
         }
         let x = range(vec![Value::F64(1.0), Value::F64(2.0)]);
         let y = range(vec![Value::F64(1.0), text("x")]);
-        let error = collect_number_pairs(&x, &y, &ArgPolicy::new("FORECAST", true).numbered_from(2), &fmt()).unwrap_err();
+        let error = collect_number_pairs(
+            &x,
+            &y,
+            &ArgPolicy::new("FORECAST", true).numbered_from(2),
+            &fmt(),
+        )
+        .unwrap_err();
         assert_eq!(ExcelError::from_err(error.as_ref()), ExcelError::Value);
-        assert!(error.to_string().contains("FORECAST: argument 3, cell 2 is the text \"x\""), "{error}");
+        assert!(
+            error
+                .to_string()
+                .contains("FORECAST: argument 3, cell 2 is the text \"x\""),
+            "{error}"
+        );
         // Blanks, empty text and logical values are skipped when strict too.
         let y = range(vec![Value::Bool(false), text("")]);
         let (x, y) = collect_number_pairs(&x, &y, &ArgPolicy::new("CORREL", true), &fmt()).unwrap();
@@ -608,7 +775,13 @@ mod tests {
 
     #[test]
     fn logicals_with_none_to_test_are_a_value_error() {
-        let error = for_each_logical(&[range(vec![text("Hello")])], &ArgPolicy::new("AND", false), &fmt(), |_| {}).unwrap_err();
+        let error = for_each_logical(
+            &[range(vec![text("Hello")])],
+            &ArgPolicy::new("AND", false),
+            &fmt(),
+            |_| {},
+        )
+        .unwrap_err();
         assert_eq!(ExcelError::from_err(error.as_ref()), ExcelError::Value);
     }
 }

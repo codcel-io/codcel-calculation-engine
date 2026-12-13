@@ -1463,12 +1463,18 @@ pub(super) fn aggregate_group(group: &[f64], method: i32) -> f64 {
 /// Fills in the missing values (NaN: a timeline date whose value cell held no number): 0 with
 /// `data_completion` 0, otherwise on the line between the known values either side (the nearest
 /// one at an end). FORECAST.ETS(6, {1,"x",TRUE,,3}, {1,2,3,4,5}) is 3.5 in Excel.
-fn fill_missing_values(values: &mut [f64], data_completion: i32) -> Result<(), Box<dyn Error + Send + Sync>> {
+fn fill_missing_values(
+    values: &mut [f64],
+    data_completion: i32,
+) -> Result<(), Box<dyn Error + Send + Sync>> {
     if !values.iter().any(|v| v.is_nan()) {
         return Ok(());
     }
     if data_completion == 0 {
-        values.iter_mut().filter(|v| v.is_nan()).for_each(|v| *v = 0.0);
+        values
+            .iter_mut()
+            .filter(|v| v.is_nan())
+            .for_each(|v| *v = 0.0);
         return Ok(());
     }
     let known: Vec<usize> = (0..values.len()).filter(|&i| !values[i].is_nan()).collect();
@@ -1482,7 +1488,9 @@ fn fill_missing_values(values: &mut [f64], data_completion: i32) -> Result<(), B
         let before = known.iter().rev().find(|&&k| k < i).copied();
         let after = known.iter().find(|&&k| k > i).copied();
         values[i] = match (before, after) {
-            (Some(b), Some(a)) => values[b] + (values[a] - values[b]) * (i - b) as f64 / (a - b) as f64,
+            (Some(b), Some(a)) => {
+                values[b] + (values[a] - values[b]) * (i - b) as f64 / (a - b) as f64
+            }
             (Some(b), None) => values[b],
             (None, Some(a)) => values[a],
             (None, None) => unreachable!("a known value exists"),

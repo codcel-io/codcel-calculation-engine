@@ -25,8 +25,15 @@ mod tests {
     #[test]
     fn test_nullable_f64_conversions() {
         let format = default_value_format();
-        let list = Value::VecValue(vec![Value::F64(1.5), Value::Error(ExcelError::Na), Value::F64(f64::NAN)]);
-        assert_eq!(list.vec_nullable_f64(&format).unwrap(), vec![Some(1.5), None, None]);
+        let list = Value::VecValue(vec![
+            Value::F64(1.5),
+            Value::Error(ExcelError::Na),
+            Value::F64(f64::NAN),
+        ]);
+        assert_eq!(
+            list.vec_nullable_f64(&format).unwrap(),
+            vec![Some(1.5), None, None]
+        );
         let grid = Value::AreaValue(vec![
             vec![Value::F64(1.0), Value::Error(ExcelError::Div0)],
             vec![Value::I32(2), Value::F64(3.0)],
@@ -404,10 +411,10 @@ mod tests {
         ]);
         let area_bool_values = area_bool(vec![vec![true, false], vec![false, true]]);
 
-        let result1 = area_f64_values.area_of_f64( &value_format);
-        let result2 = area_i32_values.area_of_i32( &value_format);
-        let result3 = area_string_values.area_of_string( &value_format);
-        let result4 = area_bool_values.area_of_bool( &value_format);
+        let result1 = area_f64_values.area_of_f64(&value_format);
+        let result2 = area_i32_values.area_of_i32(&value_format);
+        let result3 = area_string_values.area_of_string(&value_format);
+        let result4 = area_bool_values.area_of_bool(&value_format);
 
         println!("result1: {:?}", result1);
         println!("result2: {:?}", result2);

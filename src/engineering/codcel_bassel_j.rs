@@ -104,7 +104,10 @@ mod tests {
     fn test_bessel_j_negative_order() {
         // =BESSELJ(2.5, -1) is #NUM! in Excel
         let err = codcel_bessel_j(2.5, -1).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num);
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Num
+        );
     }
 
     #[test]
@@ -127,6 +130,13 @@ mod tests {
 
     #[test]
     fn bessel_j_error_kind() {
-        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_bessel_j(f64::INFINITY, 0).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(
+                super::codcel_bessel_j(f64::INFINITY, 0)
+                    .unwrap_err()
+                    .as_ref()
+            ),
+            crate::excel_error::ExcelError::Num
+        );
     }
 }

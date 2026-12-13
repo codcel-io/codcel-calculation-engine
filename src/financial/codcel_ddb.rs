@@ -52,7 +52,11 @@ pub fn codcel_ddb(
         cost * crate::portable_math::powf(1.0 - rate, period - 1.0)
     };
     let new_value = cost * crate::portable_math::powf(1.0 - rate, period);
-    let depreciation = if new_value < salvage { old_value - salvage } else { old_value - new_value };
+    let depreciation = if new_value < salvage {
+        old_value - salvage
+    } else {
+        old_value - new_value
+    };
     Ok(depreciation.max(0.0))
 }
 
@@ -89,7 +93,10 @@ mod tests {
         #[allow(dead_code)]
         fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
             use chrono::TimeZone;
-            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+            chrono::Utc
+                .with_ymd_and_hms(y, m, day, 0, 0, 0)
+                .single()
+                .expect("valid test date")
         }
         let err = codcel_ddb(1000.0, 100.0, 0.0, 1.0, None).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
@@ -111,9 +118,15 @@ mod tests {
         assert!((codcel_ddb(10000.0, 1000.0, 5.0, 4.5, None).unwrap() - 669.2515).abs() < 1e-4);
         // =DDB(10000, 1000, 4.5, 4.5) is 278.0453 and =DDB(10000, 1000, 1, 1, 3) 9000 in Excel
         assert!((codcel_ddb(10000.0, 1000.0, 4.5, 4.5, None).unwrap() - 278.0453).abs() < 1e-4);
-        assert_eq!(codcel_ddb(10000.0, 1000.0, 1.0, 1.0, Some(3.0)).unwrap(), 9000.0);
+        assert_eq!(
+            codcel_ddb(10000.0, 1000.0, 1.0, 1.0, Some(3.0)).unwrap(),
+            9000.0
+        );
         // a huge period is calculated at once: =DDB(10000, 1000, 1E+300, 1E+300) is 0
-        assert_eq!(codcel_ddb(10000.0, 1000.0, 1e300, 1e300, None).unwrap(), 0.0);
+        assert_eq!(
+            codcel_ddb(10000.0, 1000.0, 1e300, 1e300, None).unwrap(),
+            0.0
+        );
         // the last period stops at the salvage: =DDB(10000, 1000, 5, 5) is 296 in Excel
         assert!((codcel_ddb(10000.0, 1000.0, 5.0, 5.0, None).unwrap() - 296.0).abs() < 1e-9);
     }

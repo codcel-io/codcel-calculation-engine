@@ -641,4 +641,3 @@ mod tests {
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }
-

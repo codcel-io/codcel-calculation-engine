@@ -18,8 +18,8 @@
 //! detection, environment overrides and random seeding all degrade to fixed defaults
 //! inside a WASM sandbox — see the README's WebAssembly section for the details.
 
-pub(crate) mod area;
 mod aggregate_args;
+pub(crate) mod area;
 pub mod arithmetic_base;
 pub mod array_base;
 pub mod clock;

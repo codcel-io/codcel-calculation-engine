@@ -67,7 +67,9 @@ pub fn codcel_sub_total(
         }
         7 => {
             if filtered_values.len() < 2 {
-                return Err("#DIV/0! SUBTOTAL: At least two values are required for STDEV.S.".into());
+                return Err(
+                    "#DIV/0! SUBTOTAL: At least two values are required for STDEV.S.".into(),
+                );
             }
             let n = filtered_values.len() as f64;
             let mean = filtered_values.iter().compensated_sum() / n;
@@ -94,7 +96,8 @@ pub fn codcel_sub_total(
             // VAR.S (sample variance)
             if filtered_values.len() < 2 {
                 return Err(
-                    "#DIV/0! SUBTOTAL: At least two values are required for sample variance.".into(),
+                    "#DIV/0! SUBTOTAL: At least two values are required for sample variance."
+                        .into(),
                 );
             }
             let n = filtered_values.len() as f64;
@@ -258,6 +261,10 @@ mod tests {
     fn failing_input_gives_the_excel_error_kind() {
         use crate::excel_error::ExcelError;
         let err = codcel_sub_total(7, vec![1.0]).unwrap_err();
-        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Div0, "{err}");
+        assert_eq!(
+            ExcelError::from_err(err.as_ref()),
+            ExcelError::Div0,
+            "{err}"
+        );
     }
 }

@@ -97,7 +97,17 @@ mod tests {
 
     #[test]
     fn bin_2_hex_error_kind() {
-        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_bin_2_hex("12", None).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
-        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_bin_2_hex("1", Some(0)).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(
+                super::codcel_bin_2_hex("12", None).unwrap_err().as_ref()
+            ),
+            crate::excel_error::ExcelError::Num
+        );
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(
+                super::codcel_bin_2_hex("1", Some(0)).unwrap_err().as_ref()
+            ),
+            crate::excel_error::ExcelError::Num
+        );
     }
 }

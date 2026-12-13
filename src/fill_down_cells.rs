@@ -106,7 +106,13 @@ pub async fn fill_down_sum(
         return Ok(sum(Vec::new(), strict_type_conversion, value_format));
     }
     // The cells are one range: read as `sum` reads a reference.
-    let range_sum = |cells: &[Value]| sum(vec![Value::VecValue(cells.to_vec())], strict_type_conversion, value_format);
+    let range_sum = |cells: &[Value]| {
+        sum(
+            vec![Value::VecValue(cells.to_vec())],
+            strict_type_conversion,
+            value_format,
+        )
+    };
     let needed = (last - first + 1) as usize;
     match compute(input, column, first, last, cell).await? {
         Computed::Uncached(cells) => Ok(range_sum(&cells)),
@@ -121,14 +127,24 @@ pub async fn fill_down_sum(
             while !running.not_running && running.states.len() < needed {
                 let index = running.states.len();
                 let value = &cells[index];
-                let state = running.states.last().copied().unwrap_or(Ok(CompensatedSum::new()));
+                let state = running
+                    .states
+                    .last()
+                    .copied()
+                    .unwrap_or(Ok(CompensatedSum::new()));
                 let next = match value {
                     _ if value.is_array() || value.is_area() => match value {
                         Value::VecValue(_)
                         | Value::OptionVecValue(Some(_))
                         | Value::AreaValue(_)
                         | Value::OptionAreaValue(Some(_)) => state.and_then(|mut total| {
-                            match for_each_number_in_ref(value, &policy, 1, value_format, &mut |n| total.add(n)) {
+                            match for_each_number_in_ref(
+                                value,
+                                &policy,
+                                1,
+                                value_format,
+                                &mut |n| total.add(n),
+                            ) {
                                 Ok(()) => Ok(total),
                                 Err(_) => Err(index),
                             }
@@ -139,13 +155,15 @@ pub async fn fill_down_sum(
                             break;
                         }
                     },
-                    _ => state.and_then(|mut total| match ref_cell(value, &policy, 1, index + 1, value_format) {
-                        Ok(Some(number)) => {
-                            total.add(number);
-                            Ok(total)
+                    _ => state.and_then(|mut total| {
+                        match ref_cell(value, &policy, 1, index + 1, value_format) {
+                            Ok(Some(number)) => {
+                                total.add(number);
+                                Ok(total)
+                            }
+                            Ok(None) => Ok(total),
+                            Err(_) => Err(index),
                         }
-                        Ok(None) => Ok(total),
-                        Err(_) => Err(index),
                     }),
                 };
                 running.states.push(next);

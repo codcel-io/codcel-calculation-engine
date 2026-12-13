@@ -96,6 +96,11 @@ mod tests {
 
     #[test]
     fn bin_2_dec_error_kind() {
-        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_bin_2_dec("102").unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(
+                super::codcel_bin_2_dec("102").unwrap_err().as_ref()
+            ),
+            crate::excel_error::ExcelError::Num
+        );
     }
 }

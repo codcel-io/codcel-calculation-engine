@@ -101,7 +101,18 @@ mod tests {
         // =ODDFYIELD(DATE(2024,11,11), DATE(2036,3,1), DATE(2024,10,15), DATE(2025,3,1), 0.0575,
         // 84.5, 0.5, 2) is -0.040870750494643455 in Excel, whose solver stops early: ODDFPRICE
         // there is 2.0E-9 off 84.5, at the engine's -0.04087075049102175 2.8E-14.
-        let got = codcel_odd_f_yield(dt(2024, 11, 11), dt(2036, 3, 1), dt(2024, 10, 15), dt(2025, 3, 1), 0.0575, 84.5, 0.5, 2, None).unwrap();
+        let got = codcel_odd_f_yield(
+            dt(2024, 11, 11),
+            dt(2036, 3, 1),
+            dt(2024, 10, 15),
+            dt(2025, 3, 1),
+            0.0575,
+            84.5,
+            0.5,
+            2,
+            None,
+        )
+        .unwrap();
         assert!((got - -0.040870750494643455).abs() < 1e-11, "{got}");
     }
 
@@ -1513,9 +1524,23 @@ mod tests {
         #[allow(dead_code)]
         fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
             use chrono::TimeZone;
-            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+            chrono::Utc
+                .with_ymd_and_hms(y, m, day, 0, 0, 0)
+                .single()
+                .expect("valid test date")
         }
-        let err = codcel_odd_f_yield(d(2030, 1, 1), d(2024, 1, 1), d(2023, 1, 1), d(2025, 1, 1), 0.05, 95.0, 100.0, 2, None).unwrap_err();
+        let err = codcel_odd_f_yield(
+            d(2030, 1, 1),
+            d(2024, 1, 1),
+            d(2023, 1, 1),
+            d(2025, 1, 1),
+            0.05,
+            95.0,
+            100.0,
+            2,
+            None,
+        )
+        .unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

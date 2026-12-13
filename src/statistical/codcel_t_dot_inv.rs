@@ -28,7 +28,10 @@ pub fn codcel_t_dot_inv(
 
     // P(T < t) = p is P(T > -t) = p, solved to full precision (statrs' inverse is good to
     // about 1e-13).
-    Ok(-crate::statistical::students_t::t_inv_upper(probability, degrees_freedom)?)
+    Ok(-crate::statistical::students_t::t_inv_upper(
+        probability,
+        degrees_freedom,
+    )?)
 }
 
 pub fn codcel_t_dot_inv_vec(inputs: Vec<f64>) -> Result<f64, Box<dyn Error + Send + Sync>> {
@@ -155,7 +158,11 @@ mod tests {
     fn excel_truncates_df_and_the_inverse_is_exact() {
         // =T.INV(0.75, 0.5) is #NUM! in Excel
         let err = codcel_t_dot_inv(0.75, 0.5).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Num,
+            "{err}"
+        );
         // =T.INV(0.025, 49) is -2.0095752371292397 (mpmath)
         assert!((codcel_t_dot_inv(0.025, 49.0).unwrap() + 2.009_575_237_129_239_7).abs() < 4e-15);
     }

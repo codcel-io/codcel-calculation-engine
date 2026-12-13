@@ -13,7 +13,10 @@ use std::error::Error;
 pub(crate) fn is_array(value: &Value) -> bool {
     matches!(
         value,
-        Value::VecValue(_) | Value::OptionVecValue(Some(_)) | Value::AreaValue(_) | Value::OptionAreaValue(Some(_))
+        Value::VecValue(_)
+            | Value::OptionVecValue(Some(_))
+            | Value::AreaValue(_)
+            | Value::OptionAreaValue(Some(_))
     )
 }
 
@@ -103,7 +106,9 @@ where
         Ok(Value::VecValue((0..columns).map(|c| cell(0, c)).collect()))
     } else {
         Ok(Value::AreaValue(
-            (0..rows).map(|r| (0..columns).map(|c| cell(r, c)).collect()).collect(),
+            (0..rows)
+                .map(|r| (0..columns).map(|c| cell(r, c)).collect())
+                .collect(),
         ))
     }
 }
@@ -132,8 +137,15 @@ where
                 .iter()
                 .map(|arg| {
                     converter(arg, value_format)
-                        .map(|area| area.into_iter().flatten().next().unwrap_or_else(|| default.clone()))
-                        .map_err(|e| -> Box<dyn Error + Send + Sync> { format!("{function_name}: {e}").into() })
+                        .map(|area| {
+                            area.into_iter()
+                                .flatten()
+                                .next()
+                                .unwrap_or_else(|| default.clone())
+                        })
+                        .map_err(|e| -> Box<dyn Error + Send + Sync> {
+                            format!("{function_name}: {e}").into()
+                        })
                 })
                 .collect::<Result<Vec<T>, _>>()?;
             operation(values)
@@ -284,9 +296,9 @@ where
     F: Fn(f64, f64, i32) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
     // Convert the inputs into appropriate matrices
-    let area_1 = values_1.area_of_f64( value_format)?;
-    let area_2 = values_2.area_of_f64( value_format)?;
-    let area_3 = values_3.area_of_i32( value_format)?;
+    let area_1 = values_1.area_of_f64(value_format)?;
+    let area_2 = values_2.area_of_f64(value_format)?;
+    let area_3 = values_3.area_of_i32(value_format)?;
 
     // Determine the maximum dimensions across inputs
     let max_rows = area_1.len().max(area_2.len()).max(area_3.len());
@@ -346,7 +358,7 @@ where
     // Convert all inputs to areas of strings
     let areas: Vec<Vec<Vec<String>>> = inputs
         .into_iter()
-        .map(|input| input.area_of_string( value_format))
+        .map(|input| input.area_of_string(value_format))
         .collect::<Result<_, _>>()?;
 
     // Determine the maximum dimensions
@@ -453,8 +465,8 @@ where
     F: Fn(f64, String) -> Result<String, Box<dyn Error + Send + Sync>>,
 {
     // Convert the inputs into appropriate matrices
-    let f64_area = f64_values.area_of_f64( value_format)?;
-    let string_area = string_values.area_of_string( value_format)?;
+    let f64_area = f64_values.area_of_f64(value_format)?;
+    let string_area = string_values.area_of_string(value_format)?;
 
     // Determine the maximum dimensions across inputs
     let max_rows = f64_area.len().max(string_area.len());
@@ -509,9 +521,9 @@ where
     F: Fn(String, i32, i32) -> Result<String, Box<dyn Error + Send + Sync>>,
 {
     // Convert the inputs into appropriate matrices
-    let string_area = string_values.area_of_string( value_format)?;
-    let int_area_1 = int_values_1.area_of_i32( value_format)?;
-    let int_area_2 = int_values_2.area_of_i32( value_format)?;
+    let string_area = string_values.area_of_string(value_format)?;
+    let int_area_1 = int_values_1.area_of_i32(value_format)?;
+    let int_area_2 = int_values_2.area_of_i32(value_format)?;
 
     // Determine the maximum dimensions across inputs
     let max_rows = string_area
@@ -572,8 +584,8 @@ where
     F: Fn(String, i32) -> Result<String, Box<dyn Error + Send + Sync>>,
 {
     // Convert the inputs into appropriate matrices
-    let string_area = string_values.area_of_string( value_format)?;
-    let int_area = int_values.area_of_i32( value_format)?;
+    let string_area = string_values.area_of_string(value_format)?;
+    let int_area = int_values.area_of_i32(value_format)?;
 
     // Determine the maximum dimensions across inputs
     let max_rows = string_area.len().max(int_area.len());
@@ -623,9 +635,8 @@ pub(crate) fn process_area_string_opt_int_to_string<F>(
 where
     F: Fn(String, Option<i32>) -> Result<String, Box<dyn Error + Send + Sync>>,
 {
-    let area_strings = string_values.area_of_string( value_format)?;
-    let area_opt_int =
-        optional_int_values.option_area_of_i32( value_format)?;
+    let area_strings = string_values.area_of_string(value_format)?;
+    let area_opt_int = optional_int_values.option_area_of_i32(value_format)?;
 
     let max_rows = area_strings
         .len()
@@ -679,11 +690,10 @@ where
     F: Fn(String, String, String, Option<i32>) -> Result<String, Box<dyn Error + Send + Sync>>,
 {
     // Convert the inputs into appropriate matrices
-    let area_1 = string_values_1.area_of_string( value_format)?;
-    let area_2 = string_values_2.area_of_string( value_format)?;
-    let area_3 = string_values_3.area_of_string( value_format)?;
-    let area_opt_int =
-        optional_int_values.option_area_of_i32( value_format)?;
+    let area_1 = string_values_1.area_of_string(value_format)?;
+    let area_2 = string_values_2.area_of_string(value_format)?;
+    let area_3 = string_values_3.area_of_string(value_format)?;
+    let area_opt_int = optional_int_values.option_area_of_i32(value_format)?;
 
     // Determine the maximum dimensions across inputs
     let max_rows = area_1
@@ -764,11 +774,9 @@ where
         &str,
     ) -> Result<String, Box<dyn Error + Send + Sync>>,
 {
-    let area_f64 = number_values.area_of_f64( value_format)?;
-    let area_opt_int =
-        optional_int_values.option_area_of_i32( value_format)?;
-    let area_opt_bool =
-        optional_bool_values.option_area_of_bool( value_format)?;
+    let area_f64 = number_values.area_of_f64(value_format)?;
+    let area_opt_int = optional_int_values.option_area_of_i32(value_format)?;
+    let area_opt_bool = optional_bool_values.option_area_of_bool(value_format)?;
 
     let max_rows = area_f64
         .len()
@@ -844,11 +852,10 @@ where
     F: Fn(String, i32, i32, String) -> Result<String, Box<dyn Error + Send + Sync>>,
 {
     // Convert the inputs into appropriate matrices
-    let string_area = string_values.area_of_string( value_format)?;
-    let int_area_1 = int_values_1.area_of_i32( value_format)?;
-    let int_area_2 = int_values_2.area_of_i32( value_format)?;
-    let additional_string_area =
-        additional_string_values.area_of_string( value_format)?;
+    let string_area = string_values.area_of_string(value_format)?;
+    let int_area_1 = int_values_1.area_of_i32(value_format)?;
+    let int_area_2 = int_values_2.area_of_i32(value_format)?;
+    let additional_string_area = additional_string_values.area_of_string(value_format)?;
 
     // Determine the maximum dimensions across inputs
     let max_rows = string_area
@@ -936,9 +943,8 @@ where
     F: Fn(f64, Option<f64>) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
     // Extract the primary and optional values
-    let values = values.area_of_f64( value_format)?;
-    let optional_values =
-        optional_values.option_area_of_f64( value_format)?;
+    let values = values.area_of_f64(value_format)?;
+    let optional_values = optional_values.option_area_of_f64(value_format)?;
 
     // Create the secondary values array, using either the provided values or a default
     let secondary_values: Vec<Vec<f64>> = match optional_values {
@@ -1012,9 +1018,8 @@ where
     F: Fn(i32, Option<i32>) -> Result<String, Box<dyn Error + Send + Sync>>,
 {
     // Extract the primary and optional values
-    let values = values.area_of_i32( value_format)?;
-    let optional_values =
-        optional_values.option_area_of_i32( value_format)?;
+    let values = values.area_of_i32(value_format)?;
+    let optional_values = optional_values.option_area_of_i32(value_format)?;
 
     // Create the secondary values array, using either the provided values or a default
     let secondary_values: Vec<Vec<i32>> = match optional_values {
@@ -1074,9 +1079,8 @@ pub(crate) fn process_area_float_op_int_to_string_value_format<F>(
 where
     F: Fn(f64, Option<i32>, &ValueFormat) -> Result<String, Box<dyn Error + Send + Sync>>,
 {
-    let values = values.area_of_f64( value_format)?;
-    let optional_values =
-        optional_values.option_area_of_i32( value_format)?;
+    let values = values.area_of_f64(value_format)?;
+    let optional_values = optional_values.option_area_of_i32(value_format)?;
 
     let secondary_values: Vec<Vec<i32>> = match optional_values {
         Some(op_values) if !op_values.is_empty() => op_values,
@@ -1133,11 +1137,11 @@ where
     F: Fn(f64, f64, f64, f64, Option<f64>) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
     // Convert the inputs into appropriate matrices
-    let area_1 = values_1.area_of_f64( value_format)?;
-    let area_2 = values_2.area_of_f64( value_format)?;
-    let area_3 = values_3.area_of_f64( value_format)?;
-    let area_4 = values_4.area_of_f64( value_format)?;
-    let area_opt = optional_values.option_area_of_f64( value_format)?;
+    let area_1 = values_1.area_of_f64(value_format)?;
+    let area_2 = values_2.area_of_f64(value_format)?;
+    let area_3 = values_3.area_of_f64(value_format)?;
+    let area_4 = values_4.area_of_f64(value_format)?;
+    let area_opt = optional_values.option_area_of_f64(value_format)?;
 
     // Determine the maximum dimensions across inputs
     let max_rows = area_1
@@ -1234,13 +1238,13 @@ where
     ) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
     // Convert inputs into appropriate matrices
-    let area_1 = values_1.area_of_f64( value_format)?;
-    let area_2 = values_2.area_of_f64( value_format)?;
-    let area_3 = values_3.area_of_f64( value_format)?;
-    let area_4 = values_4.area_of_f64( value_format)?;
-    let area_5 = values_5.area_of_f64( value_format)?;
-    let area_opt_1 = optional_values_1.option_area_of_f64( value_format)?;
-    let area_opt_2 = optional_values_2.option_area_of_bool( value_format)?;
+    let area_1 = values_1.area_of_f64(value_format)?;
+    let area_2 = values_2.area_of_f64(value_format)?;
+    let area_3 = values_3.area_of_f64(value_format)?;
+    let area_4 = values_4.area_of_f64(value_format)?;
+    let area_5 = values_5.area_of_f64(value_format)?;
+    let area_opt_1 = optional_values_1.option_area_of_f64(value_format)?;
+    let area_opt_2 = optional_values_2.option_area_of_bool(value_format)?;
 
     // Determine maximum dimensions across inputs
     let max_rows = area_1
@@ -1356,12 +1360,12 @@ where
     ) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
     // Convert inputs into appropriate matrices
-    let area_1 = values_1.area_of_f64( value_format)?;
-    let area_2 = values_2.area_of_f64( value_format)?;
-    let area_3 = values_3.area_of_f64( value_format)?;
-    let area_opt_1 = optional_values_1.option_area_of_f64( value_format)?;
-    let area_opt_2 = optional_values_2.option_area_of_i32( value_format)?;
-    let area_opt_3 = optional_values_3.option_area_of_f64( value_format)?;
+    let area_1 = values_1.area_of_f64(value_format)?;
+    let area_2 = values_2.area_of_f64(value_format)?;
+    let area_3 = values_3.area_of_f64(value_format)?;
+    let area_opt_1 = optional_values_1.option_area_of_f64(value_format)?;
+    let area_opt_2 = optional_values_2.option_area_of_i32(value_format)?;
+    let area_opt_3 = optional_values_3.option_area_of_f64(value_format)?;
 
     // Determine maximum dimensions across inputs
     let max_rows = area_1
@@ -1465,10 +1469,10 @@ where
     F: Fn(i32, f64, i32, Option<i32>) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
     // Convert inputs into appropriate matrices
-    let area_1 = values_1.area_of_i32( value_format)?;
-    let area_2 = values_2.area_of_f64( value_format)?;
-    let area_3 = values_3.area_of_i32( value_format)?;
-    let area_opt_1 = optional_values_1.option_area_of_i32( value_format)?;
+    let area_1 = values_1.area_of_i32(value_format)?;
+    let area_2 = values_2.area_of_f64(value_format)?;
+    let area_3 = values_3.area_of_i32(value_format)?;
+    let area_opt_1 = optional_values_1.option_area_of_i32(value_format)?;
 
     // Determine maximum dimensions across inputs
     let max_rows = area_1
@@ -1547,11 +1551,11 @@ where
     F: Fn(f64, f64, f64, Option<f64>, Option<f64>) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
     // Convert the inputs into appropriate matrices
-    let area_1 = values_1.area_of_f64( value_format)?;
-    let area_2 = values_2.area_of_f64( value_format)?;
-    let area_3 = values_3.area_of_f64( value_format)?;
-    let area_opt_1 = optional_values_1.option_area_of_f64( value_format)?;
-    let area_opt_2 = optional_values_2.option_area_of_f64( value_format)?;
+    let area_1 = values_1.area_of_f64(value_format)?;
+    let area_2 = values_2.area_of_f64(value_format)?;
+    let area_3 = values_3.area_of_f64(value_format)?;
+    let area_opt_1 = optional_values_1.option_area_of_f64(value_format)?;
+    let area_opt_2 = optional_values_2.option_area_of_f64(value_format)?;
 
     // Determine the maximum dimensions across inputs
     let max_rows = area_1
@@ -1642,10 +1646,10 @@ where
     F: Fn(f64, f64, f64, f64) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
     // Convert the inputs into appropriate matrices
-    let area_1 = values_1.area_of_f64( value_format)?;
-    let area_2 = values_2.area_of_f64( value_format)?;
-    let area_3 = values_3.area_of_f64( value_format)?;
-    let area_4 = values_4.area_of_f64( value_format)?;
+    let area_1 = values_1.area_of_f64(value_format)?;
+    let area_2 = values_2.area_of_f64(value_format)?;
+    let area_3 = values_3.area_of_f64(value_format)?;
+    let area_4 = values_4.area_of_f64(value_format)?;
 
     // Determine the maximum dimensions across inputs
     let max_rows = area_1
@@ -1728,13 +1732,13 @@ where
         Option<i32>,
     ) -> Result<i32, Box<dyn Error + Send + Sync>>,
 {
-    let area_1 = value_1.area_of_f64( value_format)?;
-    let area_dt_1 = datetime_1.area_of_date_time( value_format)?;
-    let area_dt_2 = datetime_2.area_of_date_time( value_format)?;
-    let area_2 = value_2.area_of_f64( value_format)?;
-    let area_int = int_value.area_of_i32( value_format)?;
-    let area_3 = value_3.area_of_f64( value_format)?;
-    let area_opt_int = optional_int.option_area_of_i32( value_format)?;
+    let area_1 = value_1.area_of_f64(value_format)?;
+    let area_dt_1 = datetime_1.area_of_date_time(value_format)?;
+    let area_dt_2 = datetime_2.area_of_date_time(value_format)?;
+    let area_2 = value_2.area_of_f64(value_format)?;
+    let area_int = int_value.area_of_i32(value_format)?;
+    let area_3 = value_3.area_of_f64(value_format)?;
+    let area_opt_int = optional_int.option_area_of_i32(value_format)?;
 
     let max_rows = *[
         area_1.len(),
@@ -1833,8 +1837,8 @@ pub(crate) fn process_area_datetime_datetime_to_int<F>(
 where
     F: Fn(DateTime<Utc>, DateTime<Utc>) -> Result<i32, Box<dyn Error + Send + Sync>>,
 {
-    let area_dt_1 = datetime_1.area_of_date_time( value_format)?;
-    let area_dt_2 = datetime_2.area_of_date_time( value_format)?;
+    let area_dt_1 = datetime_1.area_of_date_time(value_format)?;
+    let area_dt_2 = datetime_2.area_of_date_time(value_format)?;
 
     let max_rows = *[area_dt_1.len(), area_dt_2.len()]
         .iter()
@@ -1890,9 +1894,9 @@ pub(crate) fn process_area_datetime_datetime_opt_bool_to_int<F>(
 where
     F: Fn(DateTime<Utc>, DateTime<Utc>, Option<bool>) -> Result<i32, Box<dyn Error + Send + Sync>>,
 {
-    let area_dt_1 = datetime_1.area_of_date_time( value_format)?;
-    let area_dt_2 = datetime_2.area_of_date_time( value_format)?;
-    let area_opt_bool = optional_bool.option_area_of_bool( value_format)?;
+    let area_dt_1 = datetime_1.area_of_date_time(value_format)?;
+    let area_dt_2 = datetime_2.area_of_date_time(value_format)?;
+    let area_opt_bool = optional_bool.option_area_of_bool(value_format)?;
 
     let max_rows = *[
         area_dt_1.len(),
@@ -1969,11 +1973,11 @@ where
         Option<i32>,
     ) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
-    let area_dt_1 = datetime_1.area_of_date_time( value_format)?;
-    let area_dt_2 = datetime_2.area_of_date_time( value_format)?;
-    let area_1 = values_1.area_of_f64( value_format)?;
-    let area_2 = values_2.area_of_f64( value_format)?;
-    let area_opt_int = optional_int.option_area_of_i32( value_format)?;
+    let area_dt_1 = datetime_1.area_of_date_time(value_format)?;
+    let area_dt_2 = datetime_2.area_of_date_time(value_format)?;
+    let area_1 = values_1.area_of_f64(value_format)?;
+    let area_2 = values_2.area_of_f64(value_format)?;
+    let area_opt_int = optional_int.option_area_of_i32(value_format)?;
 
     let max_rows = *[
         area_dt_1.len(),
@@ -2072,14 +2076,14 @@ where
         Option<i32>,
     ) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
-    let area_dt_1 = datetime_1.area_of_date_time( value_format)?;
-    let area_dt_2 = datetime_2.area_of_date_time( value_format)?;
-    let area_dt_3 = datetime_3.area_of_date_time( value_format)?;
-    let area_1 = values_1.area_of_f64( value_format)?;
-    let area_2 = values_2.area_of_f64( value_format)?;
-    let area_3 = values_3.area_of_f64( value_format)?;
-    let area_int = int_value.area_of_i32( value_format)?;
-    let area_opt_int = optional_int.option_area_of_i32( value_format)?;
+    let area_dt_1 = datetime_1.area_of_date_time(value_format)?;
+    let area_dt_2 = datetime_2.area_of_date_time(value_format)?;
+    let area_dt_3 = datetime_3.area_of_date_time(value_format)?;
+    let area_1 = values_1.area_of_f64(value_format)?;
+    let area_2 = values_2.area_of_f64(value_format)?;
+    let area_3 = values_3.area_of_f64(value_format)?;
+    let area_int = int_value.area_of_i32(value_format)?;
+    let area_opt_int = optional_int.option_area_of_i32(value_format)?;
 
     let max_rows = area_dt_1
         .len()
@@ -2196,14 +2200,14 @@ where
     ) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
     // Convert the inputs into appropriate matrices
-    let area_dt_1 = datetime_1.area_of_date_time( value_format)?;
-    let area_dt_2 = datetime_2.area_of_date_time( value_format)?;
-    let area_dt_3 = datetime_3.area_of_date_time( value_format)?;
-    let area_1 = values_1.area_of_f64( value_format)?;
-    let area_2 = values_2.area_of_f64( value_format)?;
-    let area_int = int_value.area_of_i32( value_format)?;
-    let area_opt_int = optional_int.option_area_of_i32( value_format)?;
-    let area_opt_bool = optional_bool.option_area_of_bool( value_format)?;
+    let area_dt_1 = datetime_1.area_of_date_time(value_format)?;
+    let area_dt_2 = datetime_2.area_of_date_time(value_format)?;
+    let area_dt_3 = datetime_3.area_of_date_time(value_format)?;
+    let area_1 = values_1.area_of_f64(value_format)?;
+    let area_2 = values_2.area_of_f64(value_format)?;
+    let area_int = int_value.area_of_i32(value_format)?;
+    let area_opt_int = optional_int.option_area_of_i32(value_format)?;
+    let area_opt_bool = optional_bool.option_area_of_bool(value_format)?;
 
     // Determine the maximum dimensions across inputs
     let max_rows = area_dt_1
@@ -2353,7 +2357,7 @@ where
 {
     // Convert the inputs into appropriate matrices
     let area_value = string_value.into_area_of_value()?;
-    let area_opt_bool = optional_bool.option_area_of_bool( value_format)?;
+    let area_opt_bool = optional_bool.option_area_of_bool(value_format)?;
 
     // Determine the maximum dimensions across inputs
     let max_rows = area_value
@@ -2449,7 +2453,8 @@ where
     // (`=SINH(A1:A3)` with text in A2 is #VALUE! only in the second cell).
     if is_array(&area) {
         return map_cells(vec![area], |args| {
-            let input = extract_fn(&args[0], value_format).map_err(|e| format!("{function_name}: {e}"))?;
+            let input =
+                extract_fn(&args[0], value_format).map_err(|e| format!("{function_name}: {e}"))?;
             Ok(convert_fn(operation(input)?))
         });
     }
@@ -2702,9 +2707,9 @@ where
     F: Fn(i32, f64, f64) -> Result<i32, Box<dyn Error + Send + Sync>>,
 {
     // Convert the inputs into appropriate matrices
-    let area_1 = values_1.area_of_i32( value_format)?;
-    let area_2 = values_2.area_of_f64( value_format)?;
-    let area_3 = values_3.area_of_f64( value_format)?;
+    let area_1 = values_1.area_of_i32(value_format)?;
+    let area_2 = values_2.area_of_f64(value_format)?;
+    let area_3 = values_3.area_of_f64(value_format)?;
 
     // Determine the maximum dimensions across inputs
     let max_rows = area_1.len().max(area_2.len()).max(area_3.len());
@@ -2766,10 +2771,10 @@ where
     F: Fn(f64, f64, f64, bool) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
     // Convert the inputs into appropriate matrices
-    let area_1 = values_1.area_of_f64( value_format)?;
-    let area_2 = values_2.area_of_f64( value_format)?;
-    let area_3 = values_3.area_of_f64( value_format)?;
-    let area_4 = values_4.area_of_bool( value_format)?;
+    let area_1 = values_1.area_of_f64(value_format)?;
+    let area_2 = values_2.area_of_f64(value_format)?;
+    let area_3 = values_3.area_of_f64(value_format)?;
+    let area_4 = values_4.area_of_bool(value_format)?;
 
     // Determine the maximum dimensions across inputs
     let max_rows = area_1
@@ -2840,9 +2845,9 @@ where
     F: Fn(f64, f64, bool) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
     // Convert the inputs into appropriate matrices
-    let area_1 = values_1.area_of_f64( value_format)?;
-    let area_2 = values_2.area_of_f64( value_format)?;
-    let area_3 = values_3.area_of_bool( value_format)?;
+    let area_1 = values_1.area_of_f64(value_format)?;
+    let area_2 = values_2.area_of_f64(value_format)?;
+    let area_3 = values_3.area_of_bool(value_format)?;
 
     // Determine the maximum dimensions across inputs
     let max_rows = area_1.len().max(area_2.len()).max(area_3.len());
@@ -2905,11 +2910,11 @@ where
     F: Fn(f64, f64, f64, f64, bool) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
     // Convert the inputs into appropriate matrices
-    let area_1 = values_1.area_of_f64( value_format)?;
-    let area_2 = values_2.area_of_f64( value_format)?;
-    let area_3 = values_3.area_of_f64( value_format)?;
-    let area_4 = values_4.area_of_f64( value_format)?;
-    let area_5 = values_5.area_of_bool( value_format)?;
+    let area_1 = values_1.area_of_f64(value_format)?;
+    let area_2 = values_2.area_of_f64(value_format)?;
+    let area_3 = values_3.area_of_f64(value_format)?;
+    let area_4 = values_4.area_of_f64(value_format)?;
+    let area_5 = values_5.area_of_bool(value_format)?;
 
     // Determine the maximum dimensions across inputs
     let max_rows = area_1
@@ -2990,10 +2995,10 @@ where
     F: Fn(i32, i32, f64, bool) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
     // Convert the inputs into appropriate matrices
-    let area_1 = values_1.area_of_i32( value_format)?;
-    let area_2 = values_2.area_of_i32( value_format)?;
-    let area_3 = values_3.area_of_f64( value_format)?;
-    let area_4 = values_4.area_of_bool( value_format)?;
+    let area_1 = values_1.area_of_i32(value_format)?;
+    let area_2 = values_2.area_of_i32(value_format)?;
+    let area_3 = values_3.area_of_f64(value_format)?;
+    let area_4 = values_4.area_of_bool(value_format)?;
 
     // Determine the maximum dimensions across inputs
     let max_rows = area_1
@@ -3064,9 +3069,9 @@ where
     F: Fn(i32, f64, bool) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
     // Convert the inputs into appropriate matrices
-    let area_1 = values_1.area_of_i32( value_format)?;
-    let area_2 = values_2.area_of_f64( value_format)?;
-    let area_3 = values_3.area_of_bool( value_format)?;
+    let area_1 = values_1.area_of_i32(value_format)?;
+    let area_2 = values_2.area_of_f64(value_format)?;
+    let area_3 = values_3.area_of_bool(value_format)?;
 
     // Determine the maximum dimensions across inputs
     let max_rows = area_1.len().max(area_2.len()).max(area_3.len());
@@ -3126,9 +3131,9 @@ where
     F: Fn(i32, i32, f64) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
     // Convert the inputs into appropriate matrices
-    let area_1 = values_1.area_of_i32( value_format)?;
-    let area_2 = values_2.area_of_i32( value_format)?;
-    let area_3 = values_3.area_of_f64( value_format)?;
+    let area_1 = values_1.area_of_i32(value_format)?;
+    let area_2 = values_2.area_of_i32(value_format)?;
+    let area_3 = values_3.area_of_f64(value_format)?;
 
     // Determine the maximum dimensions across inputs
     let max_rows = area_1.len().max(area_2.len()).max(area_3.len());
@@ -3187,8 +3192,8 @@ where
     F: Fn(f64, bool) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
     // Convert the inputs into appropriate matrices
-    let area_1 = values_1.area_of_f64( value_format)?;
-    let area_2 = values_2.area_of_bool( value_format)?;
+    let area_1 = values_1.area_of_f64(value_format)?;
+    let area_2 = values_2.area_of_bool(value_format)?;
 
     // Determine the maximum dimensions across inputs
     let max_rows = area_1.len().max(area_2.len());
@@ -3242,7 +3247,10 @@ mod map_cells_tests {
     #[test]
     fn single_values_are_unchanged() {
         let format = ValueFormat::default();
-        assert_eq!(round(Value::F64(2.345), Value::I32(2), &format).unwrap(), Value::F64(2.35));
+        assert_eq!(
+            round(Value::F64(2.345), Value::I32(2), &format).unwrap(),
+            Value::F64(2.35)
+        );
         assert!(round(Value::String("x".into()), Value::I32(2), &format).is_err());
     }
 
@@ -3260,22 +3268,43 @@ mod map_cells_tests {
     fn lists_stay_lists_and_pair_up() {
         let format = ValueFormat::default();
         assert_eq!(
-            round(Value::VecValue(f(&[1.234, 5.678])), Value::VecValue(vec![Value::I32(1), Value::I32(2)]), &format)
-                .unwrap(),
+            round(
+                Value::VecValue(f(&[1.234, 5.678])),
+                Value::VecValue(vec![Value::I32(1), Value::I32(2)]),
+                &format
+            )
+            .unwrap(),
             Value::VecValue(f(&[1.2, 5.68]))
         );
-        assert_eq!(round_up(Value::VecValue(f(&[1.21])), Value::I32(1), &format).unwrap(), Value::VecValue(f(&[1.3])));
-        assert_eq!(round_down(Value::VecValue(f(&[1.29])), Value::I32(1), &format).unwrap(), Value::VecValue(f(&[1.2])));
-        assert_eq!(mround(Value::VecValue(f(&[7.0])), Value::F64(5.0), &format).unwrap(), Value::VecValue(f(&[5.0])));
+        assert_eq!(
+            round_up(Value::VecValue(f(&[1.21])), Value::I32(1), &format).unwrap(),
+            Value::VecValue(f(&[1.3]))
+        );
+        assert_eq!(
+            round_down(Value::VecValue(f(&[1.29])), Value::I32(1), &format).unwrap(),
+            Value::VecValue(f(&[1.2]))
+        );
+        assert_eq!(
+            mround(Value::VecValue(f(&[7.0])), Value::F64(5.0), &format).unwrap(),
+            Value::VecValue(f(&[5.0]))
+        );
     }
 
     #[test]
     fn a_bad_cell_gives_an_error_in_that_cell_only() {
         let format = ValueFormat::default();
-        let values = Value::VecValue(vec![Value::Error(ExcelError::Div0), Value::String("x".into()), Value::F64(1.26)]);
+        let values = Value::VecValue(vec![
+            Value::Error(ExcelError::Div0),
+            Value::String("x".into()),
+            Value::F64(1.26),
+        ]);
         assert_eq!(
             round(values, Value::I32(1), &format).unwrap(),
-            Value::VecValue(vec![Value::Error(ExcelError::Div0), Value::Error(ExcelError::Value), Value::F64(1.3)])
+            Value::VecValue(vec![
+                Value::Error(ExcelError::Div0),
+                Value::Error(ExcelError::Value),
+                Value::F64(1.3)
+            ])
         );
     }
 
@@ -3284,7 +3313,9 @@ mod map_cells_tests {
         let column = Value::AreaValue(vec![f(&[1.0]), f(&[2.0])]);
         let row = Value::AreaValue(vec![f(&[10.0, 20.0])]);
         let add = |args: Vec<Value>| -> Result<Value, Box<dyn Error + Send + Sync>> {
-            Ok(Value::F64(args[0].f64(&ValueFormat::default())? + args[1].f64(&ValueFormat::default())?))
+            Ok(Value::F64(
+                args[0].f64(&ValueFormat::default())? + args[1].f64(&ValueFormat::default())?,
+            ))
         };
         assert_eq!(
             map_cells(vec![column, row], add).unwrap(),
@@ -3294,7 +3325,11 @@ mod map_cells_tests {
         let three = Value::AreaValue(vec![f(&[1.0]), f(&[2.0]), f(&[3.0])]);
         assert_eq!(
             map_cells(vec![two, three], add).unwrap(),
-            Value::AreaValue(vec![f(&[2.0]), f(&[4.0]), vec![Value::Error(ExcelError::Na)]])
+            Value::AreaValue(vec![
+                f(&[2.0]),
+                f(&[4.0]),
+                vec![Value::Error(ExcelError::Na)]
+            ])
         );
     }
 }

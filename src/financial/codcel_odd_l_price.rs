@@ -49,7 +49,16 @@ pub fn codcel_odd_l_price(
     if yield_rate < 0.0 {
         return Err("#NUM! ODDLPRICE: Yield cannot be negative".into());
     }
-    odd_l_price_any_yield(settlement, maturity, last_interest, rate, yield_rate, redemption, frequency, basis)
+    odd_l_price_any_yield(
+        settlement,
+        maturity,
+        last_interest,
+        rate,
+        yield_rate,
+        redemption,
+        frequency,
+        basis,
+    )
 }
 
 /// ODDLPRICE without the check of the yield, for ODDLYIELD's solver, which tries negative yields.
@@ -64,7 +73,15 @@ pub(crate) fn odd_l_price_any_yield(
     frequency: i32,
     basis: Option<i32>,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
-    let terms = odd_l_price_terms(settlement, maturity, last_interest, rate, redemption, frequency, basis)?;
+    let terms = odd_l_price_terms(
+        settlement,
+        maturity,
+        last_interest,
+        rate,
+        redemption,
+        frequency,
+        basis,
+    )?;
     Ok(terms.price(yield_rate))
 }
 
@@ -82,7 +99,8 @@ pub(crate) struct OddLastTerms {
 
 impl OddLastTerms {
     pub(crate) fn price(&self, yield_rate: f64) -> f64 {
-        self.paid_at_maturity / (1.0 + self.discount_periods * (yield_rate / self.frequency)) - self.accrued
+        self.paid_at_maturity / (1.0 + self.discount_periods * (yield_rate / self.frequency))
+            - self.accrued
     }
 }
 
@@ -558,9 +576,23 @@ mod tests {
     fn a_negative_yield_is_num() {
         use crate::excel_error::ExcelError;
         use chrono::TimeZone;
-        let d = |y, m, day| Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date");
+        let d = |y, m, day| {
+            Utc.with_ymd_and_hms(y, m, day, 0, 0, 0)
+                .single()
+                .expect("valid test date")
+        };
         // =ODDLPRICE(DATE(2024,2,7), DATE(2024,6,15), DATE(2023,10,15), 0.0375, -1, 100, 2) is #NUM! in Excel
-        let err = codcel_odd_l_price(d(2024, 2, 7), d(2024, 6, 15), d(2023, 10, 15), 0.0375, -1.0, 100.0, 2, None).unwrap_err();
+        let err = codcel_odd_l_price(
+            d(2024, 2, 7),
+            d(2024, 6, 15),
+            d(2023, 10, 15),
+            0.0375,
+            -1.0,
+            100.0,
+            2,
+            None,
+        )
+        .unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 
@@ -1196,9 +1228,22 @@ mod tests {
         #[allow(dead_code)]
         fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
             use chrono::TimeZone;
-            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+            chrono::Utc
+                .with_ymd_and_hms(y, m, day, 0, 0, 0)
+                .single()
+                .expect("valid test date")
         }
-        let err = codcel_odd_l_price(d(2030, 1, 1), d(2024, 1, 1), d(2023, 1, 1), 0.05, 0.05, 100.0, 2, None).unwrap_err();
+        let err = codcel_odd_l_price(
+            d(2030, 1, 1),
+            d(2024, 1, 1),
+            d(2023, 1, 1),
+            0.05,
+            0.05,
+            100.0,
+            2,
+            None,
+        )
+        .unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

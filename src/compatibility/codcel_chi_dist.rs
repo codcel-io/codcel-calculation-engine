@@ -23,7 +23,8 @@ pub fn codcel_chi_dist(x: f64, df: f64) -> Result<f64, Box<dyn Error + Send + Sy
         return Err("#NUM! CHIDIST: Degrees of freedom (df) must be greater than 0".into());
     }
 
-    let chi_squared = ChiSquared::new(df).map_err(|_| "#NUM! CHIDIST: Invalid degrees of freedom")?;
+    let chi_squared =
+        ChiSquared::new(df).map_err(|_| "#NUM! CHIDIST: Invalid degrees of freedom")?;
     let p_value = 1.0 - chi_squared.cdf(x);
 
     Ok(p_value)
@@ -145,7 +146,14 @@ mod tests {
     fn excel_truncates_the_degrees_of_freedom() {
         // =CHIDIST(2, 0.5) is #NUM! in Excel, and =CHIDIST(2, 2.5) is CHIDIST(2, 2)
         let err = codcel_chi_dist(2.0, 0.5).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
-        assert_eq!(codcel_chi_dist(2.0, 2.5).unwrap(), codcel_chi_dist(2.0, 2.0).unwrap());
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Num,
+            "{err}"
+        );
+        assert_eq!(
+            codcel_chi_dist(2.0, 2.5).unwrap(),
+            codcel_chi_dist(2.0, 2.0).unwrap()
+        );
     }
 }

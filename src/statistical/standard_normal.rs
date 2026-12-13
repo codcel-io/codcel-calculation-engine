@@ -51,7 +51,11 @@ pub(crate) fn std_normal_cdf(z: f64) -> f64 {
     let d = (w.mul_add(SQRT_2, z) + w * SQRT_2_LOW) / SQRT_2;
     let erfc = libm::erfc(w);
     let correction = d * TWO_OVER_SQRT_PI * crate::portable_math::exp(-w * w);
-    if correction.is_finite() { 0.5 * (erfc + correction) } else { 0.5 * erfc }
+    if correction.is_finite() {
+        0.5 * (erfc + correction)
+    } else {
+        0.5 * erfc
+    }
 }
 
 /// Φ(z) − ½ = ½·erf(z/√2), the quantity `GAUSS` returns.
@@ -263,9 +267,15 @@ mod tests {
         // NORMDIST(0, 40, 1.5, TRUE), z = -26.666666666666668: 5.73478250200249753e-157 (mpmath
         // at that z). Excel gives 5.7347825020024226e-157, 1.3e-14 low.
         let result = std_normal_cdf(-40.0 / 1.5);
-        assert!((result - 5.7347825020024976e-157).abs() < 2e-16 * result, "{result:e}");
+        assert!(
+            (result - 5.7347825020024976e-157).abs() < 2e-16 * result,
+            "{result:e}"
+        );
         // z = -26.333333333333332: 3.98320190508245858e-153 (Excel 3.9832019050823096e-153)
         let result = std_normal_cdf(-39.5 / 1.5);
-        assert!((result - 3.9832019050824585e-153).abs() < 2e-16 * result, "{result:e}");
+        assert!(
+            (result - 3.9832019050824585e-153).abs() < 2e-16 * result,
+            "{result:e}"
+        );
     }
 }

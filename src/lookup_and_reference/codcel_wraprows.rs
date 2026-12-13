@@ -183,6 +183,13 @@ mod tests {
 
     #[test]
     fn wraprows_error_kind() {
-        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_wraprows(vec![vec![Value::I32(1)]], 0, None).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(
+                super::codcel_wraprows(vec![vec![Value::I32(1)]], 0, None)
+                    .unwrap_err()
+                    .as_ref()
+            ),
+            crate::excel_error::ExcelError::Num
+        );
     }
 }

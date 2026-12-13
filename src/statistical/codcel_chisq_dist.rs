@@ -195,7 +195,14 @@ mod tests {
     fn excel_truncates_the_degrees_of_freedom() {
         // =CHISQ.DIST(2, 0.5, TRUE) is #NUM! in Excel
         let err = codcel_chisq_dist(2.0, 0.5, true).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
-        assert_eq!(codcel_chisq_dist(2.0, 2.5, false).unwrap(), codcel_chisq_dist(2.0, 2.0, false).unwrap());
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Num,
+            "{err}"
+        );
+        assert_eq!(
+            codcel_chisq_dist(2.0, 2.5, false).unwrap(),
+            codcel_chisq_dist(2.0, 2.0, false).unwrap()
+        );
     }
 }

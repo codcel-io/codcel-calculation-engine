@@ -24,7 +24,9 @@ pub fn codcel_confidence(
     }
 
     if standard_dev <= 0.0 {
-        return Err("#NUM! CONFIDENCE: Standard deviation (standard_dev) must be greater than 0".into());
+        return Err(
+            "#NUM! CONFIDENCE: Standard deviation (standard_dev) must be greater than 0".into(),
+        );
     }
 
     // Guards negative sizes too, which would otherwise reach sqrt() and return NaN.

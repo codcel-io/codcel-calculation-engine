@@ -155,15 +155,17 @@ impl ValueFormat {
                     Self::format_for_region(region).or_else(|| locale::region_format(&lang, region))
                 }) {
                     Some(format) => format,
-                    None => return ValueFormat {
-                        language: if lang.is_empty() {
-                            fallback.language.clone()
-                        } else {
-                            lang
-                        },
-                        region: region.unwrap_or_default(),
-                        ..fallback.clone()
-                    },
+                    None => {
+                        return ValueFormat {
+                            language: if lang.is_empty() {
+                                fallback.language.clone()
+                            } else {
+                                lang
+                            },
+                            region: region.unwrap_or_default(),
+                            ..fallback.clone()
+                        }
+                    }
                 },
             }
         };
@@ -630,7 +632,11 @@ mod tests {
 
     fn settings(tag: &str) -> (String, String, String) {
         let f = ValueFormat::from_language(tag);
-        (f.decimal_separator, f.thousands_separator, f.currency_symbol)
+        (
+            f.decimal_separator,
+            f.thousands_separator,
+            f.currency_symbol,
+        )
     }
 
     #[test]
@@ -651,7 +657,11 @@ mod tests {
             ("sr", ",", ".", "RSD"),
             ("vi", ",", ".", "₫"),
         ] {
-            let expected = (decimal.to_string(), thousands.to_string(), currency.to_string());
+            let expected = (
+                decimal.to_string(),
+                thousands.to_string(),
+                currency.to_string(),
+            );
             assert_eq!(settings(tag), expected, "{tag}");
         }
     }
@@ -698,7 +708,11 @@ mod tests {
             for region in regions.split(' ') {
                 for language in ["en", "fr", "zu"] {
                     let tag = format!("{language}-{region}");
-                    let expected = (decimal.to_string(), thousands.to_string(), currency.to_string());
+                    let expected = (
+                        decimal.to_string(),
+                        thousands.to_string(),
+                        currency.to_string(),
+                    );
                     assert_eq!(settings(&tag), expected, "{tag}");
                 }
             }

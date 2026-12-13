@@ -158,6 +158,13 @@ mod tests {
 
     #[test]
     fn torow_error_kind() {
-        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_torow(vec![vec![Value::None]], Some(1), None).unwrap_err().as_ref()), crate::excel_error::ExcelError::Calc);
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(
+                super::codcel_torow(vec![vec![Value::None]], Some(1), None)
+                    .unwrap_err()
+                    .as_ref()
+            ),
+            crate::excel_error::ExcelError::Calc
+        );
     }
 }

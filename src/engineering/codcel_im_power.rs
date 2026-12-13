@@ -197,6 +197,13 @@ mod tests {
 
     #[test]
     fn im_power_error_kind() {
-        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_im_power("abc".to_string(), "2".to_string(), ".", true).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(
+                super::codcel_im_power("abc".to_string(), "2".to_string(), ".", true)
+                    .unwrap_err()
+                    .as_ref()
+            ),
+            crate::excel_error::ExcelError::Num
+        );
     }
 }

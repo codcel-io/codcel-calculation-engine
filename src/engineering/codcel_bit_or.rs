@@ -96,6 +96,11 @@ mod tests {
 
     #[test]
     fn bit_or_error_kind() {
-        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_bit_or(-1, 1).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(
+                super::codcel_bit_or(-1, 1).unwrap_err().as_ref()
+            ),
+            crate::excel_error::ExcelError::Num
+        );
     }
 }

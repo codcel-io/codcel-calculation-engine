@@ -360,7 +360,11 @@ pub fn support(tag: &str) -> Support {
 
     let Some((script, main_region)) = language_defaults(&language) else {
         let known = region.is_some_and(|r| alias(data::REGION_ALIASES, &r).is_some());
-        return if known { Support::NoLanguage } else { Support::Unknown };
+        return if known {
+            Support::NoLanguage
+        } else {
+            Support::Unknown
+        };
     };
 
     let found = lookup_parts(&language, region.as_deref());
@@ -372,7 +376,11 @@ pub fn support(tag: &str) -> Support {
     });
 
     // `parse_tag` drops the script (`sr-Cyrl`) and a UN area code (`es-419`).
-    let used_script = found.tag.split('-').find(|p| p.len() == 4).unwrap_or(script);
+    let used_script = found
+        .tag
+        .split('-')
+        .find(|p| p.len() == 4)
+        .unwrap_or(script);
     let cleaned = tag.split(['.', '@']).next().unwrap_or(tag);
     let rest_known = cleaned.split(['-', '_']).skip(1).all(|part| {
         let is_script = part.len() == 4 && part.chars().all(|c| c.is_ascii_alphabetic());
@@ -428,7 +436,10 @@ mod tests {
         assert!(data::LANGUAGES.windows(2).all(|w| w[0].0 < w[1].0));
         for (key, (decimal, thousands, currency)) in data::REGION_FORMATS {
             assert!([",", "."].contains(decimal), "{key}: decimal {decimal:?}");
-            assert!([",", ".", " ", "'"].contains(thousands), "{key}: thousands {thousands:?}");
+            assert!(
+                [",", ".", " ", "'"].contains(thousands),
+                "{key}: thousands {thousands:?}"
+            );
             assert_ne!(decimal, thousands, "{key}");
             assert!(!currency.trim().is_empty(), "{key}: currency");
         }
@@ -438,13 +449,39 @@ mod tests {
     #[test]
     fn support_says_what_lookup_falls_back_to() {
         for tag in [
-            "en", "en-US", "en-GB", "de_DE.UTF-8", "de-AT", "es-MX", "es-PE", "en-NG", "ar-BH",
-            "sr-RS", "sr-Latn-RS", "kk-KZ", "zh-TW", "zh-Hant-TW", "zh-Hans-CN", "nb-NO", "no-NO",
-            "az-Latn-AZ", "pt-BR", "he-IL", "iw-IL",
+            "en",
+            "en-US",
+            "en-GB",
+            "de_DE.UTF-8",
+            "de-AT",
+            "es-MX",
+            "es-PE",
+            "en-NG",
+            "ar-BH",
+            "sr-RS",
+            "sr-Latn-RS",
+            "kk-KZ",
+            "zh-TW",
+            "zh-Hant-TW",
+            "zh-Hans-CN",
+            "nb-NO",
+            "no-NO",
+            "az-Latn-AZ",
+            "pt-BR",
+            "he-IL",
+            "iw-IL",
         ] {
             assert_eq!(support(tag), Support::Full, "{tag}");
         }
-        for tag in ["en-DE", "es-419", "sr-Cyrl-RS", "uz-Cyrl-UZ", "zh-Hans-HK", "de-JP", "en-XX"] {
+        for tag in [
+            "en-DE",
+            "es-419",
+            "sr-Cyrl-RS",
+            "uz-Cyrl-UZ",
+            "zh-Hans-HK",
+            "de-JP",
+            "en-XX",
+        ] {
             assert_eq!(support(tag), Support::OtherRegion, "{tag}");
         }
         assert_eq!(support("xx-JP"), Support::NoLanguage);

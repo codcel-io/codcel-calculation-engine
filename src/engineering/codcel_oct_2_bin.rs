@@ -92,6 +92,13 @@ mod tests {
 
     #[test]
     fn oct_2_bin_error_kind() {
-        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_oct_2_bin("8".to_string(), None).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(
+                super::codcel_oct_2_bin("8".to_string(), None)
+                    .unwrap_err()
+                    .as_ref()
+            ),
+            crate::excel_error::ExcelError::Num
+        );
     }
 }

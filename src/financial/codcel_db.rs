@@ -75,7 +75,10 @@ mod tests {
         #[allow(dead_code)]
         fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
             use chrono::TimeZone;
-            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+            chrono::Utc
+                .with_ymd_and_hms(y, m, day, 0, 0, 0)
+                .single()
+                .expect("valid test date")
         }
         let err = codcel_db(1000.0, 100.0, 5.0, 1, Some(13)).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
@@ -95,10 +98,26 @@ mod tests {
         use crate::value_format::ValueFormat;
         let vf = ValueFormat::default();
         // =DB(10000, 1000, 5, 0.5) is 3690 in Excel
-        let v = crate::financial_base::db(Value::F64(10000.0), Value::F64(1000.0), Value::F64(5.0), Value::F64(0.5), Value::None, &vf).unwrap();
+        let v = crate::financial_base::db(
+            Value::F64(10000.0),
+            Value::F64(1000.0),
+            Value::F64(5.0),
+            Value::F64(0.5),
+            Value::None,
+            &vf,
+        )
+        .unwrap();
         assert_eq!(v.f64(&vf).unwrap(), 3690.0);
         // =DB(10000, 1000, 5, 2.5) is 2328.39 in Excel
-        let v = crate::financial_base::db(Value::F64(10000.0), Value::F64(1000.0), Value::F64(5.0), Value::F64(2.5), Value::None, &vf).unwrap();
+        let v = crate::financial_base::db(
+            Value::F64(10000.0),
+            Value::F64(1000.0),
+            Value::F64(5.0),
+            Value::F64(2.5),
+            Value::None,
+            &vf,
+        )
+        .unwrap();
         assert!((v.f64(&vf).unwrap() - 2328.39).abs() < 1e-9);
     }
 }

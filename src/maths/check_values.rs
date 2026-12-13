@@ -25,8 +25,14 @@ pub(crate) fn check_value_f64(
 /// Excel's limit on a distribution's degrees of freedom (CHISQ.INV, F.INV: "> 10^10 returns
 /// #NUM!"), also applied to the T, gamma and beta parameters: past it the inverse searches never
 /// converge (`CHISQ.INV(0.5, 1E+300)` ran for ever).
-pub(crate) fn check_distribution_parameters(function: &str, parameters: &[f64]) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    if parameters.iter().any(|p| !p.is_finite() || p.abs() > 1.0e10) {
+pub(crate) fn check_distribution_parameters(
+    function: &str,
+    parameters: &[f64],
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    if parameters
+        .iter()
+        .any(|p| !p.is_finite() || p.abs() > 1.0e10)
+    {
         return Err(format!("#NUM! {function}: A parameter is greater than 10^10").into());
     }
     Ok(())

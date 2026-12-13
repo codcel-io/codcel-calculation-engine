@@ -86,7 +86,21 @@ mod tests {
 
     #[test]
     fn im_real_error_kind() {
-        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_im_real("abc".to_string()).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
-        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_im_real("3+xi".to_string()).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(
+                super::codcel_im_real("abc".to_string())
+                    .unwrap_err()
+                    .as_ref()
+            ),
+            crate::excel_error::ExcelError::Num
+        );
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(
+                super::codcel_im_real("3+xi".to_string())
+                    .unwrap_err()
+                    .as_ref()
+            ),
+            crate::excel_error::ExcelError::Num
+        );
     }
 }

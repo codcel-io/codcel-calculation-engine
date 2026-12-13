@@ -96,6 +96,10 @@ mod tests {
     fn failing_input_gives_the_excel_error_kind() {
         use crate::excel_error::ExcelError;
         let err = codcel_coth(0.0).unwrap_err();
-        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Div0, "{err}");
+        assert_eq!(
+            ExcelError::from_err(err.as_ref()),
+            ExcelError::Div0,
+            "{err}"
+        );
     }
 }

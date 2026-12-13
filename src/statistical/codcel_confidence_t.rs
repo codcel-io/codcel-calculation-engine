@@ -132,10 +132,20 @@ mod tests {
         // =CONFIDENCE.T(0.05, 2, 50) is 0.5683937109914596 in Excel, (0.5, 2, 50)
         // 0.19220000807300436; =CONFIDENCE.T(0, 2, 50) is #NUM!
         let result = codcel_confidence_t(0.05, 2.0, 50).unwrap();
-        assert!((result - 0.568_393_710_991_459_6).abs() < 1e-14 * result, "{result}");
+        assert!(
+            (result - 0.568_393_710_991_459_6).abs() < 1e-14 * result,
+            "{result}"
+        );
         let result = codcel_confidence_t(0.5, 2.0, 50).unwrap();
-        assert!((result - 0.192_200_008_073_004_36).abs() < 1e-14 * result, "{result}");
+        assert!(
+            (result - 0.192_200_008_073_004_36).abs() < 1e-14 * result,
+            "{result}"
+        );
         let err = codcel_confidence_t(0.0, 2.0, 50).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Num,
+            "{err}"
+        );
     }
 }

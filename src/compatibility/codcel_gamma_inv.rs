@@ -39,7 +39,6 @@ pub fn codcel_gamma_inv(
 
     let result = gamma.inverse_cdf(probability);
 
-
     Ok(result)
 }
 
@@ -193,6 +192,10 @@ mod tests {
         // =GAMMAINV(0, 3, 2) is 0 in Excel; =GAMMAINV(1, 3, 2) is #NUM!
         assert_eq!(codcel_gamma_inv(0.0, 3.0, 2.0).unwrap(), 0.0);
         let err = codcel_gamma_inv(1.0, 3.0, 2.0).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Num,
+            "{err}"
+        );
     }
 }

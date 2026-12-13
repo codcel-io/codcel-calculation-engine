@@ -527,6 +527,20 @@ mod tests {
 
     #[test]
     fn x_lookup_error_kind() {
-        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_x_lookup(Value::I32(100), vec![Value::I32(1)], vec![Value::I32(1)], None, Some(0), Some(2)).unwrap_err().as_ref()), crate::excel_error::ExcelError::Na);
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(
+                super::codcel_x_lookup(
+                    Value::I32(100),
+                    vec![Value::I32(1)],
+                    vec![Value::I32(1)],
+                    None,
+                    Some(0),
+                    Some(2)
+                )
+                .unwrap_err()
+                .as_ref()
+            ),
+            crate::excel_error::ExcelError::Na
+        );
     }
 }

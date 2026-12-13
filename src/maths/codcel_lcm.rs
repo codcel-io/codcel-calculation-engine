@@ -123,7 +123,10 @@ mod tests {
         // =LCM(-12; 18; -24) in German format
         // Excel gives #NUM! for a negative number.
         let err = codcel_lcm(vec![-12.0, 18.0, -24.0]).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num);
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Num
+        );
     }
 
     #[test]

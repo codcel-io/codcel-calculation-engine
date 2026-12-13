@@ -28,7 +28,8 @@ pub fn codcel_f_dist(x: f64, d1: f64, d2: f64) -> Result<f64, Box<dyn Error + Se
     }
     if d2 <= 0.0 {
         return Err(
-            "#NUM! FDIST: Degrees of freedom for the denominator (d2) must be greater than 0".into(),
+            "#NUM! FDIST: Degrees of freedom for the denominator (d2) must be greater than 0"
+                .into(),
         );
     }
 
@@ -187,9 +188,20 @@ mod tests {
     fn excel_truncates_the_degrees_of_freedom() {
         // =FDIST(2, 0.5, 4) and =FDIST(2, 3, 0.5) are #NUM! in Excel
         let err = codcel_f_dist(2.0, 0.5, 4.0).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Num,
+            "{err}"
+        );
         let err = codcel_f_dist(2.0, 3.0, 0.5).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
-        assert_eq!(codcel_f_dist(2.0, 3.7, 4.2).unwrap(), codcel_f_dist(2.0, 3.0, 4.0).unwrap());
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Num,
+            "{err}"
+        );
+        assert_eq!(
+            codcel_f_dist(2.0, 3.7, 4.2).unwrap(),
+            codcel_f_dist(2.0, 3.0, 4.0).unwrap()
+        );
     }
 }

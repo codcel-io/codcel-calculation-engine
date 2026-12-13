@@ -141,7 +141,11 @@ mod tests {
     fn excel_truncates_df_and_allows_a_probability_of_1() {
         // =TINV(0.05, 0.5) is #NUM! in Excel; =TINV(1, 10) is 0
         let err = codcel_t_inv(0.05, 0.5).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Num,
+            "{err}"
+        );
         assert_eq!(codcel_t_inv(1.0, 10.0).unwrap(), 0.0);
     }
 }

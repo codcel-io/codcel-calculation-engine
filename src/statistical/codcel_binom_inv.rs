@@ -104,28 +104,44 @@ mod tests {
     fn test_binom_inv_zero_alpha() {
         // =BINOM.INV(10, 0.5, 0) is #NUM! in Excel
         let err = codcel_binom_inv(10, 0.5, 0.0).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Num,
+            "{err}"
+        );
     }
 
     #[test]
     fn test_binom_inv_one_alpha() {
         // =BINOM.INV(10, 0.5, 1) is #NUM! in Excel
         let err = codcel_binom_inv(10, 0.5, 1.0).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Num,
+            "{err}"
+        );
     }
 
     #[test]
     fn test_binom_inv_zero_probability() {
         // =BINOM.INV(10, 0, 0.5) is #NUM! in Excel
         let err = codcel_binom_inv(10, 0.0, 0.5).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Num,
+            "{err}"
+        );
     }
 
     #[test]
     fn test_binom_inv_one_probability() {
         // =BINOM.INV(10, 1, 0.5) is #NUM! in Excel
         let err = codcel_binom_inv(10, 1.0, 0.5).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Num,
+            "{err}"
+        );
     }
 
     #[test]
@@ -180,12 +196,28 @@ mod tests {
     fn excel_excludes_0_and_1() {
         // =BINOM.INV(10, 0, 0.75), (10, 1, 0.75), (10, 0.5, 0) and (10, 0.5, 1) are #NUM! in Excel
         let err = codcel_binom_inv(10, 0.0, 0.75).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Num,
+            "{err}"
+        );
         let err = codcel_binom_inv(10, 1.0, 0.75).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Num,
+            "{err}"
+        );
         let err = codcel_binom_inv(10, 0.5, 0.0).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Num,
+            "{err}"
+        );
         let err = codcel_binom_inv(10, 0.5, 1.0).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Num,
+            "{err}"
+        );
     }
 }

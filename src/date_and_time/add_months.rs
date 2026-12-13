@@ -51,8 +51,9 @@ pub fn add_months(
         original_day.min(max_day_in_target_month)
     };
 
-    let shifted = NaiveDate::from_ymd_opt(year, month, day)
-        .ok_or_else(|| format!("#NUM! Date {year}-{month:02}-{day:02} is outside the usable range"))?;
+    let shifted = NaiveDate::from_ymd_opt(year, month, day).ok_or_else(|| {
+        format!("#NUM! Date {year}-{month:02}-{day:02} is outside the usable range")
+    })?;
     Ok(Utc.from_utc_datetime(&shifted.and_time(NaiveTime::MIN)))
 }
 
@@ -107,7 +108,10 @@ mod tests {
         #[allow(dead_code)]
         fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
             use chrono::TimeZone;
-            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+            chrono::Utc
+                .with_ymd_and_hms(y, m, day, 0, 0, 0)
+                .single()
+                .expect("valid test date")
         }
         let err = add_months(d(2024, 1, 15), i32::MAX / 2).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");

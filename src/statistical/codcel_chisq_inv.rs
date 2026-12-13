@@ -116,7 +116,11 @@ mod tests {
     fn test_chisq_inv_one_probability() {
         // =CHISQ.INV(1, 3) is #NUM! in Excel
         let err = codcel_chisq_inv(1.0, 3.0).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Num,
+            "{err}"
+        );
     }
 
     #[test]
@@ -187,9 +191,17 @@ mod tests {
     fn excel_truncates_df_and_excludes_a_probability_of_1() {
         // =CHISQ.INV(0.5, 0.5) and =CHISQ.INV(1, 3) are #NUM! in Excel; =CHISQ.INV(0, 3) is 0
         let err = codcel_chisq_inv(0.5, 0.5).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Num,
+            "{err}"
+        );
         let err = codcel_chisq_inv(1.0, 3.0).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Num,
+            "{err}"
+        );
         assert_eq!(codcel_chisq_inv(0.0, 3.0).unwrap(), 0.0);
     }
 }

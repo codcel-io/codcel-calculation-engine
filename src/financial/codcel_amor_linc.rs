@@ -206,29 +206,57 @@ mod tests {
         #[allow(dead_code)]
         fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
             use chrono::TimeZone;
-            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+            chrono::Utc
+                .with_ymd_and_hms(y, m, day, 0, 0, 0)
+                .single()
+                .expect("valid test date")
         }
-        let err = codcel_amor_linc(0.0, d(2024, 1, 1), d(2024, 12, 31), 0.0, 1, 0.15, None).unwrap_err();
+        let err =
+            codcel_amor_linc(0.0, d(2024, 1, 1), d(2024, 12, 31), 0.0, 1, 0.15, None).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
         // =AMORLINC(0.5, DATE(2024,1,1), DATE(2024,12,31), 300, 1, 0.15) is #NUM! in Excel
-        let err = codcel_amor_linc(0.5, d(2024, 1, 1), d(2024, 12, 31), 300.0, 1, 0.15, None).unwrap_err();
+        let err = codcel_amor_linc(0.5, d(2024, 1, 1), d(2024, 12, 31), 300.0, 1, 0.15, None)
+            .unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 
     #[test]
     fn matches_excel() {
         fn d(y: i32, m: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
-            chrono::Utc.with_ymd_and_hms(y, m, day, 0, 0, 0).single().expect("valid test date")
+            chrono::Utc
+                .with_ymd_and_hms(y, m, day, 0, 0, 0)
+                .single()
+                .expect("valid test date")
         }
         // =AMORLINC(2400, DATE(2024,1,1), DATE(2024,12,31), 300, 0, 0.15) is 360 in Excel
-        assert_eq!(codcel_amor_linc(2400.0, d(2024, 1, 1), d(2024, 12, 31), 300.0, 0, 0.15, None).unwrap(), 360.0);
+        assert_eq!(
+            codcel_amor_linc(2400.0, d(2024, 1, 1), d(2024, 12, 31), 300.0, 0, 0.15, None).unwrap(),
+            360.0
+        );
         // =AMORLINC(2400, DATE(2024,1,1), DATE(2024,12,31), 300, 1, 0.5) is 900 in Excel
-        assert_eq!(codcel_amor_linc(2400.0, d(2024, 1, 1), d(2024, 12, 31), 300.0, 1, 0.5, None).unwrap(), 900.0);
+        assert_eq!(
+            codcel_amor_linc(2400.0, d(2024, 1, 1), d(2024, 12, 31), 300.0, 1, 0.5, None).unwrap(),
+            900.0
+        );
         // =AMORLINC(2400, DATE(2024,1,1), DATE(2024,12,31), 300, 1, 0.15) is 360 in Excel
-        assert_eq!(codcel_amor_linc(2400.0, d(2024, 1, 1), d(2024, 12, 31), 300.0, 1, 0.15, None).unwrap(), 360.0);
+        assert_eq!(
+            codcel_amor_linc(2400.0, d(2024, 1, 1), d(2024, 12, 31), 300.0, 1, 0.15, None).unwrap(),
+            360.0
+        );
         // =AMORLINC(2400, DATE(2008,8,19), DATE(2008,12,31), 300, 0, 0.15, 1) is 131.803278688525
         // and period 6 is 168.196721311475 (the rest), period 7 0 in Excel
-        let r = |p| codcel_amor_linc(2400.0, d(2008, 8, 19), d(2008, 12, 31), 300.0, p, 0.15, Some(1)).unwrap();
+        let r = |p| {
+            codcel_amor_linc(
+                2400.0,
+                d(2008, 8, 19),
+                d(2008, 12, 31),
+                300.0,
+                p,
+                0.15,
+                Some(1),
+            )
+            .unwrap()
+        };
         assert!((r(0) - 131.803278688525).abs() < 1e-9);
         assert!((r(6) - 168.196721311475).abs() < 1e-9);
         assert_eq!(r(7), 0.0);

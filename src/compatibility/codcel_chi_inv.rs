@@ -25,7 +25,8 @@ pub fn codcel_chi_inv(p: f64, df: f64) -> Result<f64, Box<dyn Error + Send + Syn
         return Err("#NUM! CHIINV: Degrees of freedom (df) must be greater than 0".into());
     }
 
-    let chi_squared = ChiSquared::new(df).map_err(|_| "#NUM! CHIINV: Invalid degrees of freedom")?;
+    let chi_squared =
+        ChiSquared::new(df).map_err(|_| "#NUM! CHIINV: Invalid degrees of freedom")?;
     let chi_value = chi_squared.inverse_cdf(1.0 - p);
 
     Ok(chi_value)
@@ -94,7 +95,11 @@ mod tests {
     fn test_chi_inv_p_zero() {
         // =CHIINV(0, 3) is #NUM! in Excel
         let err = codcel_chi_inv(0.0, 3.0).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Num,
+            "{err}"
+        );
     }
 
     #[test]
@@ -158,9 +163,17 @@ mod tests {
     fn excel_truncates_df_and_needs_a_probability_above_0() {
         // =CHIINV(0.5, 0.5) and =CHIINV(0, 3) are #NUM! in Excel; =CHIINV(1, 3) is 0
         let err = codcel_chi_inv(0.5, 0.5).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Num,
+            "{err}"
+        );
         let err = codcel_chi_inv(0.0, 3.0).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Num,
+            "{err}"
+        );
         assert_eq!(codcel_chi_inv(1.0, 3.0).unwrap(), 0.0);
     }
 }

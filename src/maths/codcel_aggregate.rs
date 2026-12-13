@@ -109,7 +109,9 @@ pub fn codcel_aggregate(
         7 => {
             // STDEV.S (sample standard deviation)
             if filtered_values.len() < 2 {
-                return Err("#DIV/0! AGGREGATE: At least two values are required for STDEV.S.".into());
+                return Err(
+                    "#DIV/0! AGGREGATE: At least two values are required for STDEV.S.".into(),
+                );
             }
             let mean = filtered_values.iter().compensated_sum() / filtered_values.len() as f64;
             let variance = filtered_values
@@ -137,7 +139,9 @@ pub fn codcel_aggregate(
         10 => {
             // VAR.S (sample variance)
             if filtered_values.len() < 2 {
-                return Err("#DIV/0! AGGREGATE: At least two values are required for VAR.S.".into());
+                return Err(
+                    "#DIV/0! AGGREGATE: At least two values are required for VAR.S.".into(),
+                );
             }
             let mean = filtered_values.iter().compensated_sum() / filtered_values.len() as f64;
             Ok(filtered_values
@@ -321,7 +325,8 @@ pub fn codcel_aggregate(
 
             if position < 0.0 || position >= n {
                 return Err(
-                    "#NUM! AGGREGATE: The k value results in a position outside array bounds.".into(),
+                    "#NUM! AGGREGATE: The k value results in a position outside array bounds."
+                        .into(),
                 );
             }
 
@@ -567,7 +572,11 @@ mod tests {
     fn failing_input_gives_the_excel_error_kind() {
         use crate::excel_error::ExcelError;
         let err = codcel_aggregate(7, 0, vec![1.0]).unwrap_err();
-        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Div0, "{err}");
+        assert_eq!(
+            ExcelError::from_err(err.as_ref()),
+            ExcelError::Div0,
+            "{err}"
+        );
         let err = codcel_aggregate(14, 0, vec![1.0, 5.0]).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }

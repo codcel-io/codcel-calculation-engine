@@ -16,23 +16,22 @@ use crate::area::{
 };
 use crate::excel_error::{coercion_error, err_to_box, ExcelError};
 use crate::text::{
-    codcel_array_to_text::codcel_array_to_text, codcel_asc::codcel_asc,
-    character_set::CharacterSet, codcel_bahttext::codcel_bahttext, codcel_clean::codcel_clean,
-    codcel_dbcs::codcel_dbcs, codcel_dollar::codcel_dollar,
-    codcel_exact::codcel_exact_vec, codcel_find::codcel_find, codcel_findb::codcel_findb,
-    codcel_fixed::codcel_fixed, codcel_jis::codcel_jis, codcel_left::codcel_left,
-    codcel_leftb::codcel_leftb, codcel_lower::codcel_lower, codcel_mid::codcel_mid,
-    codcel_midb::codcel_midb, codcel_number_value::codcel_number_value_vec,
-    codcel_phonetic::codcel_phonetic, codcel_proper::codcel_proper,
-    codcel_regexextract::codcel_regexextract, codcel_regexreplace::codcel_regexreplace,
-    codcel_regextest::codcel_regextest, codcel_replace::codcel_replace,
-    codcel_replaceb::codcel_replaceb, codcel_rept::codcel_rept, codcel_right::codcel_right,
-    codcel_rightb::codcel_rightb, codcel_search::codcel_search, codcel_searchb::codcel_searchb,
-    codcel_substitute::codcel_substitute, codcel_t::codcel_t, codcel_text::codcel_text,
-    codcel_text_after::codcel_text_after, codcel_text_before::codcel_text_before,
-    codcel_text_split::codcel_text_split, codcel_trim::codcel_trim,
-    codcel_uni_char::codcel_uni_char, codcel_unicode::codcel_unicode, codcel_upper::codcel_upper,
-    codcel_value_to_text::codcel_value_to_text,
+    character_set::CharacterSet, codcel_array_to_text::codcel_array_to_text,
+    codcel_asc::codcel_asc, codcel_bahttext::codcel_bahttext, codcel_clean::codcel_clean,
+    codcel_dbcs::codcel_dbcs, codcel_dollar::codcel_dollar, codcel_exact::codcel_exact_vec,
+    codcel_find::codcel_find, codcel_findb::codcel_findb, codcel_fixed::codcel_fixed,
+    codcel_jis::codcel_jis, codcel_left::codcel_left, codcel_leftb::codcel_leftb,
+    codcel_lower::codcel_lower, codcel_mid::codcel_mid, codcel_midb::codcel_midb,
+    codcel_number_value::codcel_number_value_vec, codcel_phonetic::codcel_phonetic,
+    codcel_proper::codcel_proper, codcel_regexextract::codcel_regexextract,
+    codcel_regexreplace::codcel_regexreplace, codcel_regextest::codcel_regextest,
+    codcel_replace::codcel_replace, codcel_replaceb::codcel_replaceb, codcel_rept::codcel_rept,
+    codcel_right::codcel_right, codcel_rightb::codcel_rightb, codcel_search::codcel_search,
+    codcel_searchb::codcel_searchb, codcel_substitute::codcel_substitute, codcel_t::codcel_t,
+    codcel_text::codcel_text, codcel_text_after::codcel_text_after,
+    codcel_text_before::codcel_text_before, codcel_text_split::codcel_text_split,
+    codcel_trim::codcel_trim, codcel_uni_char::codcel_uni_char, codcel_unicode::codcel_unicode,
+    codcel_upper::codcel_upper, codcel_value_to_text::codcel_value_to_text,
 };
 use crate::value::{area_string, Value};
 use crate::value_format::ValueFormat;
@@ -330,12 +329,7 @@ pub fn char(
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     // Excel numbers characters in its platform's character set (see `ValueFormat::character_set`).
     let character_set = CharacterSet::parse(&value_format.character_set);
-    process_area_int_to_string(
-        area,
-        value_format,
-        |code| character_set.char(code),
-        "CHAR",
-    )
+    process_area_int_to_string(area, value_format, |code| character_set.char(code), "CHAR")
 }
 
 /// Excel-compatible `ASC` function.
@@ -345,17 +339,9 @@ pub fn char(
 /// - `value_format`: locale-specific formatting settings.
 ///
 /// Returns the text with full-width characters converted to half-width equivalents.
-pub fn asc(
-    area: Value,
-    value_format: &ValueFormat,
-) -> Result<Value, Box<dyn Error + Send + Sync>> {
+pub fn asc(area: Value, value_format: &ValueFormat) -> Result<Value, Box<dyn Error + Send + Sync>> {
     if is_dbcs_locale(&value_format.language) {
-        process_area_string_to_string(
-            area,
-            value_format,
-            codcel_asc,
-            "ASC",
-        )
+        process_area_string_to_string(area, value_format, codcel_asc, "ASC")
     } else {
         process_area_string_to_string(area, value_format, Ok, "ASC")
     }
@@ -370,12 +356,7 @@ pub fn dbcs(
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     if is_dbcs_locale(&value_format.language) {
-        process_area_string_to_string(
-            area,
-            value_format,
-            codcel_dbcs,
-            "DBCS",
-        )
+        process_area_string_to_string(area, value_format, codcel_dbcs, "DBCS")
     } else {
         process_area_string_to_string(area, value_format, Ok, "DBCS")
     }
@@ -386,17 +367,9 @@ pub fn dbcs(
 /// Functionally identical to DBCS — JIS is the Japanese locale name for the same operation.
 /// Only performs conversion in DBCS locales (Japanese, Chinese, Korean).
 /// In non-DBCS locales, returns the input unchanged.
-pub fn jis(
-    area: Value,
-    value_format: &ValueFormat,
-) -> Result<Value, Box<dyn Error + Send + Sync>> {
+pub fn jis(area: Value, value_format: &ValueFormat) -> Result<Value, Box<dyn Error + Send + Sync>> {
     if is_dbcs_locale(&value_format.language) {
-        process_area_string_to_string(
-            area,
-            value_format,
-            codcel_jis,
-            "JIS",
-        )
+        process_area_string_to_string(area, value_format, codcel_jis, "JIS")
     } else {
         process_area_string_to_string(area, value_format, Ok, "JIS")
     }
@@ -434,12 +407,7 @@ pub fn code(
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     // Excel numbers characters in its platform's character set (see `ValueFormat::character_set`).
     let character_set = CharacterSet::parse(&value_format.character_set);
-    process_area_string_to_int(
-        area,
-        value_format,
-        |text| character_set.code(&text),
-        "CODE",
-    )
+    process_area_string_to_int(area, value_format, |text| character_set.code(&text), "CODE")
 }
 
 /// Excel-compatible `ARRAYTOTEXT` function.
@@ -454,7 +422,7 @@ pub fn array_to_text(
     format: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let array = array.area_of_string( value_format)?;
+    let array = array.area_of_string(value_format)?;
     let format = format.option_bool(value_format)?;
     Ok(Value::String(codcel_array_to_text(array, format)?))
 }
@@ -469,12 +437,7 @@ pub fn clean(
     area: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_string_to_string(
-        area,
-        value_format,
-        codcel_clean,
-        "CLEAN",
-    )
+    process_area_string_to_string(area, value_format, codcel_clean, "CLEAN")
 }
 
 /// Excel-compatible `TRIM` function.
@@ -488,12 +451,7 @@ pub fn trim(
     area: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_string_to_string(
-        area,
-        value_format,
-        codcel_trim,
-        "TRIM",
-    )
+    process_area_string_to_string(area, value_format, codcel_trim, "TRIM")
 }
 
 /// Excel-compatible `DOLLAR` function.
@@ -528,12 +486,7 @@ pub fn uni_char(
     area: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_int_to_string(
-        area,
-        value_format,
-        codcel_uni_char,
-        "UNICHAR",
-    )
+    process_area_int_to_string(area, value_format, codcel_uni_char, "UNICHAR")
 }
 
 /// Excel-compatible `UNICODE` function.
@@ -546,12 +499,7 @@ pub fn unicode(
     area: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_string_to_int(
-        area,
-        value_format,
-        codcel_unicode,
-        "UNICODE",
-    )
+    process_area_string_to_int(area, value_format, codcel_unicode, "UNICODE")
 }
 
 /// Excel-compatible `EXACT` function.
@@ -566,12 +514,7 @@ pub fn exact(
     text2: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_string_multi_to_bool(
-        vec![area, text2],
-        value_format,
-        "EXACT",
-        codcel_exact_vec,
-    )
+    process_area_string_multi_to_bool(vec![area, text2], value_format, "EXACT", codcel_exact_vec)
 }
 
 /// Excel-compatible `LOWER` function.
@@ -584,12 +527,7 @@ pub fn lower(
     area: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_string_to_string(
-        area,
-        value_format,
-        codcel_lower,
-        "LOWER",
-    )
+    process_area_string_to_string(area, value_format, codcel_lower, "LOWER")
 }
 
 /// Excel-compatible `UPPER` function.
@@ -602,12 +540,7 @@ pub fn upper(
     area: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_string_to_string(
-        area,
-        value_format,
-        codcel_upper,
-        "UPPER",
-    )
+    process_area_string_to_string(area, value_format, codcel_upper, "UPPER")
 }
 
 /// Excel-compatible `VALUE` function.
@@ -898,29 +831,33 @@ pub fn text(
         return crate::area::map_cells(vec![value, format_string], |args| {
             // One cell's TEXT, which comes back as a one-cell area: the cell's value is its value.
             match text(args[0].clone(), args[1].clone(), value_format)? {
-                Value::AreaValue(rows) if rows.len() == 1 && rows[0].len() == 1 => Ok(rows[0][0].clone()),
+                Value::AreaValue(rows) if rows.len() == 1 && rows[0].len() == 1 => {
+                    Ok(rows[0][0].clone())
+                }
                 other => Ok(other),
             }
         });
     }
     // A blank with a text format ("@") shows as nothing; with a number format it is 0.
-    if matches!(value, Value::None) && format_string.string(value_format).is_ok_and(|f| f.contains('@')) {
+    if matches!(value, Value::None)
+        && format_string
+            .string(value_format)
+            .is_ok_and(|f| f.contains('@'))
+    {
         return Ok(Value::String(String::new()));
     }
     // Text that isn't a number comes back unchanged (=TEXT("x", "0.00") is "x").
     if let Value::String(text) = &value {
-        let has_text_section = format_string.string(value_format).is_ok_and(|f| f.contains('@'));
+        let has_text_section = format_string
+            .string(value_format)
+            .is_ok_and(|f| f.contains('@'));
         if !has_text_section && Value::String(text.clone()).f64(value_format).is_err() {
             return Ok(Value::String(text.clone()));
         }
     }
-    process_area_float_string_to_string(
-        value,
-        format_string,
-        value_format,
-        "TEXT",
-        |v, s| codcel_text(v, s, value_format),
-    )
+    process_area_float_string_to_string(value, format_string, value_format, "TEXT", |v, s| {
+        codcel_text(v, s, value_format)
+    })
 }
 
 /// Excel-compatible `NUMBERVALUE` function.
@@ -978,12 +915,7 @@ pub fn proper(
     area: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_string_to_string(
-        area,
-        value_format,
-        codcel_proper,
-        "PROPER",
-    )
+    process_area_string_to_string(area, value_format, codcel_proper, "PROPER")
 }
 
 /// Excel-compatible `PHONETIC` function.
@@ -997,12 +929,7 @@ pub fn phonetic(
     area: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_string_to_string(
-        area,
-        value_format,
-        codcel_phonetic,
-        "PHONETIC",
-    )
+    process_area_string_to_string(area, value_format, codcel_phonetic, "PHONETIC")
 }
 
 /// Excel-compatible `REPT` function.
@@ -1017,13 +944,7 @@ pub fn rept(
     number_times: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_string_int_to_string(
-        text,
-        number_times,
-        value_format,
-        "REPT",
-        codcel_rept,
-    )
+    process_area_string_int_to_string(text, number_times, value_format, "REPT", codcel_rept)
 }
 
 /// Excel-compatible `FIXED` function.
@@ -1062,13 +983,7 @@ pub fn left(
     num_chars: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_string_opt_int_to_string(
-        text,
-        num_chars,
-        value_format,
-        "LEFT",
-        codcel_left,
-    )
+    process_area_string_opt_int_to_string(text, num_chars, value_format, "LEFT", codcel_left)
 }
 
 /// Excel-compatible `LEFTB` function.
@@ -1086,13 +1001,7 @@ pub fn leftb(
     num_bytes: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_string_opt_int_to_string(
-        text,
-        num_bytes,
-        value_format,
-        "LEFTB",
-        codcel_leftb,
-    )
+    process_area_string_opt_int_to_string(text, num_bytes, value_format, "LEFTB", codcel_leftb)
 }
 
 /// Excel-compatible `RIGHT` function.
@@ -1107,13 +1016,7 @@ pub fn right(
     num_chars: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_string_opt_int_to_string(
-        text,
-        num_chars,
-        value_format,
-        "RIGHT",
-        codcel_right,
-    )
+    process_area_string_opt_int_to_string(text, num_chars, value_format, "RIGHT", codcel_right)
 }
 
 /// Excel-compatible `RIGHTB` function.
@@ -1131,13 +1034,7 @@ pub fn rightb(
     num_bytes: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_string_opt_int_to_string(
-        text,
-        num_bytes,
-        value_format,
-        "RIGHTB",
-        codcel_rightb,
-    )
+    process_area_string_opt_int_to_string(text, num_bytes, value_format, "RIGHTB", codcel_rightb)
 }
 
 /// Excel-compatible `TEXTAFTER` function.
@@ -1271,9 +1168,6 @@ pub fn value_to_text(
 /// - `_value_format`: (unused) locale-specific formatting settings.
 ///
 /// Returns the text value if input is text, otherwise returns an empty string.
-pub fn t(
-    value: Value,
-    _value_format: &ValueFormat,
-) -> Result<Value, Box<dyn Error + Send + Sync>> {
+pub fn t(value: Value, _value_format: &ValueFormat) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_value_to_string(value, "T", codcel_t)
 }

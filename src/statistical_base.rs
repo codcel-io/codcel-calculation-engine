@@ -4,6 +4,10 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
+use crate::aggregate_args::{
+    collect_cell_pairs, collect_number_pairs, collect_numbers, collect_numbers_a,
+    collect_numbers_in_ref, for_each_number, ArgPolicy,
+};
 use crate::area::{
     process_area_float_bool_to_float, process_area_float_float_bool_to_float,
     process_area_float_float_float_bool_to_float,
@@ -106,7 +110,6 @@ use crate::statistical::codcel_z_dot_test::codcel_z_dot_test;
 use crate::value::{area_f64, flatten_value_to_vec_f64, vec_f64, Value};
 use crate::value_format::ValueFormat;
 use std::error::Error;
-use crate::aggregate_args::{collect_cell_pairs, collect_number_pairs, collect_numbers, collect_numbers_a, for_each_number, ArgPolicy, collect_numbers_in_ref};
 
 // Probability Distributions (29 functions)
 
@@ -443,16 +446,8 @@ pub fn f_inv_rt(
 /// - `x`: value at which to evaluate the gamma function.
 ///
 /// Returns `Γ(x)`. Returns an error if `x` is zero or a negative integer.
-pub fn gamma(
-    x: Value,
-    value_format: &ValueFormat,
-) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_float_multi_to_float(
-        vec![x],
-        value_format,
-        "GAMMA",
-        codcel_gamma_vec,
-    )
+pub fn gamma(x: Value, value_format: &ValueFormat) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    process_area_float_multi_to_float(vec![x], value_format, "GAMMA", codcel_gamma_vec)
 }
 
 /// Excel-compatible `GAMMA.DIST` function.
@@ -511,12 +506,7 @@ pub fn gamma_ln(
     x: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_float_multi_to_float(
-        vec![x],
-        value_format,
-        "GAMMALN",
-        codcel_gamma_ln_vec,
-    )
+    process_area_float_multi_to_float(vec![x], value_format, "GAMMALN", codcel_gamma_ln_vec)
 }
 
 /// Excel-compatible `GAMMALN.PRECISE` function.
@@ -787,7 +777,12 @@ pub fn correl(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let (x, y) = collect_number_pairs(&x, &y, &ArgPolicy::new("CORREL", strict_type_conversion), value_format)?;
+    let (x, y) = collect_number_pairs(
+        &x,
+        &y,
+        &ArgPolicy::new("CORREL", strict_type_conversion),
+        value_format,
+    )?;
     Ok(Value::F64(codcel_correl(x, y)?))
 }
 
@@ -805,7 +800,12 @@ pub fn covariance_p(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let (x, y) = collect_number_pairs(&x, &y, &ArgPolicy::new("COVARIANCE.P", strict_type_conversion), value_format)?;
+    let (x, y) = collect_number_pairs(
+        &x,
+        &y,
+        &ArgPolicy::new("COVARIANCE.P", strict_type_conversion),
+        value_format,
+    )?;
     Ok(Value::F64(codcel_covariance_p(x, y)?))
 }
 
@@ -823,7 +823,12 @@ pub fn covariance_s(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let (x, y) = collect_number_pairs(&x, &y, &ArgPolicy::new("COVARIANCE.S", strict_type_conversion), value_format)?;
+    let (x, y) = collect_number_pairs(
+        &x,
+        &y,
+        &ArgPolicy::new("COVARIANCE.S", strict_type_conversion),
+        value_format,
+    )?;
     Ok(Value::F64(codcel_covariance_s(x, y)?))
 }
 
@@ -843,7 +848,12 @@ pub fn forecast(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let (known_ys, known_xs) = collect_number_pairs(&known_ys, &known_xs, &ArgPolicy::new("FORECAST", strict_type_conversion).numbered_from(2), value_format)?;
+    let (known_ys, known_xs) = collect_number_pairs(
+        &known_ys,
+        &known_xs,
+        &ArgPolicy::new("FORECAST", strict_type_conversion).numbered_from(2),
+        value_format,
+    )?;
     let x = x.f64(value_format)?;
     Ok(Value::F64(codcel_forecast(x, known_ys, known_xs)?))
 }
@@ -866,7 +876,12 @@ pub fn forecast_linear(
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     // FORECAST.LINEAR is the newer version of FORECAST, it is exactly the same
     let x = x.f64(value_format)?;
-    let (known_ys, known_xs) = collect_number_pairs(&known_ys, &known_xs, &ArgPolicy::new("FORECAST.LINEAR", strict_type_conversion).numbered_from(2), value_format)?;
+    let (known_ys, known_xs) = collect_number_pairs(
+        &known_ys,
+        &known_xs,
+        &ArgPolicy::new("FORECAST.LINEAR", strict_type_conversion).numbered_from(2),
+        value_format,
+    )?;
     Ok(Value::F64(codcel_forecast(x, known_ys, known_xs)?))
 }
 
@@ -889,7 +904,12 @@ pub fn forecast_ets(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let (values, timeline) = ets_points(&values, &timeline, &ArgPolicy::new("FORECAST.ETS", strict_type_conversion).numbered_from(2), value_format)?;
+    let (values, timeline) = ets_points(
+        &values,
+        &timeline,
+        &ArgPolicy::new("FORECAST.ETS", strict_type_conversion).numbered_from(2),
+        value_format,
+    )?;
     let target_date = target_date.f64(value_format)?;
     let seasonality = seasonality.option_i32(value_format)?;
     let data_completion = data_completion.option_i32(value_format)?;
@@ -942,7 +962,12 @@ pub fn forecast_ets_confint(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let (values, timeline) = ets_points(&values, &timeline, &ArgPolicy::new("FORECAST.ETS.CONFINT", strict_type_conversion).numbered_from(2), value_format)?;
+    let (values, timeline) = ets_points(
+        &values,
+        &timeline,
+        &ArgPolicy::new("FORECAST.ETS.CONFINT", strict_type_conversion).numbered_from(2),
+        value_format,
+    )?;
     let target_date = target_date.f64(value_format)?;
     let confidence_level = confidence_level.option_f64(value_format)?;
     let seasonality = seasonality.option_i32(value_format)?;
@@ -974,7 +999,12 @@ pub fn forecast_ets_seasonality(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let (values, timeline) = ets_points(&values, &timeline, &ArgPolicy::new("FORECAST.ETS.SEASONALITY", strict_type_conversion), value_format)?;
+    let (values, timeline) = ets_points(
+        &values,
+        &timeline,
+        &ArgPolicy::new("FORECAST.ETS.SEASONALITY", strict_type_conversion),
+        value_format,
+    )?;
     let data_completion = data_completion.option_i32(value_format)?;
     let aggregation = aggregation.option_i32(value_format)?;
     Ok(Value::I32(codcel_forecast_ets_seasonality(
@@ -1005,7 +1035,12 @@ pub fn forecast_ets_stat(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let (values, timeline) = ets_points(&values, &timeline, &ArgPolicy::new("FORECAST.ETS.STAT", strict_type_conversion), value_format)?;
+    let (values, timeline) = ets_points(
+        &values,
+        &timeline,
+        &ArgPolicy::new("FORECAST.ETS.STAT", strict_type_conversion),
+        value_format,
+    )?;
     let stat_type = stat_type.i32(value_format)?;
     let seasonality = seasonality.option_i32(value_format)?;
     let data_completion = data_completion.option_i32(value_format)?;
@@ -1037,8 +1072,8 @@ pub fn growth(
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let const_b = const_b.option_bool(value_format)?;
-    let known_x = known_x.option_area_of_f64( value_format)?;
-    let new_x = new_x.option_area_of_f64( value_format)?;
+    let known_x = known_x.option_area_of_f64(value_format)?;
+    let new_x = new_x.option_area_of_f64(value_format)?;
 
     let known_y_flattened = flatten_value_to_vec_f64(known_y, value_format)?;
     let known_x_flattened = known_x.map(|value| {
@@ -1082,9 +1117,18 @@ pub fn intercept(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let (known_ys, known_xs) = collect_number_pairs(&known_ys, &known_xs, &ArgPolicy::new("INTERCEPT", strict_type_conversion), value_format)?;
+    let (known_ys, known_xs) = collect_number_pairs(
+        &known_ys,
+        &known_xs,
+        &ArgPolicy::new("INTERCEPT", strict_type_conversion),
+        value_format,
+    )?;
     Ok(Value::F64(codcel_intercept(known_ys, known_xs)?))
 }
+
+/// The y-values and the x-values of a regression, as [`regression_inputs`] returns them: the
+/// x-values with one observation per row, or None when the call left them out.
+type RegressionInputs = (Vec<f64>, Option<Vec<Vec<f64>>>);
 
 /// The y-values and x-values of a LINEST or LOGEST call, the x-values with one observation per
 /// row and one independent variable per column, as `codcel_linest` takes them.
@@ -1095,7 +1139,7 @@ fn regression_inputs(
     known_ys: Value,
     known_xs: Value,
     value_format: &ValueFormat,
-) -> Result<(Vec<f64>, Option<Vec<Vec<f64>>>), Box<dyn Error + Send + Sync>> {
+) -> Result<RegressionInputs, Box<dyn Error + Send + Sync>> {
     let ys_is_a_row =
         matches!(&known_ys, Value::AreaValue(rows) if rows.len() == 1 && rows[0].len() > 1);
     let known_ys = known_ys.to_flatterned_vec_f64(value_format)?;
@@ -1180,7 +1224,12 @@ pub fn pearson(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let (array1, array2) = collect_number_pairs(&array1, &array2, &ArgPolicy::new("PEARSON", strict_type_conversion), value_format)?;
+    let (array1, array2) = collect_number_pairs(
+        &array1,
+        &array2,
+        &ArgPolicy::new("PEARSON", strict_type_conversion),
+        value_format,
+    )?;
     Ok(Value::F64(codcel_pearson(array1, array2)?))
 }
 
@@ -1198,7 +1247,12 @@ pub fn rsq(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let (known_ys, known_xs) = collect_number_pairs(&known_ys, &known_xs, &ArgPolicy::new("RSQ", strict_type_conversion), value_format)?;
+    let (known_ys, known_xs) = collect_number_pairs(
+        &known_ys,
+        &known_xs,
+        &ArgPolicy::new("RSQ", strict_type_conversion),
+        value_format,
+    )?;
     Ok(Value::F64(codcel_rsq(known_ys, known_xs)?))
 }
 
@@ -1216,7 +1270,12 @@ pub fn slope(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let (known_ys, known_xs) = collect_number_pairs(&known_ys, &known_xs, &ArgPolicy::new("SLOPE", strict_type_conversion), value_format)?;
+    let (known_ys, known_xs) = collect_number_pairs(
+        &known_ys,
+        &known_xs,
+        &ArgPolicy::new("SLOPE", strict_type_conversion),
+        value_format,
+    )?;
     Ok(Value::F64(codcel_slope(known_ys, known_xs)?))
 }
 
@@ -1234,7 +1293,12 @@ pub fn steyx(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let (known_ys, known_xs) = collect_number_pairs(&known_ys, &known_xs, &ArgPolicy::new("STEYX", strict_type_conversion), value_format)?;
+    let (known_ys, known_xs) = collect_number_pairs(
+        &known_ys,
+        &known_xs,
+        &ArgPolicy::new("STEYX", strict_type_conversion),
+        value_format,
+    )?;
     Ok(Value::F64(codcel_steyx(known_ys, known_xs)?))
 }
 
@@ -1255,7 +1319,7 @@ pub fn trend(
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let known_y = known_y.to_flatterned_vec_f64(value_format)?;
 
-    let known_x = known_x.option_area_of_f64( value_format)?;
+    let known_x = known_x.option_area_of_f64(value_format)?;
     let known_x_flattened = known_x.map(|value| {
         value
             .iter()
@@ -1263,7 +1327,7 @@ pub fn trend(
             .collect::<Vec<f64>>()
     });
 
-    let new_x = new_x.option_area_of_f64( value_format)?;
+    let new_x = new_x.option_area_of_f64(value_format)?;
     let new_x_flattened = new_x.map(|value| {
         value
             .iter()
@@ -1296,10 +1360,15 @@ pub fn average(
     // over long ranges.
     let mut sum = CompensatedSum::new();
     let mut count: usize = 0;
-    for_each_number(&values, &ArgPolicy::new("AVERAGE", strict_type_conversion), value_format, |n| {
-        sum.add(n);
-        count += 1;
-    })?;
+    for_each_number(
+        &values,
+        &ArgPolicy::new("AVERAGE", strict_type_conversion),
+        value_format,
+        |n| {
+            sum.add(n);
+            count += 1;
+        },
+    )?;
     if count == 0 {
         // Excel: AVERAGE of no numbers is #DIV/0!.
         return Err(err_to_box(ExcelError::Div0));
@@ -1323,7 +1392,9 @@ pub fn average_a(
         // Excel: AVERAGEA of no values is #DIV/0!.
         return Err(err_to_box(ExcelError::Div0));
     }
-    Ok(Value::F64(numbers.iter().compensated_sum() / numbers.len() as f64))
+    Ok(Value::F64(
+        numbers.iter().compensated_sum() / numbers.len() as f64,
+    ))
 }
 
 /// Excel-compatible `MAXA` function.
@@ -1339,7 +1410,9 @@ pub fn maxa(
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let numbers = collect_numbers_a(&values, "MAXA", value_format)?;
     // Excel gives 0 when there are no values.
-    Ok(Value::F64(numbers.into_iter().reduce(f64::max).unwrap_or(0.0)))
+    Ok(Value::F64(
+        numbers.into_iter().reduce(f64::max).unwrap_or(0.0),
+    ))
 }
 
 /// Excel-compatible `MINA` function.
@@ -1355,7 +1428,9 @@ pub fn mina(
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let numbers = collect_numbers_a(&values, "MINA", value_format)?;
     // Excel gives 0 when there are no values.
-    Ok(Value::F64(numbers.into_iter().reduce(f64::min).unwrap_or(0.0)))
+    Ok(Value::F64(
+        numbers.into_iter().reduce(f64::min).unwrap_or(0.0),
+    ))
 }
 
 /// Excel-compatible `AVEDEV` function.
@@ -1370,7 +1445,11 @@ pub fn ave_dev(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let numbers = collect_numbers(&values, &ArgPolicy::new("AVEDEV", strict_type_conversion), value_format)?;
+    let numbers = collect_numbers(
+        &values,
+        &ArgPolicy::new("AVEDEV", strict_type_conversion),
+        value_format,
+    )?;
     if numbers.is_empty() {
         // Excel: AVEDEV of no numbers is #NUM!.
         return Err(err_to_box(ExcelError::Num));
@@ -1442,7 +1521,12 @@ pub fn chisq_test(
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     // The positions where both ranges hold a number; the others are skipped.
-    let (observed, expected) = collect_number_pairs(&actual_range, &expected_range, &ArgPolicy::new("CHISQ.TEST", strict_type_conversion), value_format)?;
+    let (observed, expected) = collect_number_pairs(
+        &actual_range,
+        &expected_range,
+        &ArgPolicy::new("CHISQ.TEST", strict_type_conversion),
+        value_format,
+    )?;
     let actual_area = actual_range.into_area_of_value()?;
 
     // Use original range dimensions for degrees of freedom
@@ -1512,16 +1596,8 @@ pub fn f_dot_test(
 /// Returns `0.5 * ln((1 + x) / (1 - x))`, useful for hypothesis testing on correlation coefficients.
 ///
 /// Returns an error if `x` <= -1 or `x` >= 1.
-pub fn fisher(
-    x: Value,
-    value_format: &ValueFormat,
-) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_float_multi_to_float(
-        vec![x],
-        value_format,
-        "FISHER",
-        codcel_fischer_vec,
-    )
+pub fn fisher(x: Value, value_format: &ValueFormat) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    process_area_float_multi_to_float(vec![x], value_format, "FISHER", codcel_fischer_vec)
 }
 
 /// Excel-compatible `FISHERINV` function.
@@ -1533,12 +1609,7 @@ pub fn fisher_inv(
     y: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_float_multi_to_float(
-        vec![y],
-        value_format,
-        "FISHERINV",
-        codcel_fischer_inv_vec,
-    )
+    process_area_float_multi_to_float(vec![y], value_format, "FISHERINV", codcel_fischer_inv_vec)
 }
 
 /// Excel-compatible `FREQUENCY` function.
@@ -1569,16 +1640,8 @@ pub fn frequency(
 /// - `z`: value for which to compute the probability.
 ///
 /// Returns `NORM.S.DIST(z, TRUE) - 0.5`, the area under the standard normal curve from 0 to z.
-pub fn gauss(
-    z: Value,
-    value_format: &ValueFormat,
-) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_float_multi_to_float(
-        vec![z],
-        value_format,
-        "GAUSS",
-        codcel_gauss_vec,
-    )
+pub fn gauss(z: Value, value_format: &ValueFormat) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    process_area_float_multi_to_float(vec![z], value_format, "GAUSS", codcel_gauss_vec)
 }
 
 /// Excel-compatible `GEOMEAN` function.
@@ -1593,7 +1656,11 @@ pub fn geo_mean(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let values = collect_numbers(&values, &ArgPolicy::new("GEOMEAN", strict_type_conversion), value_format)?;
+    let values = collect_numbers(
+        &values,
+        &ArgPolicy::new("GEOMEAN", strict_type_conversion),
+        value_format,
+    )?;
     Ok(Value::F64(codcel_geo_mean(values)?))
 }
 
@@ -1609,7 +1676,11 @@ pub fn har_mean(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let values = collect_numbers(&values, &ArgPolicy::new("HARMEAN", strict_type_conversion), value_format)?;
+    let values = collect_numbers(
+        &values,
+        &ArgPolicy::new("HARMEAN", strict_type_conversion),
+        value_format,
+    )?;
     Ok(Value::F64(codcel_har_mean(values)?))
 }
 
@@ -1625,7 +1696,11 @@ pub fn kurt(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let values = collect_numbers(&values, &ArgPolicy::new("KURT", strict_type_conversion), value_format)?;
+    let values = collect_numbers(
+        &values,
+        &ArgPolicy::new("KURT", strict_type_conversion),
+        value_format,
+    )?;
     Ok(Value::F64(codcel_kurt(values)?))
 }
 
@@ -1641,7 +1716,11 @@ pub fn large(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let array = collect_numbers_in_ref(&array, &ArgPolicy::new("LARGE", strict_type_conversion), value_format)?;
+    let array = collect_numbers_in_ref(
+        &array,
+        &ArgPolicy::new("LARGE", strict_type_conversion),
+        value_format,
+    )?;
     let k = k.i32(value_format)?;
 
     Ok(Value::F64(codcel_large(array, k)?))
@@ -1659,7 +1738,11 @@ pub fn median(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let values = collect_numbers(&values, &ArgPolicy::new("MEDIAN", strict_type_conversion), value_format)?;
+    let values = collect_numbers(
+        &values,
+        &ArgPolicy::new("MEDIAN", strict_type_conversion),
+        value_format,
+    )?;
     Ok(Value::F64(codcel_median(values)?))
 }
 
@@ -1675,7 +1758,11 @@ pub fn mode_sngl(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let values = collect_numbers(&values, &ArgPolicy::new("MODE.SNGL", strict_type_conversion), value_format)?;
+    let values = collect_numbers(
+        &values,
+        &ArgPolicy::new("MODE.SNGL", strict_type_conversion),
+        value_format,
+    )?;
     Ok(Value::F64(codcel_mode_sngl(values)?))
 }
 
@@ -1691,7 +1778,11 @@ pub fn mode_mult(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let values = collect_numbers(&values, &ArgPolicy::new("MODE.MULT", strict_type_conversion), value_format)?;
+    let values = collect_numbers(
+        &values,
+        &ArgPolicy::new("MODE.MULT", strict_type_conversion),
+        value_format,
+    )?;
     let result = vec_f64(codcel_mode_mult(values)?);
     Ok(result)
 }
@@ -1710,7 +1801,11 @@ pub fn percent_rank_exc(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let array = collect_numbers_in_ref(&array, &ArgPolicy::new("PERCENTRANK.EXC", strict_type_conversion), value_format)?;
+    let array = collect_numbers_in_ref(
+        &array,
+        &ArgPolicy::new("PERCENTRANK.EXC", strict_type_conversion),
+        value_format,
+    )?;
     let x = x.f64(value_format)?;
     let significance = significance.option_i32(value_format)?;
     Ok(Value::F64(codcel_percent_rank_exc(array, x, significance)?))
@@ -1730,7 +1825,11 @@ pub fn percent_rank_inc(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let array = collect_numbers_in_ref(&array, &ArgPolicy::new("PERCENTRANK.INC", strict_type_conversion), value_format)?;
+    let array = collect_numbers_in_ref(
+        &array,
+        &ArgPolicy::new("PERCENTRANK.INC", strict_type_conversion),
+        value_format,
+    )?;
     let x = x.f64(value_format)?;
     let significance = significance.option_i32(value_format)?;
     Ok(Value::F64(codcel_percent_rank_inc(array, x, significance)?))
@@ -1748,7 +1847,11 @@ pub fn percentile_exc(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let array = collect_numbers_in_ref(&array, &ArgPolicy::new("PERCENTILE.EXC", strict_type_conversion), value_format)?;
+    let array = collect_numbers_in_ref(
+        &array,
+        &ArgPolicy::new("PERCENTILE.EXC", strict_type_conversion),
+        value_format,
+    )?;
     let k = k.f64(value_format)?;
     Ok(Value::F64(codcel_percentile_exc(array, k)?))
 }
@@ -1765,7 +1868,11 @@ pub fn percentile_inc(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let array = collect_numbers_in_ref(&array, &ArgPolicy::new("PERCENTILE.INC", strict_type_conversion), value_format)?;
+    let array = collect_numbers_in_ref(
+        &array,
+        &ArgPolicy::new("PERCENTILE.INC", strict_type_conversion),
+        value_format,
+    )?;
     let k = k.f64(value_format)?;
     Ok(Value::F64(codcel_percentile_inc(array, k)?))
 }
@@ -1775,16 +1882,8 @@ pub fn percentile_inc(
 /// - `x`: value at which to evaluate the density function.
 ///
 /// Returns `(1/√(2π)) * e^(-x²/2)`, the probability density at `x`.
-pub fn phi(
-    x: Value,
-    value_format: &ValueFormat,
-) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_float_multi_to_float(
-        vec![x],
-        value_format,
-        "PHI",
-        codcel_phi_vec,
-    )
+pub fn phi(x: Value, value_format: &ValueFormat) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    process_area_float_multi_to_float(vec![x], value_format, "PHI", codcel_phi_vec)
 }
 
 /// Excel-compatible `PROB` function.
@@ -1803,7 +1902,12 @@ pub fn prob(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let (values, probabilities) = collect_number_pairs(&values, &probabilities, &ArgPolicy::new("PROB", strict_type_conversion), value_format)?;
+    let (values, probabilities) = collect_number_pairs(
+        &values,
+        &probabilities,
+        &ArgPolicy::new("PROB", strict_type_conversion),
+        value_format,
+    )?;
     let lower_limit = lower_limit.f64(value_format)?;
     let upper_limit = upper_limit.option_f64(value_format)?;
     Ok(Value::F64(codcel_prob(
@@ -1826,7 +1930,11 @@ pub fn quartile_exc(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let values = collect_numbers_in_ref(&values, &ArgPolicy::new("QUARTILE.EXC", strict_type_conversion), value_format)?;
+    let values = collect_numbers_in_ref(
+        &values,
+        &ArgPolicy::new("QUARTILE.EXC", strict_type_conversion),
+        value_format,
+    )?;
     let quart = quart.i32(value_format)?;
     Ok(Value::F64(codcel_quartile_exc(values, quart)?))
 }
@@ -1843,7 +1951,11 @@ pub fn quartile_inc(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let values = collect_numbers_in_ref(&values, &ArgPolicy::new("QUARTILE.INC", strict_type_conversion), value_format)?;
+    let values = collect_numbers_in_ref(
+        &values,
+        &ArgPolicy::new("QUARTILE.INC", strict_type_conversion),
+        value_format,
+    )?;
     let quart = quart.i32(value_format)?;
     Ok(Value::F64(codcel_quartile_inc(values, quart)?))
 }
@@ -1863,7 +1975,11 @@ pub fn rank_avg(
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let value = value.f64(value_format)?;
-    let values = collect_numbers_in_ref(&values, &ArgPolicy::new("RANK.AVG", strict_type_conversion), value_format)?;
+    let values = collect_numbers_in_ref(
+        &values,
+        &ArgPolicy::new("RANK.AVG", strict_type_conversion),
+        value_format,
+    )?;
     let order = order.option_bool(value_format)?;
 
     Ok(Value::F64(codcel_rank_avg(value, values, order)?))
@@ -1884,7 +2000,11 @@ pub fn rank_eq(
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let value = value.f64(value_format)?;
-    let values = collect_numbers_in_ref(&values, &ArgPolicy::new("RANK.EQ", strict_type_conversion), value_format)?;
+    let values = collect_numbers_in_ref(
+        &values,
+        &ArgPolicy::new("RANK.EQ", strict_type_conversion),
+        value_format,
+    )?;
     let order = order.option_bool(value_format)?;
 
     Ok(Value::I32(codcel_rank_eq(value, values, order)?))
@@ -1902,7 +2022,11 @@ pub fn skew(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let values = collect_numbers(&values, &ArgPolicy::new("SKEW", strict_type_conversion), value_format)?;
+    let values = collect_numbers(
+        &values,
+        &ArgPolicy::new("SKEW", strict_type_conversion),
+        value_format,
+    )?;
     Ok(Value::F64(codcel_skew(values)?))
 }
 
@@ -1918,7 +2042,11 @@ pub fn skew_p(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let values = collect_numbers(&values, &ArgPolicy::new("SKEW.P", strict_type_conversion), value_format)?;
+    let values = collect_numbers(
+        &values,
+        &ArgPolicy::new("SKEW.P", strict_type_conversion),
+        value_format,
+    )?;
     Ok(Value::F64(codcel_skew_p(values)?))
 }
 
@@ -1934,7 +2062,11 @@ pub fn small(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let array = collect_numbers_in_ref(&array, &ArgPolicy::new("SMALL", strict_type_conversion), value_format)?;
+    let array = collect_numbers_in_ref(
+        &array,
+        &ArgPolicy::new("SMALL", strict_type_conversion),
+        value_format,
+    )?;
     let k = k.i32(value_format)?;
 
     Ok(Value::F64(codcel_small(array, k)?))
@@ -1973,7 +2105,11 @@ pub fn st_dev_dot_p(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let values = collect_numbers(&values, &ArgPolicy::new("STDEV.P", strict_type_conversion), value_format)?;
+    let values = collect_numbers(
+        &values,
+        &ArgPolicy::new("STDEV.P", strict_type_conversion),
+        value_format,
+    )?;
     Ok(Value::F64(codcel_st_dev_dot_p(values)?))
 }
 
@@ -1989,7 +2125,11 @@ pub fn st_dev_s(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let values = collect_numbers(&values, &ArgPolicy::new("STDEV.S", strict_type_conversion), value_format)?;
+    let values = collect_numbers(
+        &values,
+        &ArgPolicy::new("STDEV.S", strict_type_conversion),
+        value_format,
+    )?;
     Ok(Value::F64(codcel_st_dev_s(values)?))
 }
 
@@ -2008,7 +2148,8 @@ pub fn stdeva(
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     if values.is_empty() {
         return Err(
-            "#DIV/0! STDEVA: At least two values are required to calculate standard deviation.".into(),
+            "#DIV/0! STDEVA: At least two values are required to calculate standard deviation."
+                .into(),
         );
     }
 
@@ -2032,7 +2173,8 @@ pub fn stdevpa(
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     if values.is_empty() {
         return Err(
-            "#DIV/0! STDEVPA: At least one value is required to calculate standard deviation.".into(),
+            "#DIV/0! STDEVPA: At least one value is required to calculate standard deviation."
+                .into(),
         );
     }
 
@@ -2117,7 +2259,11 @@ pub(crate) fn t_test_arrays(
     } else {
         Ok((
             collect_numbers_in_ref(array1, policy, value_format)?,
-            collect_numbers_in_ref(array2, &policy.numbered_from(policy.first_argument + 1), value_format)?,
+            collect_numbers_in_ref(
+                array2,
+                &policy.numbered_from(policy.first_argument + 1),
+                value_format,
+            )?,
         ))
     }
 }
@@ -2140,7 +2286,13 @@ pub fn t_dot_test(
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let tails = tails.i32(value_format)?;
     let type_value = type_value.i32(value_format)?;
-    let (array1, array2) = t_test_arrays(&array1, &array2, type_value, &ArgPolicy::new("T.TEST", strict_type_conversion), value_format)?;
+    let (array1, array2) = t_test_arrays(
+        &array1,
+        &array2,
+        type_value,
+        &ArgPolicy::new("T.TEST", strict_type_conversion),
+        value_format,
+    )?;
 
     Ok(Value::F64(codcel_t_dot_test(
         array1, array2, tails, type_value,
@@ -2161,7 +2313,11 @@ pub fn trim_mean(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let data = collect_numbers_in_ref(&data, &ArgPolicy::new("TRIMMEAN", strict_type_conversion), value_format)?;
+    let data = collect_numbers_in_ref(
+        &data,
+        &ArgPolicy::new("TRIMMEAN", strict_type_conversion),
+        value_format,
+    )?;
     let percent = percent.f64(value_format)?;
 
     Ok(Value::F64(codcel_trim_mean(data, percent)?))
@@ -2179,7 +2335,11 @@ pub fn var_dot_p(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let values = collect_numbers(&values, &ArgPolicy::new("VAR.P", strict_type_conversion), value_format)?;
+    let values = collect_numbers(
+        &values,
+        &ArgPolicy::new("VAR.P", strict_type_conversion),
+        value_format,
+    )?;
     Ok(Value::F64(codcel_var_dot_p(values)?))
 }
 
@@ -2195,7 +2355,11 @@ pub fn var_p(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let values = collect_numbers(&values, &ArgPolicy::new("VARP", strict_type_conversion), value_format)?;
+    let values = collect_numbers(
+        &values,
+        &ArgPolicy::new("VARP", strict_type_conversion),
+        value_format,
+    )?;
     Ok(Value::F64(codcel_var_p(values)?))
 }
 
@@ -2211,7 +2375,11 @@ pub fn var_s(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let values = collect_numbers(&values, &ArgPolicy::new("VAR.S", strict_type_conversion), value_format)?;
+    let values = collect_numbers(
+        &values,
+        &ArgPolicy::new("VAR.S", strict_type_conversion),
+        value_format,
+    )?;
     Ok(Value::F64(codcel_var_s(values)?))
 }
 
@@ -2269,7 +2437,11 @@ pub fn z_dot_test(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let data = collect_numbers_in_ref(&data, &ArgPolicy::new("Z.TEST", strict_type_conversion), value_format)?;
+    let data = collect_numbers_in_ref(
+        &data,
+        &ArgPolicy::new("Z.TEST", strict_type_conversion),
+        value_format,
+    )?;
     let hyp_mean = hyp_mean.f64(value_format)?;
     let sigma = sigma.option_f64(value_format)?;
 
@@ -2494,17 +2666,26 @@ mod tests {
             varpa(vec![], &value_format),
         ] {
             let err = result.unwrap_err();
-            assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Div0, "{err}");
+            assert_eq!(
+                ExcelError::from_err(err.as_ref()),
+                ExcelError::Div0,
+                "{err}"
+            );
         }
 
         // =CHISQ.TEST({1;2},{0;2}) divides by the zero expected value
         let err = chisq_test(
             value_area_f64(vec![vec![1.0], vec![2.0]]),
             value_area_f64(vec![vec![0.0], vec![2.0]]),
-            false, &value_format,
+            false,
+            &value_format,
         )
         .unwrap_err();
-        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Div0, "{err}");
+        assert_eq!(
+            ExcelError::from_err(err.as_ref()),
+            ExcelError::Div0,
+            "{err}"
+        );
     }
 }
 
@@ -2545,7 +2726,11 @@ mod range_skipping_tests {
     /// The result with strict off, after checking strict on is `#VALUE!` naming the text.
     fn lenient(name: &str, call: impl Fn(bool) -> R) -> R {
         let strict = call(true).expect_err(name);
-        assert_eq!(ExcelError::from_err(strict.as_ref()), ExcelError::Value, "{name}: {strict}");
+        assert_eq!(
+            ExcelError::from_err(strict.as_ref()),
+            ExcelError::Value,
+            "{name}: {strict}"
+        );
         assert!(strict.to_string().contains("\"x\""), "{name}: {strict}");
         call(false)
     }
@@ -2553,12 +2738,19 @@ mod range_skipping_tests {
     fn assert_number(name: &str, call: impl Fn(bool) -> R, expected: f64) {
         let value = lenient(name, call).unwrap_or_else(|e| panic!("{name}: {e}"));
         let actual = value.f64(&fmt()).unwrap();
-        assert!((actual - expected).abs() < 1e-12, "{name}: {actual} != {expected}");
+        assert!(
+            (actual - expected).abs() < 1e-12,
+            "{name}: {actual} != {expected}"
+        );
     }
 
     fn assert_error(name: &str, call: impl Fn(bool) -> R, expected: ExcelError) {
         let error = lenient(name, call).expect_err(name);
-        assert_eq!(ExcelError::from_err(error.as_ref()), expected, "{name}: {error}");
+        assert_eq!(
+            ExcelError::from_err(error.as_ref()),
+            expected,
+            "{name}: {error}"
+        );
     }
 
     #[test]
@@ -2573,7 +2765,11 @@ mod range_skipping_tests {
         assert_number("COVARIANCE.P", |s| st::covariance_p(w(), w(), s, f), 1.0);
         assert_number("COVARIANCE.S", |s| st::covariance_s(w(), w(), s, f), 2.0);
         assert_number("FORECAST", |s| st::forecast(n(0.0), w(), w(), s, f), 0.0);
-        assert_number("FORECAST.LINEAR", |s| st::forecast_linear(n(0.0), w(), w(), s, f), 0.0);
+        assert_number(
+            "FORECAST.LINEAR",
+            |s| st::forecast_linear(n(0.0), w(), w(), s, f),
+            0.0,
+        );
         assert_number("SUMX2MY2", |s| ab::sum_x2my2(w(), w(), s, f), 0.0);
         assert_number("SUMX2PY2", |s| ab::sum_x2py2(w(), w(), s, f), 20.0);
         assert_number("SUMXMY2", |s| ab::sum_xmy2(w(), w(), s, f), 0.0);
@@ -2585,27 +2781,71 @@ mod range_skipping_tests {
         let f = &fmt();
         assert_number("CHITEST", |s| compat::chi_test(w(), w(), s, f), 1.0);
         assert_number("CHISQ.TEST", |s| st::chisq_test(w(), w(), s, f), 1.0);
-        assert_number("FTEST", |s| compat::f_test(w(), w(), s, f), 0.9999999999999998);
-        assert_number("F.TEST", |s| st::f_dot_test(w(), w(), s, f), 0.9999999999999998);
-        assert_number("ZTEST", |s| compat::z_test(w(), n(0.0), Value::None, s, f), 0.02275013194817919);
-        assert_number("Z.TEST", |s| st::z_dot_test(w(), n(0.0), Value::None, s, f), 0.02275013194817919);
+        assert_number(
+            "FTEST",
+            |s| compat::f_test(w(), w(), s, f),
+            0.9999999999999998,
+        );
+        assert_number(
+            "F.TEST",
+            |s| st::f_dot_test(w(), w(), s, f),
+            0.9999999999999998,
+        );
+        assert_number(
+            "ZTEST",
+            |s| compat::z_test(w(), n(0.0), Value::None, s, f),
+            0.02275013194817919,
+        );
+        assert_number(
+            "Z.TEST",
+            |s| st::z_dot_test(w(), n(0.0), Value::None, s, f),
+            0.02275013194817919,
+        );
         // Tails and type 0 are not allowed.
-        assert_error("TTEST", |s| compat::t_test(w(), w(), n(0.0), n(0.0), s, f), ExcelError::Num);
-        assert_error("T.TEST", |s| st::t_dot_test(w(), w(), n(0.0), n(0.0), s, f), ExcelError::Num);
+        assert_error(
+            "TTEST",
+            |s| compat::t_test(w(), w(), n(0.0), n(0.0), s, f),
+            ExcelError::Num,
+        );
+        assert_error(
+            "T.TEST",
+            |s| st::t_dot_test(w(), w(), n(0.0), n(0.0), s, f),
+            ExcelError::Num,
+        );
     }
 
     #[test]
     fn t_test_pairs_only_the_paired_test() {
         let f = &fmt();
-        let a = || Value::VecValue(vec![n(1.0), n(2.0), Value::String("x".into()), n(4.0), n(8.0)]);
+        let a = || {
+            Value::VecValue(vec![
+                n(1.0),
+                n(2.0),
+                Value::String("x".into()),
+                n(4.0),
+                n(8.0),
+            ])
+        };
         let b = || Value::VecValue(vec![n(2.0), Value::None, n(5.0), n(6.0), n(11.0)]);
         let t_test = crate::statistical::codcel_t_dot_test::codcel_t_dot_test;
         // Paired: (1, 2), (4, 6), (8, 11).
-        let paired = st::t_dot_test(a(), b(), n(2.0), n(1.0), false, f).unwrap().f64(f).unwrap();
-        assert_eq!(paired, t_test(vec![1.0, 4.0, 8.0], vec![2.0, 6.0, 11.0], 2, 1).unwrap());
+        let paired = st::t_dot_test(a(), b(), n(2.0), n(1.0), false, f)
+            .unwrap()
+            .f64(f)
+            .unwrap();
+        assert_eq!(
+            paired,
+            t_test(vec![1.0, 4.0, 8.0], vec![2.0, 6.0, 11.0], 2, 1).unwrap()
+        );
         // Two samples: {1, 2, 4, 8} and {2, 5, 6, 11} each on their own.
-        let two = st::t_dot_test(a(), b(), n(2.0), n(2.0), false, f).unwrap().f64(f).unwrap();
-        assert_eq!(two, t_test(vec![1.0, 2.0, 4.0, 8.0], vec![2.0, 5.0, 6.0, 11.0], 2, 2).unwrap());
+        let two = st::t_dot_test(a(), b(), n(2.0), n(2.0), false, f)
+            .unwrap()
+            .f64(f)
+            .unwrap();
+        assert_eq!(
+            two,
+            t_test(vec![1.0, 2.0, 4.0, 8.0], vec![2.0, 5.0, 6.0, 11.0], 2, 2).unwrap()
+        );
     }
 
     #[test]
@@ -2613,7 +2853,11 @@ mod range_skipping_tests {
         let f = &fmt();
         // PROB(W, dates, 0, 0): the probabilities of the pairs (dates) do not sum to 1.
         let dates = || Value::VecValue((45000..45005).map(|d| n(f64::from(d))).collect());
-        assert_error("PROB", |s| st::prob(w(), dates(), n(0.0), n(0.0), s, f), ExcelError::Num);
+        assert_error(
+            "PROB",
+            |s| st::prob(w(), dates(), n(0.0), n(0.0), s, f),
+            ExcelError::Num,
+        );
         // FREQUENCY(W, {300;400}) reads the data {1, 3}.
         let bins = || Value::VecValue(vec![n(300.0), n(400.0)]);
         let counts = lenient("FREQUENCY", |s| st::frequency(w(), bins(), s, f)).unwrap();
@@ -2621,8 +2865,16 @@ mod range_skipping_tests {
         let none = || Value::None;
         // Excel gives 0 for FORECAST.ETS(0, W, W) and FORECAST.ETS.SEASONALITY(W, W), from the
         // two points with a date, (1, 1) and (3, 3); strict still rejects the text first.
-        assert_number("FORECAST.ETS", |s| st::forecast_ets(n(0.0), w(), w(), none(), none(), none(), s, f), 0.0);
-        assert_number("FORECAST.ETS.SEASONALITY", |s| st::forecast_ets_seasonality(w(), w(), none(), none(), s, f), 0.0);
+        assert_number(
+            "FORECAST.ETS",
+            |s| st::forecast_ets(n(0.0), w(), w(), none(), none(), none(), s, f),
+            0.0,
+        );
+        assert_number(
+            "FORECAST.ETS.SEASONALITY",
+            |s| st::forecast_ets_seasonality(w(), w(), none(), none(), s, f),
+            0.0,
+        );
         // A target inside the timeline has no confidence interval: #NUM!.
         assert_error(
             "FORECAST.ETS.CONFINT",
@@ -2630,7 +2882,11 @@ mod range_skipping_tests {
             ExcelError::Num,
         );
         // The step between the two dates.
-        assert_number("FORECAST.ETS.STAT", |s| st::forecast_ets_stat(w(), w(), n(8.0), none(), none(), none(), s, f), 2.0);
+        assert_number(
+            "FORECAST.ETS.STAT",
+            |s| st::forecast_ets_stat(w(), w(), n(8.0), none(), none(), none(), s, f),
+            2.0,
+        );
     }
 
     #[test]
@@ -2640,14 +2896,34 @@ mod range_skipping_tests {
         let t = || Value::VecValue((1..=5).map(|d| n(f64::from(d))).collect());
         let u = || Value::VecValue((1..=5).map(|d| n(f64::from(2 * d))).collect());
         // =FORECAST.ETS(6, W2:W6, T2:T6) is 3.5 in Excel: the missing values on the line 1..3.
-        assert_number("FORECAST.ETS", |s| st::forecast_ets(n(6.0), w(), t(), none(), none(), none(), s, f), 3.5);
+        assert_number(
+            "FORECAST.ETS",
+            |s| st::forecast_ets(n(6.0), w(), t(), none(), none(), none(), s, f),
+            3.5,
+        );
         // =FORECAST.ETS(6, U2:U6, W2:W6) is 22 in Excel: the points dated 1 and 3, (2, 10).
-        assert_number("FORECAST.ETS", |s| st::forecast_ets(n(6.0), u(), w(), none(), none(), none(), s, f), 22.0);
+        assert_number(
+            "FORECAST.ETS",
+            |s| st::forecast_ets(n(6.0), u(), w(), none(), none(), none(), s, f),
+            22.0,
+        );
         // =FORECAST.ETS.CONFINT(6, W2:W6, T2:T6) and (6, U2:U6, W2:W6) are 0 in Excel.
-        assert_number("FORECAST.ETS.CONFINT", |s| st::forecast_ets_confint(n(6.0), w(), t(), none(), none(), none(), none(), s, f), 0.0);
-        assert_number("FORECAST.ETS.CONFINT", |s| st::forecast_ets_confint(n(6.0), u(), w(), none(), none(), none(), none(), s, f), 0.0);
+        assert_number(
+            "FORECAST.ETS.CONFINT",
+            |s| st::forecast_ets_confint(n(6.0), w(), t(), none(), none(), none(), none(), s, f),
+            0.0,
+        );
+        assert_number(
+            "FORECAST.ETS.CONFINT",
+            |s| st::forecast_ets_confint(n(6.0), u(), w(), none(), none(), none(), none(), s, f),
+            0.0,
+        );
         // =FORECAST.ETS.SEASONALITY(W2:W6, T2:T6) is 0 in Excel.
-        assert_number("FORECAST.ETS.SEASONALITY", |s| st::forecast_ets_seasonality(w(), t(), none(), none(), s, f), 0.0);
+        assert_number(
+            "FORECAST.ETS.SEASONALITY",
+            |s| st::forecast_ets_seasonality(w(), t(), none(), none(), s, f),
+            0.0,
+        );
     }
 
     #[test]
@@ -2656,7 +2932,8 @@ mod range_skipping_tests {
         let none = || Value::None;
         let t = || Value::VecValue((1..=5).map(|d| n(f64::from(d))).collect());
         let u = || Value::VecValue((1..=5).map(|d| n(f64::from(2 * d))).collect());
-        let ets = |target: f64| st::forecast_ets(n(target), u(), t(), none(), none(), none(), false, f);
+        let ets =
+            |target: f64| st::forecast_ets(n(target), u(), t(), none(), none(), none(), false, f);
         // =FORECAST.ETS(0.5, U2:U6, T2:T6) is 1 in Excel, (2.5, ..) 5 and (0.01, ..) 0.02.
         assert!((ets(0.5).unwrap().f64(f).unwrap() - 1.0).abs() < 1e-12);
         assert!((ets(2.5).unwrap().f64(f).unwrap() - 5.0).abs() < 1e-12);
@@ -2667,7 +2944,8 @@ mod range_skipping_tests {
             assert_eq!(ExcelError::from_err(error.as_ref()), ExcelError::Num);
         }
         // =FORECAST.ETS(6, {2}, {1}) is #DIV/0!: one point.
-        let one = st::forecast_ets(n(6.0), n(2.0), n(1.0), none(), none(), none(), false, f).unwrap_err();
+        let one =
+            st::forecast_ets(n(6.0), n(2.0), n(1.0), none(), none(), none(), false, f).unwrap_err();
         assert_eq!(ExcelError::from_err(one.as_ref()), ExcelError::Div0);
     }
 
@@ -2685,7 +2963,10 @@ mod range_skipping_tests {
         assert_eq!(first(st::frequency(t(), bins, false, f).unwrap()), 0.0);
         // =GROWTH(U2:U6, T2:T6) starts 2.382715796334184 in Excel.
         let growth = first(st::growth(u(), t(), Value::None, Value::None, f).unwrap());
-        assert!((growth - 2.382_715_796_334_184).abs() < 1e-14 * 2.4, "{growth}");
+        assert!(
+            (growth - 2.382_715_796_334_184).abs() < 1e-14 * 2.4,
+            "{growth}"
+        );
         // =TREND(U2:U6, T2:T6) starts 2.000000000000001 in Excel.
         let trend = first(st::trend(u(), t(), Value::None, Value::None, f).unwrap());
         assert!((trend - 2.0).abs() < 1e-14, "{trend}");

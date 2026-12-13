@@ -120,7 +120,11 @@ fn perf_functions() {
             drop(black_box(countblank(vec![mixed_area.clone()], &vf)))
         });
         time("MEDIAN", n, || {
-            drop(black_box(median(vec![Value::VecValue(nums.clone())], false, &vf)))
+            drop(black_box(median(
+                vec![Value::VecValue(nums.clone())],
+                false,
+                &vf,
+            )))
         });
         time("SUMPRODUCT", n, || {
             drop(black_box(sum_product(
@@ -258,10 +262,20 @@ fn perf_functions() {
             )))
         });
         time("LARGE", n, || {
-            drop(black_box(large(shuffled_area.clone(), Value::I32(3), false, &vf)))
+            drop(black_box(large(
+                shuffled_area.clone(),
+                Value::I32(3),
+                false,
+                &vf,
+            )))
         });
         time("SMALL", n, || {
-            drop(black_box(small(shuffled_area.clone(), Value::I32(3), false, &vf)))
+            drop(black_box(small(
+                shuffled_area.clone(),
+                Value::I32(3),
+                false,
+                &vf,
+            )))
         });
 
         // Text, over a range and as a scalar.

@@ -137,7 +137,17 @@ mod tests {
 
     #[test]
     fn bit_l_shift_error_kind() {
-        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_bit_l_shift(-1, 1).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
-        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_bit_l_shift(1, 54).unwrap_err().as_ref()), crate::excel_error::ExcelError::Num);
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(
+                super::codcel_bit_l_shift(-1, 1).unwrap_err().as_ref()
+            ),
+            crate::excel_error::ExcelError::Num
+        );
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(
+                super::codcel_bit_l_shift(1, 54).unwrap_err().as_ref()
+            ),
+            crate::excel_error::ExcelError::Num
+        );
     }
 }

@@ -101,7 +101,10 @@ mod tests {
         // is #N/A in Excel: no value repeats
         let values = vec![1.0, 2.0, 3.0, 4.0, 5.0];
         let err = codcel_mode_mult(values).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Na);
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Na
+        );
     }
 
     #[test]

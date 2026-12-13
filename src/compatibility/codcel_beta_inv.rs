@@ -126,14 +126,22 @@ mod tests {
     fn test_beta_inv_zero_probability() {
         // =BETAINV(0, 2, 3) is #NUM! in Excel
         let err = codcel_beta_inv(0.0, 2.0, 3.0, None, None).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Num,
+            "{err}"
+        );
     }
 
     #[test]
     fn test_beta_inv_one_probability() {
         // =BETAINV(1, 2, 3) is #NUM! in Excel
         let err = codcel_beta_inv(1.0, 2.0, 3.0, None, None).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Num,
+            "{err}"
+        );
     }
 
     #[test]
@@ -168,8 +176,16 @@ mod tests {
     fn excel_excludes_probabilities_0_and_1() {
         // =BETAINV(0, 2, 3) and =BETAINV(1, 2, 3) are #NUM! in Excel
         let err = codcel_beta_inv(0.0, 2.0, 3.0, None, None).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Num,
+            "{err}"
+        );
         let err = codcel_beta_inv(1.0, 2.0, 3.0, None, None).unwrap_err();
-        assert_eq!(crate::excel_error::ExcelError::from_err(err.as_ref()), crate::excel_error::ExcelError::Num, "{err}");
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(err.as_ref()),
+            crate::excel_error::ExcelError::Num,
+            "{err}"
+        );
     }
 }

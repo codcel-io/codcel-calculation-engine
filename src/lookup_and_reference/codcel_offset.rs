@@ -408,7 +408,21 @@ mod tests {
 
     #[test]
     fn offset_error_kind() {
-        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_offset(vec![vec![Value::I32(1)]], -1, 0, None, None, 0, 0).unwrap_err().as_ref()), crate::excel_error::ExcelError::Ref);
-        assert_eq!(crate::excel_error::ExcelError::from_err(super::codcel_offset(vec![vec![Value::I32(1)]], 0, 0, Some(2), None, 0, 0).unwrap_err().as_ref()), crate::excel_error::ExcelError::Ref);
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(
+                super::codcel_offset(vec![vec![Value::I32(1)]], -1, 0, None, None, 0, 0)
+                    .unwrap_err()
+                    .as_ref()
+            ),
+            crate::excel_error::ExcelError::Ref
+        );
+        assert_eq!(
+            crate::excel_error::ExcelError::from_err(
+                super::codcel_offset(vec![vec![Value::I32(1)]], 0, 0, Some(2), None, 0, 0)
+                    .unwrap_err()
+                    .as_ref()
+            ),
+            crate::excel_error::ExcelError::Ref
+        );
     }
 }

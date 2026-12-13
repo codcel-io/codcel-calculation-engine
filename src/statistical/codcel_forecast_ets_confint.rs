@@ -132,7 +132,9 @@ fn get_confidence_interval(
     // ever (or overflow, as FORECAST.ETS(1E+300, …) did); Excel's result there is unchecked.
     let steps = (target_date - last_x) / model.step_size;
     if !steps.is_finite() || steps > crate::statistical::codcel_forecast_ets::MAX_FORECAST_STEPS {
-        return Err("#NUM! FORECAST.ETS.CONFINT: The target date is too far beyond the timeline".into());
+        return Err(
+            "#NUM! FORECAST.ETS.CONFINT: The target date is too far beyond the timeline".into(),
+        );
     }
 
     let z = codcel_norm_dot_s_dot_inv((1.0 + confidence_level) / 2.0)?;
