@@ -12,7 +12,7 @@
 [![CI](https://github.com/codcel-io/codcel-calculation-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/codcel-io/codcel-calculation-engine/actions/workflows/ci.yml)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#licensing)
 
-A high-performance Rust library implementing 460+ Excel-compatible functions — financial, statistical, mathematical, engineering, text, date/time, and more.
+A high-performance Rust library implementing 497 Excel-compatible functions — financial, statistical, mathematical, engineering, text, date/time, and more.
 
 ## Overview
 
@@ -26,16 +26,22 @@ The engine can also be used as a standalone library in any Rust project that nee
 
 | Category | Examples | Count |
 |---|---|---|
-| Financial | `NPV`, `IRR`, `XIRR`, `PMT`, `PRICE`, `YIELD`, `ACCRINT` | 57 |
-| Statistical | `NORM.DIST`, `T.TEST`, `LINEST`, `FORECAST`, `CORREL` | 111 |
-| Math & Trig | `SUM`, `ROUND`, `MMULT`, `MDETERM`, `SEQUENCE` | 85 |
-| Engineering | `CONVERT`, `COMPLEX`, `BESSELI`, `ERF`, `BIN2DEC` | 57 |
-| Text | `TEXT`, `SUBSTITUTE`, `TEXTJOIN`, `CONCAT`, `TRIM` | 46 |
-| Date & Time | `DATE`, `NETWORKDAYS.INTL`, `WORKDAY`, `YEARFRAC` | 34 |
-| Lookup & Reference | `VLOOKUP`, `XLOOKUP`, `INDEX`, `MATCH`, `UNIQUE` | 31 |
-| Compatibility | Legacy function aliases | 40 |
-| Logical | `AND`, `OR`, `XOR`, `IF`, `IFS`, `SWITCH` | 7 |
-| Comparison / Rounding / Info | `ISBLANK`, `ISERROR`, `TYPE`, rounding helpers | — |
+| Statistical | `NORM.DIST`, `T.TEST`, `LINEST`, `FORECAST`, `CORREL` | 125 |
+| Math & Trig | `SUM`, `ROUND`, `MMULT`, `MDETERM`, `SEQUENCE` | 94 |
+| Financial | `NPV`, `IRR`, `XIRR`, `PMT`, `PRICE`, `YIELD`, `ACCRINT` | 55 |
+| Engineering | `COMPLEX`, `BESSELI`, `ERF`, `BIN2DEC` | 53 |
+| Text | `TEXT`, `SUBSTITUTE`, `TEXTJOIN`, `CONCAT`, `TRIM` | 48 |
+| Date & Time | `DATE`, `NETWORKDAYS.INTL`, `WORKDAY`, `YEARFRAC` | 25 |
+| Lookup & Reference | `CHOOSE`, `OFFSET`, `TRANSPOSE`, `SORT`, `UNIQUE` | 24 |
+| Compatibility | `CHIDIST`, `CONFIDENCE`, `COVAR`, `QUARTILE`, `RANK` | 17 |
+| Information | `ISBLANK`, `ISERROR`, `ISTEXT`, `TYPE`, `CELL` | 17 |
+| Logical | `AND`, `OR`, `XOR`, `SWITCH`, `LET`, `LAMBDA` | 13 |
+| Database | `DSUM`, `DAVERAGE`, `DCOUNT`, `DGET` | 12 |
+| Table | `VLOOKUP`, `XLOOKUP`, `INDEX`, `MATCH`, `FILTER` | 8 |
+| Conditional | `IF`, `IFS`, `IFERROR`, `SUMIF`, `COUNTIF` | 6 |
+| **Total** | | **497** |
+
+The categories follow the [Codcel function reference](https://docs.codcel.io/alphabetical-functions/), which lists every function. `IF`, `IFS`, `IFERROR`, `IFNA`, `SWITCH`, `LET` and `LAMBDA` are included in the count, but Codcel writes them directly into the generated code, so this crate has no function to call for them.
 
 ## Quick Start
 
