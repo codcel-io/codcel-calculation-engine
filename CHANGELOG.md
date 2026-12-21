@@ -5,7 +5,12 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 
 # Changelog
 
-## 0.2.1 (unreleased)
+## 0.2.1 - 2026-12-21
+
+### Changed
+
+- Dependencies updated.
+- The README lists the 497 functions by category, with counts that match the Codcel function reference.
 
 ## 0.2.0 - 2026-12-13
 
