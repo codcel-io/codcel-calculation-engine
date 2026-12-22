@@ -5,6 +5,8 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 
 # Changelog
 
+## 0.2.2 (unreleased)
+
 ## 0.2.1 - 2026-12-21
 
 ### Changed
