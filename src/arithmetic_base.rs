@@ -2652,8 +2652,8 @@ pub fn t_inv_2t(
 /// Calculates a subtotal using a specified function code.
 ///
 /// # Parameters
-/// - `function_code`: The function to use (1-11 or 101-111): AVERAGE=1, COUNT=2, COUNTA=3, MAX=4, MIN=5, PRODUCT=6, STDEV=7, STDEVP=8, SUM=9, VAR=10, VARP=11.
-/// - `values`: A vector of values to aggregate.
+/// - `function_code`: The function to use (1-11 or 101-111): AVERAGE=1, COUNT=2, COUNTA=3, MAX=4, MIN=5, PRODUCT=6, STDEV=7, STDEVP=8, SUM=9, VAR=10, VARP=11. Codes 101-111 do the same as 1-11.
+/// - `values`: A vector of values to aggregate, without those of hidden rows and nested totals that Excel leaves out.
 /// - `value_format`: Format settings for locale-specific number parsing.
 ///
 /// # Returns
@@ -2725,8 +2725,8 @@ pub fn lcm(
 ///
 /// # Parameters
 /// - `function_code`: The function to use (1-19): similar to SUBTOTAL but with more functions.
-/// - `options`: Options for handling errors and hidden values (0-7).
-/// - `values`: A vector of values to aggregate.
+/// - `options`: The options (0-7). 2, 3, 6 and 7 ignore errors.
+/// - `values`: A vector of values to aggregate, without those of hidden rows and nested totals that Excel leaves out.
 /// - `value_format`: Format settings for locale-specific number parsing.
 ///
 /// # Returns

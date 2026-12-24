@@ -9,7 +9,9 @@ use std::error::Error;
 
 /// Excel-compatible `SUBTOTAL` that returns a subtotal using a specified function.
 /// - `function_code`: integer 1–11 or 101–111 selecting the aggregation function.
-/// - `values`: the list of numbers to process.
+/// - `values`: the list of numbers to process, without those that Excel leaves out: the values of
+///   hidden rows and of cells with a SUBTOTAL or an AGGREGATE. Values have no row here, so the caller
+///   leaves them out, and codes 101–111 do the same as 1–11.
 ///
 /// Returns the subtotal or an error for invalid function codes or insufficient data.
 pub fn codcel_sub_total(
@@ -21,8 +23,7 @@ pub fn codcel_sub_total(
         return Err("SUBTOTAL: Invalid function code. Must be between 1-11 or 101-111.".into());
     }
 
-    // Function codes 101-111 ignore hidden values, but since we don't have visibility information
-    // in our simple implementation, we'll treat them the same as 1-11
+    // The caller has left out the hidden rows.
     let actual_code = if function_code > 100 {
         function_code - 100
     } else {

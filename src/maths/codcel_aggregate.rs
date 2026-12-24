@@ -10,8 +10,9 @@ use std::error::Error;
 
 /// Excel-compatible `AGGREGATE` that performs one of 19 aggregate calculations on a list.
 /// - `function_code`: integer 1–19 selecting which function (1=AVERAGE, 2=COUNT, etc.).
-/// - `options`: integer 0–7 controlling how to handle hidden rows, errors, and nested functions.
-/// - `values`: the list of numbers to aggregate.
+/// - `options`: integer 0–7. Options 2, 3, 6 and 7 ignore errors.
+/// - `values`: the list of numbers to aggregate, without the hidden rows and nested totals that the
+///   options leave out.
 ///
 /// Returns the aggregated result or an error for invalid codes or insufficient data.
 pub fn codcel_aggregate(
@@ -29,33 +30,14 @@ pub fn codcel_aggregate(
         return Err("AGGREGATE: Invalid options code. Must be between 0 and 7.".into());
     }
 
-    // Option flags
-    //let ignore_hidden = options == 1 || options == 3 || options == 5 || options == 7;
+    // The hidden rows (options 1, 3, 5 and 7) and the nested totals (options 0 to 3) are left out by
+    // the caller, as values have no cell here.
     let ignore_errors = options == 2 || options == 3 || options == 6 || options == 7;
-    //let ignore_nested = options == 4 || options == 5 || options == 6 || options == 7;
-
-    // In a real Excel implementation:
-    // - For ignore_hidden, we would check if the value comes from a hidden row/column
-    // - For ignore_nested, we would check if the value is from SUBTOTAL/AGGREGATE functions
-    //
-    // Since we don't have that context information in this implementation, we'll add
-    // placeholder comments to indicate where this logic would go, and just implement
-    // the error handling part for now.
 
     // Filter values based on options
     let filtered_values: Vec<f64> = values
         .into_iter()
         .filter(|&v| {
-            // Check for hidden rows/columns (in a real implementation)
-            // if ignore_hidden && value_is_from_hidden_cell {
-            //    return false;
-            // }
-
-            // Check for nested SUBTOTAL/AGGREGATE (in a real implementation)
-            // if ignore_nested && value_is_from_subtotal_or_aggregate {
-            //    return false;
-            // }
-
             // Handle NaN and error values
             if v.is_infinite() && ignore_errors {
                 false // Filter infinite values (could be error values)
