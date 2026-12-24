@@ -205,6 +205,55 @@ pub fn is_error(value: &Value) -> bool {
     error_type(value).is_some()
 }
 
+/// The array case of `IFERROR` and `IFNA`: `value` with each cell that is an error (`#N/A` only
+/// when `only_na`) replaced by `replacement`, or by the cell in the same place when that is an
+/// array too. A single value is given back unchanged.
+pub fn replace_errors(value: Value, replacement: &Value, only_na: bool) -> Value {
+    let is_replaced = |cell: &Value| match error_type(cell) {
+        Some(error) => !only_na || error == ExcelError::Na,
+        None => false,
+    };
+    let replacements = replacement.area_of_value().unwrap_or_default();
+    let replace = |cell: Value, row: usize, column: usize| {
+        if !is_replaced(&cell) {
+            return cell;
+        }
+        let row = if replacements.len() == 1 { 0 } else { row };
+        let cells = replacements.get(row);
+        let column = if cells.is_some_and(|cells| cells.len() == 1) {
+            0
+        } else {
+            column
+        };
+        cells
+            .and_then(|cells| cells.get(column))
+            .cloned()
+            .unwrap_or(Value::Error(ExcelError::Na))
+    };
+    match value {
+        Value::VecValue(cells) => Value::VecValue(
+            cells
+                .into_iter()
+                .enumerate()
+                .map(|(column, cell)| replace(cell, 0, column))
+                .collect(),
+        ),
+        Value::AreaValue(rows) => Value::AreaValue(
+            rows.into_iter()
+                .enumerate()
+                .map(|(row, cells)| {
+                    cells
+                        .into_iter()
+                        .enumerate()
+                        .map(|(column, cell)| replace(cell, row, column))
+                        .collect()
+                })
+                .collect(),
+        ),
+        single => single,
+    }
+}
+
 #[cfg(test)]
 mod tests_localized {
     use super::*;
@@ -398,5 +447,30 @@ mod tests {
         assert_eq!(ExcelError::from_type_code(8.0), None);
         assert_eq!(ExcelError::from_type_code(9.0), Some(ExcelError::Spill));
         assert_eq!(ExcelError::from_type_code(14.0), Some(ExcelError::Calc));
+    }
+}
+
+#[cfg(test)]
+mod replace_errors_tests {
+    use super::*;
+
+    #[test]
+    fn only_the_cells_with_an_error_are_replaced() {
+        let cells = || {
+            Value::VecValue(vec![
+                Value::I32(1),
+                Value::Error(ExcelError::Na),
+                Value::Error(ExcelError::Value),
+            ])
+        };
+        let zero = Value::I32(0);
+        assert_eq!(
+            replace_errors(cells(), &zero, false),
+            Value::VecValue(vec![Value::I32(1), Value::I32(0), Value::I32(0)])
+        );
+        assert_eq!(
+            replace_errors(cells(), &zero, true),
+            Value::VecValue(vec![Value::I32(1), zero.clone(), Value::Error(ExcelError::Value)])
+        );
     }
 }

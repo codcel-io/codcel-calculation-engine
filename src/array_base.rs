@@ -5,7 +5,7 @@
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
 use crate::codcel_information;
-use crate::excel_error::coercion_error;
+use crate::excel_error::{coercion_error, is_error};
 use crate::information::codcel_cell::codcel_cell;
 use crate::lookup_and_reference::codcel_address::codcel_address;
 use crate::lookup_and_reference::codcel_areas::codcel_areas;
@@ -27,6 +27,7 @@ use crate::lookup_and_reference::codcel_trimrange::codcel_trimrange;
 use crate::lookup_and_reference::codcel_v_stack::codcel_v_stack;
 use crate::lookup_and_reference::codcel_wrapcols::codcel_wrapcols;
 use crate::lookup_and_reference::codcel_wraprows::codcel_wraprows;
+use crate::lookup_and_reference::codcel_x_match::lookup_order;
 use crate::text::dbcs_utils::dbcs_byte_len;
 use crate::value::vec_value_to_vec_i32;
 use crate::value::Value;
@@ -38,95 +39,104 @@ use std::error::Error;
 // TODO : CHECK HOW TO FIX THIS FOR WASM
 //use rayon::prelude::*;
 
-fn does_column_contain_any_pure_strings(values: &[Vec<Value>], column_index: usize) -> bool {
-    // Use `par_iter` for parallel iteration
-    values.iter().any(|row| {
-        row.get(column_index)
-            .is_some_and(|cell| cell.is_single_string())
-    })
-}
-
+/// Excel's `SORTBY`: the rows of `area` in the order of `by_area`, pairs of the cells to sort by and
+/// an order (1, the default, or -1 for descending). Cells to sort by that are a row sort the columns
+/// instead. Numbers come first, then text (ignoring case), `FALSE`, `TRUE` and errors; blanks are
+/// last in both orders. Rows with equal keys keep their order.
+///
+/// A list says nothing about its direction: it sorts the rows when there is one for each of its
+/// cells, else the columns.
+///
+/// # Errors
+/// `#VALUE!` when the cells to sort by are not one row or column of the size of `area`, or an order
+/// is neither 1 nor -1.
 pub fn sort_by(
     area: Value,
     by_area: Vec<(Value, Value)>,
     format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let values = area.into_area_of_value()?; // Input matrix
+    let wrong = |message: &str| -> Box<dyn Error + Send + Sync> {
+        format!("#VALUE! SORTBY: {message}").into()
+    };
+    let values = area.into_area_of_value()?;
+    let rows = values.len();
+    let columns = values.first().map_or(0, Vec::len);
 
-    // Parse sorting keys and orders
-    let by_areas: Vec<(Vec<Value>, i32)> = by_area
-        .into_iter()
-        .map(|(by_array, sort_order)| {
-            let key_area = by_array.into_area_of_value()?; // Convert sorting keys to matrix
-            if key_area.len() != 1 {
-                return Err("by_area must contain exactly one row of sorting keys.".into());
-            }
-            let order = sort_order.option_i32(format)?.unwrap_or(1); // Default to ascending
-            let keys = key_area.into_iter().next().unwrap_or_default(); // The single row of keys
-            Ok((keys, order))
-        })
-        .collect::<Result<Vec<_>, Box<dyn Error + Send + Sync>>>()?;
-
-    // Validate that all rows in `values` have the same length
-    if values.len() != 1 {
-        return Err("The input area must contain exactly one row.".into());
-    }
-
-    let row = &values[0]; // Extract the single row of values to sort
-
-    // Create a vector of (index, value) for sorting
-    let mut indexed_values: Vec<(usize, &Value)> = row.iter().enumerate().collect();
-
-    // Whether each key is text, and its text, worked out once rather than on every comparison.
-    // The text is lowercased because Excel sorts text case-insensitively ("Mazda" before "MG").
-    let key_texts: Vec<Vec<(bool, String)>> = by_areas
-        .iter()
-        .map(|(key_row, _)| {
-            key_row
-                .iter()
-                .map(|key| {
-                    (
-                        key.is_single_string(),
-                        text_sort_key(&key.string(format).unwrap_or_default()),
-                    )
-                })
-                .collect()
-        })
-        .collect();
-
-    // Perform sorting
-    indexed_values.sort_by(|(index_a, _value_a), (index_b, _value_b)| {
-        for ((key_row, order), texts) in by_areas.iter().zip(&key_texts) {
-            let key_a = &key_row[*index_a];
-            let key_b = &key_row[*index_b];
-            let (a_is_text, text_a) = &texts[*index_a];
-            let (b_is_text, text_b) = &texts[*index_b];
-
-            let comparison = if *a_is_text || *b_is_text {
-                text_a.partial_cmp(text_b).unwrap_or(Ordering::Equal)
-            } else {
-                key_a.partial_cmp(key_b).unwrap_or(Ordering::Equal)
-            };
-
-            if comparison != Ordering::Equal {
-                return if *order == -1 {
-                    comparison.reverse()
-                } else {
-                    comparison
-                };
-            }
+    let mut keys: Vec<(Vec<Value>, bool)> = Vec::with_capacity(by_area.len());
+    let mut by_rows = None;
+    for (by_array, sort_order) in by_area {
+        let descending = match sort_order.option_i32(format)?.unwrap_or(1) {
+            1 => false,
+            -1 => true,
+            _ => return Err(wrong("the order must be 1 or -1.")),
+        };
+        let is_list = by_array.is_array();
+        let cells = by_array.into_area_of_value()?;
+        let is_column = cells.iter().all(|row| row.len() == 1);
+        if cells.len() != 1 && !is_column {
+            return Err(wrong("the cells to sort by must be one row or column."));
         }
-        Ordering::Equal // All keys are equal, maintain original order
+        let is_one_row = cells.len() == 1;
+        let cells: Vec<Value> = cells.into_iter().flatten().collect();
+        let fits_columns = is_one_row && cells.len() == columns;
+        let sorts_rows = cells.len() == rows && (is_list || !fits_columns);
+        if !sorts_rows && !fits_columns
+            || *by_rows.get_or_insert(sorts_rows) != sorts_rows
+        {
+            return Err(wrong("the cells to sort by must match the size of the array."));
+        }
+        keys.push((cells, descending));
+    }
+    let by_rows = by_rows.unwrap_or(true);
+
+    let mut order: Vec<usize> = (0..if by_rows { rows } else { columns }).collect();
+    order.sort_by(|&a, &b| {
+        keys.iter()
+            .map(|(cells, descending)| match (cells.get(a), cells.get(b)) {
+                (Some(a), Some(b)) => sort_order(a, b, *descending),
+                _ => Ordering::Equal,
+            })
+            .find(|order| order.is_ne())
+            .unwrap_or(Ordering::Equal)
     });
 
-    // Extract sorted values based on the sorted indices
-    let sorted_values: Vec<Value> = indexed_values
-        .into_iter()
-        .map(|(_, value)| value.clone())
-        .collect();
+    let sorted = if by_rows {
+        order
+            .iter()
+            .filter_map(|&row| values.get(row).cloned())
+            .collect()
+    } else {
+        values
+            .iter()
+            .map(|row| {
+                order
+                    .iter()
+                    .filter_map(|&column| row.get(column).cloned())
+                    .collect()
+            })
+            .collect()
+    };
+    Ok(Value::AreaValue(sorted))
+}
 
-    // Return the result as a single-row AreaValue
-    Ok(Value::AreaValue(vec![sorted_values]))
+/// The order of two cells when sorting. Blanks are last, whichever the direction.
+fn sort_order(a: &Value, b: &Value, descending: bool) -> Ordering {
+    match (a.is_none(), b.is_none()) {
+        (true, true) => return Ordering::Equal,
+        (true, false) => return Ordering::Greater,
+        (false, true) => return Ordering::Less,
+        (false, false) => {}
+    }
+    let order = if is_error(a) || is_error(b) {
+        is_error(a).cmp(&is_error(b))
+    } else {
+        lookup_order(a, b).unwrap_or(Ordering::Equal)
+    };
+    if descending {
+        order.reverse()
+    } else {
+        order
+    }
 }
 
 pub fn sort(
@@ -158,7 +168,7 @@ pub fn sort(
     };
 
     // Create a new sorted matrix
-    let sorted_values = sort_row(transposed_values, sort_index, descending, format);
+    let sorted_values = sort_row(transposed_values, sort_index, descending);
 
     // Transpose back if by_col is true to restore original structure
     let final_values = if by_col {
@@ -186,66 +196,68 @@ fn transpose_ref_internal(matrix: &Vec<Vec<Value>>) -> Vec<Vec<Value>> {
     }
     transposed
 }
+
+/// Excel's `UNIQUE`: the rows of `area` (its columns when `by_col`), each once, in the order they
+/// first appear, or only those that appear once when `exactly_once`. Rows are equal when all their
+/// cells are, and text is compared without regard to case. A list, which says nothing about its
+/// direction, is compared cell by cell.
 pub fn unique(
     area: Value,
     by_col: Value,
     exactly_once: Value,
-    _format: &ValueFormat,
+    format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    let is_list = matches!(area, Value::VecValue(_) | Value::OptionVecValue(_));
+    let exactly_once = exactly_once.option_bool(format)?.unwrap_or_default();
+    let by_col = by_col.option_bool(format)?.unwrap_or_default();
+
     let values = area.into_area_of_value()?;
-
-    // Determine if the 'exactly_once' parameter is set to true
-    let exactly_once = match exactly_once {
-        Value::Bool(b) => b,
-        _ => false, // Default to false if exactly_once is not a boolean
-    };
-
-    // Determine if the 'by_col' parameter is set to true
-    let by_col = match by_col {
-        Value::Bool(b) => b,
-        _ => false, // Default to false if by_col is not a boolean
-    };
-
-    // Transpose the matrix if by_col is true
-    let transposed_values = if by_col {
+    let rows: Vec<Vec<Value>> = if is_list {
+        values
+            .into_iter()
+            .flatten()
+            .map(|value| vec![value])
+            .collect()
+    } else if by_col {
         transpose_internal(&values)
     } else {
         values
     };
 
-    // Occurrences of each value, counted on the cells where they are rather than on copies
-    let mut occurrences: HashMap<&Value, usize> = HashMap::new();
-    for value in transposed_values.iter().flatten() {
-        *occurrences.entry(value).or_insert(0) += 1;
+    let keys: Vec<Vec<Value>> = rows
+        .iter()
+        .map(|row| row.iter().map(caseless).collect())
+        .collect();
+    let mut occurrences: HashMap<&Vec<Value>, usize> = HashMap::new();
+    for key in &keys {
+        *occurrences.entry(key).or_insert(0) += 1;
     }
 
-    // Vec to keep the unique values in their original order
-    let mut unique_values: Vec<Vec<Value>> = Vec::new();
-    let mut seen: HashSet<&Value> = HashSet::new(); // To keep track of first appearances
-
-    // Iterate over rows (or columns, if transposed) while checking the occurrences
-    for row in transposed_values.iter() {
-        let mut unique_row: Vec<Value> = Vec::new();
-
-        for value in row.iter() {
-            // Only consider the first appearance
-            if seen.insert(value) {
-                let count = occurrences[value];
-                // If `exactly_once` is true, only add if it appears exactly once
-                if (exactly_once && count == 1) || (!exactly_once && count >= 1) {
-                    unique_row.push(value.clone());
-                }
-            }
-        }
-
-        // Only push non-empty rows/columns to the result
-        if !unique_row.is_empty() {
-            unique_values.push(unique_row);
+    let mut seen: HashSet<&Vec<Value>> = HashSet::new();
+    let mut unique_rows: Vec<Vec<Value>> = Vec::new();
+    for (row, key) in rows.into_iter().zip(&keys) {
+        if seen.insert(key) && (!exactly_once || occurrences.get(key) == Some(&1)) {
+            unique_rows.push(row);
         }
     }
 
-    // Return as AreaValue in the same format (rows/columns) as input
-    Ok(Value::AreaValue(unique_values))
+    Ok(Value::AreaValue(if unique_rows.is_empty() {
+        Vec::new()
+    } else if is_list {
+        vec![unique_rows.into_iter().flatten().collect()]
+    } else if by_col {
+        transpose_internal(&unique_rows)
+    } else {
+        unique_rows
+    }))
+}
+
+/// A cell as `unique` compares it.
+fn caseless(value: &Value) -> Value {
+    match value {
+        Value::String(text) | Value::OptionString(Some(text)) => Value::String(text.to_lowercase()),
+        other => other.clone(),
+    }
 }
 
 pub fn take(
@@ -682,55 +694,23 @@ pub fn lenb(
     Ok(Value::AreaValue(result))
 }
 
-/// The key SORT and SORTBY order text by. Excel's sort ignores case, so "Mazda" comes before
-/// "MG" and "apple" before "Banana"; comparing the raw strings would put every capital first.
-fn text_sort_key(text: &str) -> String {
-    text.to_lowercase()
-}
-
 // Function to create a sorted copy of a vector of values based on sort_index
-fn sort_row(
-    area: Vec<Vec<Value>>,
-    sort_index: usize,
-    descending: bool,
-    format: &ValueFormat,
-) -> Vec<Vec<Value>> {
-    let (mut valid_rows, invalid_rows): (Vec<_>, Vec<_>) =
+fn sort_row(area: Vec<Vec<Value>>, sort_index: usize, descending: bool) -> Vec<Vec<Value>> {
+    let (valid_rows, invalid_rows): (Vec<_>, Vec<_>) =
         area.into_iter().partition(|row| row.len() > sort_index);
 
-    let string_sort = does_column_contain_any_pure_strings(&valid_rows, sort_index);
-
-    if string_sort {
-        // Each row's key is turned into text once, not on every comparison; the sort is stable
-        // as before, so rows whose keys differ only in case keep their order, as in Excel.
-        let mut keyed: Vec<(String, Vec<Value>)> = valid_rows
-            .into_iter()
-            .map(|row| {
-                (
-                    text_sort_key(&row[sort_index].string(format).unwrap_or_default()),
-                    row,
-                )
-            })
-            .collect();
-        if descending {
-            keyed.sort_by(|a, b| b.0.cmp(&a.0));
-        } else {
-            keyed.sort_by(|a, b| a.0.cmp(&b.0));
-        }
-        valid_rows = keyed.into_iter().map(|(_, row)| row).collect();
-    } else if descending {
-        valid_rows.sort_by(|a, b| {
-            b[sort_index]
-                .partial_cmp(&a[sort_index])
-                .unwrap_or(std::cmp::Ordering::Equal)
-        });
-    } else {
-        valid_rows.sort_by(|a, b| {
-            a[sort_index]
-                .partial_cmp(&b[sort_index])
-                .unwrap_or(std::cmp::Ordering::Equal)
-        });
-    }
+    // Text is sorted ignoring case: each key is lowercased once, not on every comparison. The sort
+    // is stable, so rows with the same key keep their order.
+    let mut keyed: Vec<(Value, Vec<Value>)> = valid_rows
+        .into_iter()
+        .map(|row| (caseless(&row[sort_index]), row))
+        .collect();
+    keyed.sort_by(|(a, _), (b, _)| match (a, b) {
+        (Value::String(a), Value::String(b)) if descending => b.cmp(a),
+        (Value::String(a), Value::String(b)) => a.cmp(b),
+        _ => sort_order(a, b, descending),
+    });
+    let mut valid_rows: Vec<Vec<Value>> = keyed.into_iter().map(|(_, row)| row).collect();
 
     // Combine sorted valid rows with unsorted invalid rows
     valid_rows.extend(invalid_rows);
@@ -740,19 +720,6 @@ fn sort_row(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn test_does_column_contain_any_pure_strings() {
-        let val1 = Value::String("Test1".to_string());
-        let val2 = Value::String("2".to_string());
-        let row1 = vec![vec![val1], vec![val2]];
-        assert!(does_column_contain_any_pure_strings(&row1, 0));
-
-        let val1 = Value::String("1".to_string());
-        let val2 = Value::String("2".to_string());
-        let row1 = vec![vec![val1], vec![val2]];
-        assert!(!does_column_contain_any_pure_strings(&row1, 0));
-    }
 
     fn create_value_format() -> ValueFormat {
         ValueFormat {
@@ -892,6 +859,21 @@ mod tests {
     }
 
     #[test]
+    fn sort_puts_blanks_last_and_numbers_before_text() {
+        let format = create_value_format();
+        let cells = [Value::None, Value::I32(2), strings(&["a"]).remove(0), Value::F64(1.5)];
+        let column = Value::AreaValue(cells.into_iter().map(|cell| vec![cell]).collect());
+        let sorted = |order: i32| {
+            let order = Value::I32(order);
+            let rows = sort(column.clone(), Value::I32(1), order, Value::None, &format).unwrap();
+            area(rows).concat()
+        };
+        let (number, text) = (Value::F64(1.5), strings(&["a"]).remove(0));
+        assert_eq!(sorted(1), [number.clone(), Value::I32(2), text.clone(), Value::None]);
+        assert_eq!(sorted(-1), [text, Value::I32(2), number, Value::None]);
+    }
+
+    #[test]
     fn sort_orders_text_ignoring_case_like_excel() {
         let column = Value::AreaValue(
             strings(&["MG", "Mazda", "apple", "Banana", "BMW"])
@@ -956,5 +938,119 @@ mod tests {
         let sorted =
             area(sort_by(values, vec![(keys, Value::I32(1))], &create_value_format()).unwrap());
         assert_eq!(texts(&sorted[0]), vec!["three", "two", "one"]);
+    }
+
+    fn column(cells: Vec<Value>) -> Value {
+        Value::AreaValue(cells.into_iter().map(|cell| vec![cell]).collect())
+    }
+
+    #[test]
+    fn sort_by_puts_blanks_last_in_both_orders() {
+        let keys = || {
+            column(vec![
+                Value::String("b".to_string()),
+                Value::None,
+                Value::F64(2.5),
+                Value::Error(crate::excel_error::ExcelError::Na),
+                Value::Bool(true),
+            ])
+        };
+        let sorted = |order| {
+            let rows = column(strings(&["text", "blank", "number", "error", "true"]));
+            let format = create_value_format();
+            let sorted = area(sort_by(rows, vec![(keys(), Value::I32(order))], &format).unwrap());
+            sorted.concat().iter().flat_map(|cell| texts(std::slice::from_ref(cell))).collect::<Vec<_>>()
+        };
+        assert_eq!(sorted(1), ["number", "text", "true", "error", "blank"]);
+        assert_eq!(sorted(-1), ["error", "true", "text", "number", "blank"]);
+    }
+
+    #[test]
+    fn sort_by_a_row_sorts_the_columns_and_by_a_column_the_rows() {
+        let square = || {
+            Value::AreaValue(vec![strings(&["b", "a"]), strings(&["d", "c"])])
+        };
+        let row = Value::AreaValue(vec![vec![Value::I32(2), Value::I32(1)]]);
+        let format = create_value_format();
+        let sorted = area(sort_by(square(), vec![(row, Value::None)], &format).unwrap());
+        assert_eq!(texts(&sorted.concat()), ["a", "b", "c", "d"]);
+        let keys = column(vec![Value::I32(2), Value::I32(1)]);
+        let sorted = area(sort_by(square(), vec![(keys, Value::None)], &format).unwrap());
+        assert_eq!(texts(&sorted.concat()), ["d", "c", "b", "a"]);
+    }
+
+    #[test]
+    fn sort_by_refuses_another_size_or_order() {
+        let format = create_value_format();
+        let sort = |keys: Vec<Value>, order| {
+            let rows = column(strings(&["a", "b", "c"]));
+            sort_by(rows, vec![(column(keys), Value::I32(order))], &format)
+        };
+        let keys = vec![Value::I32(1), Value::I32(2)];
+        assert!(sort(keys.clone(), 1).is_err());
+        assert!(sort([keys, vec![Value::I32(3)]].concat(), 2).is_err());
+    }
+}
+
+#[cfg(test)]
+mod unique_tests {
+    use super::*;
+
+    fn text(text: &str) -> Value {
+        Value::String(text.to_string())
+    }
+
+    fn unique_of(area: Vec<Vec<Value>>, by_col: Value, exactly_once: Value) -> Value {
+        unique(
+            Value::AreaValue(area),
+            by_col,
+            exactly_once,
+            &ValueFormat::default(),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn whole_rows_are_compared() {
+        let row = |a: &str, b: f64| vec![text(a), Value::F64(b)];
+        let area = vec![row("a", 5.0), row("b", 5.0), row("a", 5.0), row("a", 6.0)];
+        assert_eq!(
+            unique_of(area.clone(), Value::None, Value::None),
+            Value::AreaValue(vec![row("a", 5.0), row("b", 5.0), row("a", 6.0)])
+        );
+        assert_eq!(
+            unique_of(area, Value::None, Value::Bool(true)),
+            Value::AreaValue(vec![row("b", 5.0), row("a", 6.0)])
+        );
+        let one_row = vec![vec![Value::F64(5.0), Value::F64(5.0)]];
+        assert_eq!(
+            unique_of(one_row.clone(), Value::None, Value::None),
+            Value::AreaValue(one_row)
+        );
+    }
+
+    #[test]
+    fn text_is_compared_without_case_and_a_blank_stays() {
+        let column = |cells: &[Value]| cells.iter().map(|c| vec![c.clone()]).collect::<Vec<_>>();
+        let area = column(&[text("b"), text("B"), Value::None, text("a"), Value::None]);
+        assert_eq!(
+            unique_of(area, Value::None, Value::None),
+            Value::AreaValue(column(&[text("b"), Value::None, text("a")]))
+        );
+    }
+
+    #[test]
+    fn columns_and_lists() {
+        let row = vec![Value::F64(1.0), Value::F64(1.0), Value::F64(2.0)];
+        let expected = Value::AreaValue(vec![vec![Value::F64(1.0), Value::F64(2.0)]]);
+        let by_col = Value::OptionBool(Some(true));
+        assert_eq!(unique_of(vec![row.clone()], by_col, Value::None), expected);
+        let list = unique(
+            Value::VecValue(row),
+            Value::None,
+            Value::None,
+            &ValueFormat::default(),
+        );
+        assert_eq!(list.unwrap(), expected);
     }
 }

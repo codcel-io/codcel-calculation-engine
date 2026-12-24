@@ -7,6 +7,83 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 
 ## 0.2.2 (unreleased)
 
+### Changed
+
+- The number separators of four countries are those of Excel for Windows:
+
+  | Country | Before | Now |
+  |---|---|---|
+  | South Africa | `1,234.50` | `1 234,50` (no-break space) |
+  | Portugal, Austria | `1.234,50` | `1 234,50` (no-break space) |
+  | France, and `fr` alone | `1 234,50` (ordinary space) | `1 234,50` (narrow no-break space) |
+
+  In South Africa `"1.5"` is no longer a number in text, and `"1,5"` is.
+  `DOLLAR` keeps the dot in Austria. An ordinary space is still read as the
+  thousands separator, in numbers and in `TEXT` format codes.
+
+### Fixed
+
+- `MATCH`, `VLOOKUP`, `HLOOKUP` and `LOOKUP` without an exact match give Excel's result
+  in a range that is not sorted: `MATCH(1E+99,B2:B9)` is the last number. A blank lookup
+  value is 0, any match type above 0 is 1 and any below is -1, and `MATCH` in several rows
+  and columns is `#N/A`. `approximate_position`, `approximate_order` and
+  `approximate_match_in_range` are new, for the table engines.
+- `+`, `-`, `*`, `/` and negation of an array give an error only in the cells that fail:
+  `1/(A2:A9<>"")` was `#DIV/0!` as a whole. Arrays of different shapes follow Excel: a
+  single row or column goes with all of the other's, and cells without a partner are `#N/A`.
+- `SORT` orders cells as `SORTBY` does: numbers, text, `FALSE`, `TRUE`, errors, and
+  blanks last in both orders. Blanks came first, and one text made numbers sort as text.
+- The criterion `"="` of `COUNTIF` and the like counts the blank cells. It counted none.
+- `COUNTIFS`, `SUMIFS`, `AVERAGEIFS`, `MAXIFS` and `MINIFS` read the cells after the
+  end of a shorter range as blank, as for whole columns of two sheets. They were
+  left out. `condition_base::same_size` checks that ranges have the same size, for
+  callers that know which ranges are not whole columns.
+- `MATCH` with match type 0 takes the wildcards `*` and `?` in text.
+- `~` in the text that `MATCH`, `VLOOKUP`, `HLOOKUP`, `XLOOKUP`, `XMATCH`, `SEARCH`
+  and `SEARCHB` look for always makes the next character an ordinary one, and is
+  ignored at the end: `"a~b"` finds `ab`. It was kept before an ordinary character.
+- `TEXT(x, "0 €")` where the thousands separator is a space (French, Swedish,
+  Polish, Russian and others): the space is text. It was read as a thousands
+  separator, which divided the number by 1000.
+- `TEXT(x, "# ?/?")` in the same countries: the space before a fraction is text.
+- Numbers in text where the thousands separator is a space may have a no-break
+  one.
+- `UNIQUE` compares whole rows (or columns), ignores the case of text and gives
+  the first of each in the workbook's order. It compared a grid cell by cell.
+- `TEXTJOIN` joins every cell of a grid, such as the result of `FILTER`. It
+  joined the first cell only.
+- `FIND`, `FINDB`, `SEARCH` and `SEARCHB` over a range: a cell without the text
+  is `#VALUE!` on its own, so `FILTER(A:A, ISNUMBER(SEARCH("a", A:A)))` works. One
+  such cell failed the whole formula.
+- `FILTER` of one column gives a column. It gave a list.
+- `GROUPBY` with several key columns: the empty labels of a total row are empty
+  text, as in Excel. They were blank cells, which an output shows as 0.
+- `SUBTOTAL` and `AGGREGATE` of cells without numbers: `MAX`, `MIN`, `PRODUCT` and
+  `SUM` give 0, and averages and deviations `#DIV/0!`. They failed with an error
+  that is none of Excel's.
+- `SUBTOTAL(3, ...)`, `SUBTOTAL(103, ...)` and `AGGREGATE(3, ...)` count text, as
+  `COUNTA` does. They counted numbers only.
+- `concatenate` (the `&` operator and `CONCATENATE`) joins ranges cell by cell, as in
+  Excel: `A1:A3&"-"` has three results. It joined all the cells into one text, which
+  only `CONCAT` does. `#N/A` stays an error and is no longer joined as `NaN`.
+- `SORTBY` sorts rows by a column, blocks of several columns, and columns by a row. It
+  took only one row. Blanks are last in both orders, errors after `TRUE`, and a wrong
+  size or order is `#VALUE!`.
+- `replace_errors`, new, for `IFERROR` and `IFNA` of an array: only the cells with an
+  error are replaced.
+- `XLOOKUP` and `XMATCH` on an array: a whole number matches the same number
+  stored as a decimal, text ignores case, and "next smaller" and "next larger"
+  give the nearest value, not the first found. Numbers sort before text and text
+  before booleans, and a blank matches only a blank, as in Excel.
+
+
+### Added
+
+- `compare_by_type`, comparisons that do not convert a value to the type of the other:
+  there `TRUE=7` is false and any text is greater than any number, as in Excel. `equals`
+  and the others of `condition_base` still convert.
+- `Input::cell`, one cell of an input that is a range.
+
 ## 0.2.1 - 2026-12-21
 
 ### Changed

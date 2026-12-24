@@ -4,6 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
+use crate::lookup_and_reference::lookup_match::approximate_match;
 use crate::value::Value;
 use std::error::Error;
 
@@ -12,9 +13,10 @@ use std::error::Error;
 /// When `result_vector` is provided, the function behaves like `LOOKUP(lookup_value, lookup_vector,
 /// result_vector)` and returns the entry from `result_vector` that aligns with the best match in
 /// `lookup_vector`. When `result_vector` is `None`, the function uses the simplified array form and
-/// returns the best match from `lookup_vector` itself. In approximate mode (the default), the
-/// inputs should be sorted in ascending order and the largest value less than or equal to
-/// `lookup_value` is returned when no exact match is found.
+/// returns the best match from `lookup_vector` itself: the largest value less than or equal to
+/// `lookup_value` in an ascending list. In one that is not sorted, or that holds blanks or errors,
+/// it is the cell Excel finds, so `LOOKUP(2,1/(A1:A9<>""),A1:A9)` gives the last filled cell. See
+/// [`approximate_position`](super::lookup_match::approximate_position).
 ///
 /// # Errors
 /// Returns an error when the lookup input is empty, the lookup and result vectors have different
@@ -87,24 +89,9 @@ fn vector_lookup(
         return Err("LOOKUP: Lookup vector and result vector must have the same length".into());
     }
 
-    // LOOKUP assumes data is sorted in ascending order and finds the largest value <= lookup_value
-    let mut best_match_index: Option<usize> = None;
-
-    for (i, lookup_val) in lookup_vector.iter().enumerate() {
-        match lookup_value.partial_cmp(lookup_val) {
-            Some(std::cmp::Ordering::Equal) => {
-                return Ok(result_vector[i].clone()); // Exact match
-            }
-            Some(std::cmp::Ordering::Greater) => {
-                best_match_index = Some(i); // Current value is less than lookup
-            }
-            Some(std::cmp::Ordering::Less) => break, // Values are now too large, stop searching
-            None => continue,                        // Incomparable types, skip
-        }
-    }
-
-    best_match_index
-        .map(|i| result_vector[i].clone())
+    let cells: Vec<&Value> = lookup_vector.iter().collect();
+    approximate_match(&lookup_value, &cells, false)
+        .and_then(|index| result_vector.into_iter().nth(index))
         .ok_or_else(|| "#N/A LOOKUP: No suitable match found".into())
 }
 
@@ -113,25 +100,9 @@ fn array_lookup(
     lookup_value: Value,
     lookup_vector: Vec<Value>,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    // In array form with a single vector, we search for the value and return it
-    // This is essentially finding the largest value <= lookup_value
-    let mut best_match_index: Option<usize> = None;
-
-    for (i, lookup_val) in lookup_vector.iter().enumerate() {
-        match lookup_value.partial_cmp(lookup_val) {
-            Some(std::cmp::Ordering::Equal) => {
-                return Ok(lookup_vector[i].clone()); // Exact match
-            }
-            Some(std::cmp::Ordering::Greater) => {
-                best_match_index = Some(i); // Current value is less than lookup
-            }
-            Some(std::cmp::Ordering::Less) => break, // Values are now too large, stop searching
-            None => continue,                        // Incomparable types, skip
-        }
-    }
-
-    best_match_index
-        .map(|i| lookup_vector[i].clone())
+    let cells: Vec<&Value> = lookup_vector.iter().collect();
+    approximate_match(&lookup_value, &cells, false)
+        .and_then(|index| lookup_vector.get(index).cloned())
         .ok_or_else(|| "#N/A LOOKUP: No suitable match found".into())
 }
 

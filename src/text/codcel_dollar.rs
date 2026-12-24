@@ -87,12 +87,33 @@ pub fn codcel_dollar(
 
     let places = decimals.max(0) as usize;
     let code = currency_format_code(value_format.locale(), &value_format.currency_symbol, places);
-    format_value(rounded, &code, value_format)
+    let currency_format = ValueFormat {
+        thousands_separator: value_format.currency_thousands_separator().to_string(),
+        ..value_format.clone()
+    };
+    format_value(rounded, &code, &currency_format)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(feature = "locale-data")]
+    #[test]
+    fn austrian_currency_has_a_dot_between_thousands() {
+        let austria = ValueFormat::from_language("de-AT");
+        assert!(
+            codcel_dollar(1234.56, None, &austria)
+                .unwrap()
+                .contains("1.234,56")
+        );
+        let portugal = ValueFormat::from_language("pt-PT");
+        assert!(
+            codcel_dollar(1234.56, None, &portugal)
+                .unwrap()
+                .contains("1\u{a0}234,56")
+        );
+    }
 
     #[test]
     fn test_dollar_positive_number_us_format() {

@@ -19,7 +19,9 @@
 use crate::excel_error::{err_to_box, ExcelError};
 use crate::text::codcel_search::build_wildcard_pattern;
 use crate::value::Value;
+use crate::lookup_and_reference::codcel_x_match::{lookup_order, rank};
 use regex::Regex;
+use std::cmp::Ordering;
 use std::error::Error;
 
 /// Compares two values the way Excel's lookup functions compare them.
@@ -66,7 +68,7 @@ pub fn excel_equals(lookup_value: &Value, candidate: &Value) -> bool {
 /// The numeric payload of a value, for the values Excel treats as numbers in a lookup.
 /// Booleans and dates are deliberately excluded: Excel does not coerce them to numbers when
 /// matching.
-fn lookup_number(value: &Value) -> Option<f64> {
+pub(crate) fn lookup_number(value: &Value) -> Option<f64> {
     match value {
         Value::F64(v) | Value::OptionF64(Some(v)) => Some(*v),
         Value::I32(v) | Value::OptionI32(Some(v)) => Some(f64::from(*v)),
@@ -76,7 +78,7 @@ fn lookup_number(value: &Value) -> Option<f64> {
 
 /// The text payload of a value, for the values Excel treats as text in a lookup. Numbers are
 /// deliberately excluded: Excel does not coerce them to text when matching.
-fn lookup_text(value: &Value) -> Option<&str> {
+pub(crate) fn lookup_text(value: &Value) -> Option<&str> {
     match value {
         Value::String(s) | Value::OptionString(Some(s)) => Some(s.as_str()),
         _ => None,
@@ -88,6 +90,96 @@ fn text_eq_ignore_case(a: &str, b: &str) -> bool {
     a.chars()
         .flat_map(char::to_lowercase)
         .eq(b.chars().flat_map(char::to_lowercase))
+}
+
+/// The index of the cell that an approximate `MATCH`, `VLOOKUP`, `HLOOKUP` or `LOOKUP` finds among
+/// `count` cells, which need not be sorted. Only the first `filled` cells can hold something: the
+/// others are the blank cells after the last row of a longer range, whose length decides which cells
+/// a binary search looks at. `order` compares the cell at an index with the lookup
+/// value, and is `None` for a cell that is passed over: see [`approximate_order`].
+///
+/// - Ascending (match type 1): a binary search for the last cell at or below the value. From a cell
+///   that is passed over it looks on to the right, and from an equal cell it goes to the last of the
+///   equal cells next to it. So a value above every number finds the last number in any order.
+/// - `descending` (match type -1): from the first cell on, the first equal cell, or the last one
+///   before a cell below the value.
+///
+/// This is what Excel does for 24,500 lookups in unsorted cells with blanks, text and errors.
+pub fn approximate_position(
+    count: usize,
+    filled: usize,
+    descending: bool,
+    order: impl Fn(usize) -> Option<Ordering>,
+) -> Option<usize> {
+    let mut best = None;
+    if descending {
+        for index in 0..filled {
+            match order(index) {
+                Some(Ordering::Equal) => return Some(index),
+                Some(Ordering::Greater) => best = Some(index),
+                Some(Ordering::Less) => break,
+                None => {}
+            }
+        }
+        return best;
+    }
+    let (mut low, mut high) = (0, count);
+    while low < high {
+        let middle = low + (high - low - 1) / 2;
+        let found = (middle..high.min(filled)).find_map(|index| order(index).map(|order| (index, order)));
+        match found {
+            None => high = middle,
+            Some((index, Ordering::Equal)) => {
+                let equal = (index + 1..filled).take_while(|i| order(*i) == Some(Ordering::Equal));
+                return Some(index + equal.count());
+            }
+            Some((index, Ordering::Less)) => {
+                best = Some(index);
+                low = index + 1;
+            }
+            Some((index, Ordering::Greater)) => high = index,
+        }
+    }
+    best
+}
+
+/// The order of a cell and the lookup value for [`approximate_position`]. `None` for a blank, an
+/// error, or a cell of another kind than the value: a number, a text or a logical value.
+pub fn approximate_order(cell: &Value, lookup_value: &Value) -> Option<Ordering> {
+    let is_error = |value: &Value| lookup_number(value).is_some_and(f64::is_nan);
+    if rank(cell)? != rank(lookup_value)? || is_error(cell) || is_error(lookup_value) {
+        return None;
+    }
+    lookup_order(cell, lookup_value)
+}
+
+/// [`approximate_position`] in `cells`.
+pub(crate) fn approximate_match(
+    lookup_value: &Value,
+    cells: &[&Value],
+    descending: bool,
+) -> Option<usize> {
+    approximate_position(cells.len(), cells.len(), descending, |index| {
+        approximate_order(cells.get(index)?, lookup_value)
+    })
+}
+
+/// The 1-based position an approximate `MATCH` finds in a range of `rows` rows, of which `cells` are
+/// the first: the rest are blank. Match type 1, or -1 when `descending`.
+///
+/// # Errors
+/// `#N/A` when no cell matches.
+pub fn approximate_match_in_range(
+    lookup_value: &Value,
+    cells: &[Value],
+    rows: usize,
+    descending: bool,
+) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    let order = |index: usize| approximate_order(cells.get(index)?, lookup_value);
+    let count = rows.max(cells.len());
+    let index = approximate_position(count, cells.len(), descending, order)
+        .ok_or_else(|| err_to_box(ExcelError::Na))?;
+    Ok(Value::I32(i32::try_from(index + 1)?))
 }
 
 /// Whether `pattern` contains a character Excel treats specially in a wildcard pattern:
@@ -161,6 +253,49 @@ mod tests {
 
     fn text(value: &str) -> Value {
         Value::String(value.to_string())
+    }
+
+    /// Excel's results for `MATCH`, `VLOOKUP` and `LOOKUP` in cells that are not sorted.
+    #[test]
+    fn approximate_matches_are_excel_s() {
+        let cells = |cells: &[&str]| -> Vec<Value> {
+            let cell = |cell: &&str| match *cell {
+                "" => Value::None,
+                "#" => Value::Error(ExcelError::Na),
+                "nan" => Value::F64(f64::NAN),
+                cell => cell.parse().map_or_else(|_| text(cell), Value::F64),
+            };
+            cells.iter().map(cell).collect()
+        };
+        let found = |value: &Value, list: &[&str], descending| {
+            let list = cells(list);
+            let list: Vec<&Value> = list.iter().collect();
+            approximate_match(value, &list, descending).map(|index| index + 1)
+        };
+        let any = ["10", "40", "20", "60", "5", "30", "80", "15", "25", "50"];
+        assert_eq!(found(&Value::F64(1E99), &any, false), Some(10));
+        assert_eq!(found(&Value::I32(35), &any, false), Some(9));
+        assert_eq!(found(&Value::I32(1), &any, false), None);
+        assert_eq!(found(&Value::I32(1), &any, true), Some(10));
+        assert_eq!(found(&Value::I32(35), &any, true), None);
+        assert_eq!(found(&Value::I32(4), &["7", "4", "#", "6", "4"], false), Some(2));
+        assert_eq!(found(&Value::I32(4), &["7", "4", "nan", "6", "4"], false), Some(2));
+        let gaps = ["2", "9", "2", "2", "", "7", "", "", "", "7"];
+        assert_eq!(found(&Value::I32(4), &gaps, false), Some(4));
+        let equal = ["8", "4", "8", "3", "", "4", "", "4", "9", "9", "1", ""];
+        assert_eq!(found(&Value::I32(4), &equal, false), Some(6));
+        let mixed = ["c", "b", "3", "", "2", "c", "b", "b"];
+        assert_eq!(found(&text("B"), &mixed, false), None);
+        assert_eq!(found(&Value::I32(3), &mixed, false), Some(5));
+        let down = ["90", "70", "70", "50", "40", "40", "20"];
+        assert_eq!(found(&Value::I32(70), &down, true), Some(2));
+        assert_eq!(found(&Value::I32(35), &down, true), Some(6));
+        assert_eq!(found(&Value::I32(35), &[], false), None);
+        assert_eq!(found(&Value::I32(35), &["", ""], false), None);
+        // The length of the range counts, also where its cells are blank.
+        let row = |rows| approximate_match_in_range(&Value::I32(35), &cells(&any), rows, false);
+        assert_eq!(row(10).ok(), Some(Value::I32(9)));
+        assert_eq!(row(14).ok(), Some(Value::I32(6)));
     }
 
     // --- excel_equals ---

@@ -14,7 +14,7 @@ use crate::area::{
     process_area_string_to_string, process_area_value_opt_bool_to_string,
     process_area_value_to_float, process_area_value_to_string,
 };
-use crate::excel_error::{coercion_error, err_to_box, ExcelError};
+use crate::excel_error::{coercion_error, err_to_box, error_type, ExcelError};
 use crate::text::{
     character_set::CharacterSet, codcel_array_to_text::codcel_array_to_text,
     codcel_asc::codcel_asc, codcel_bahttext::codcel_bahttext, codcel_clean::codcel_clean,
@@ -45,6 +45,35 @@ fn is_dbcs_locale(language: &str) -> bool {
     lang.starts_with("ja") || lang.starts_with("zh") || lang.starts_with("ko")
 }
 
+/// The position `position` finds in each cell of `text`. As in Excel, a cell of an array in which it
+/// finds nothing is an error on its own (`ISNUMBER(SEARCH("a", A1:A9))` is false there); for a
+/// single text the error is the result.
+fn positions_in(
+    text: Value,
+    value_format: &ValueFormat,
+    position: impl Fn(&str) -> Result<i32, Box<dyn Error + Send + Sync>>,
+) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    let cells = text.into_area_of_value()?;
+    let one_cell = cells.iter().map(Vec::len).sum::<usize>() <= 1;
+    let mut result = Vec::with_capacity(cells.len());
+    for row in &cells {
+        let mut positions = Vec::with_capacity(row.len());
+        for cell in row {
+            let found = cell
+                .string(value_format)
+                .map_err(|_| coercion_error(cell))
+                .and_then(|text| position(&text));
+            positions.push(match found {
+                Ok(found) => Value::I32(found),
+                Err(error) if one_cell => return Err(error),
+                Err(error) => Value::Error(ExcelError::from_err(error.as_ref())),
+            });
+        }
+        result.push(positions);
+    }
+    Ok(Value::AreaValue(result))
+}
+
 /// Excel-compatible `FIND` function.
 /// Finds the starting position of a substring within text (case-sensitive).
 /// - `substring`: the text to find.
@@ -62,33 +91,9 @@ pub fn find(
     let substring = substring.string(value_format)?;
     let start_position = start_position.option_i32(value_format)?;
 
-    let values = text.into_area_of_value()?;
-
-    // Resultant 2D array for the final output
-    let mut result: Vec<Vec<Value>> = Vec::new();
-
-    // Iterate over each row in the 2D array
-    for row in values.iter() {
-        let mut result_row: Vec<Value> = Vec::new();
-
-        // Iterate over each value (cell) in the row
-        for value in row.iter() {
-            let text = value
-                .string(value_format)
-                .map_err(|_| coercion_error(value))?;
-
-            let result = codcel_find(&substring, &text, start_position)?;
-
-            // Add the processed result to the result row
-            result_row.push(Value::I32(result));
-        }
-
-        // Add the processed row to the final result
-        result.push(result_row);
-    }
-
-    // Return the 2D array as the final result
-    Ok(Value::AreaValue(result))
+    positions_in(text, value_format, |text| {
+        codcel_find(&substring, text, start_position)
+    })
 }
 
 /// Excel-compatible `FINDB` function.
@@ -109,33 +114,9 @@ pub fn findb(
     let substring = substring.string(value_format)?;
     let start_position = start_position.option_i32(value_format)?;
 
-    let values = text.into_area_of_value()?;
-
-    // Resultant 2D array for the final output
-    let mut result: Vec<Vec<Value>> = Vec::new();
-
-    // Iterate over each row in the 2D array
-    for row in values.iter() {
-        let mut result_row: Vec<Value> = Vec::new();
-
-        // Iterate over each value (cell) in the row
-        for value in row.iter() {
-            let text = value
-                .string(value_format)
-                .map_err(|_| coercion_error(value))?;
-
-            let result = codcel_findb(&substring, &text, start_position)?;
-
-            // Add the processed result to the result row
-            result_row.push(Value::I32(result));
-        }
-
-        // Add the processed row to the final result
-        result.push(result_row);
-    }
-
-    // Return the 2D array as the final result
-    Ok(Value::AreaValue(result))
+    positions_in(text, value_format, |text| {
+        codcel_findb(&substring, text, start_position)
+    })
 }
 
 /// Excel-compatible `SEARCH` function.
@@ -156,33 +137,9 @@ pub fn search(
     let substring = substring.string(value_format)?;
     let start_position = start_position.option_i32(value_format)?;
 
-    let values = text.into_area_of_value()?;
-
-    // Resultant 2D array for the final output
-    let mut result: Vec<Vec<Value>> = Vec::new();
-
-    // Iterate over each row in the 2D array
-    for row in values.iter() {
-        let mut result_row: Vec<Value> = Vec::new();
-
-        // Iterate over each value (cell) in the row
-        for value in row.iter() {
-            let text = value
-                .string(value_format)
-                .map_err(|_| coercion_error(value))?;
-
-            let result = codcel_search(&substring, &text, start_position)?;
-
-            // Add the processed result to the result row
-            result_row.push(Value::I32(result));
-        }
-
-        // Add the processed row to the final result
-        result.push(result_row);
-    }
-
-    // Return the 2D array as the final result
-    Ok(Value::AreaValue(result))
+    positions_in(text, value_format, |text| {
+        codcel_search(&substring, text, start_position)
+    })
 }
 
 /// Excel-compatible `SEARCHB` function.
@@ -204,33 +161,9 @@ pub fn searchb(
     let substring = substring.string(value_format)?;
     let start_position = start_position.option_i32(value_format)?;
 
-    let values = text.into_area_of_value()?;
-
-    // Resultant 2D array for the final output
-    let mut result: Vec<Vec<Value>> = Vec::new();
-
-    // Iterate over each row in the 2D array
-    for row in values.iter() {
-        let mut result_row: Vec<Value> = Vec::new();
-
-        // Iterate over each value (cell) in the row
-        for value in row.iter() {
-            let text = value
-                .string(value_format)
-                .map_err(|_| coercion_error(value))?;
-
-            let result = codcel_searchb(&substring, &text, start_position)?;
-
-            // Add the processed result to the result row
-            result_row.push(Value::I32(result));
-        }
-
-        // Add the processed row to the final result
-        result.push(result_row);
-    }
-
-    // Return the 2D array as the final result
-    Ok(Value::AreaValue(result))
+    positions_in(text, value_format, |text| {
+        codcel_searchb(&substring, text, start_position)
+    })
 }
 
 /// Excel-compatible `REGEXEXTRACT` function (Microsoft 365).
@@ -580,7 +513,8 @@ pub(crate) fn xlsx_value(
         value_string
     };
 
-    let value_string = value_string.replace(&value_format.thousands_separator, "");
+    let value_string =
+        ValueFormat::without_thousands_separators(&value_string, &value_format.thousands_separator);
 
     let val = Value::String(value_string);
 
@@ -588,14 +522,50 @@ pub(crate) fn xlsx_value(
 }
 
 /// Excel-compatible `CONCATENATE` function.
+/// Joins text values into one, as the `&` operator does. With ranges the cells are joined one by
+/// one: `CONCATENATE(A1:A3, "-")` has three results. `CONCAT` joins all the cells into one text.
+/// - `values`: the text values or ranges to join.
+/// - `value_format`: locale-specific formatting settings.
+///
+/// Returns a single value, or a list or area when an argument has more than one cell.
+pub fn concatenate(
+    values: Vec<Value>,
+    value_format: &ValueFormat,
+) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    // An array without cells is joined as a blank.
+    let values = values
+        .into_iter()
+        .map(|value| match value {
+            Value::VecValue(cells) if cells.is_empty() => Value::None,
+            Value::AreaValue(rows) if rows.iter().all(Vec::is_empty) => Value::None,
+            value => value,
+        })
+        .collect();
+    let joined = crate::area::map_cells(values, |cells| {
+        // `#N/A` can be a number that is not one, which would be joined as text.
+        match cells.iter().find_map(error_type) {
+            Some(error) => Err(err_to_box(error)),
+            None => concat(cells, value_format),
+        }
+    })?;
+    // One cell is a value, as in Excel.
+    if !(joined.is_array() || joined.is_area()) || joined.count_cells(|_| true) != 1 {
+        return Ok(joined);
+    }
+    match joined.into_area_of_value()?.into_iter().flatten().next() {
+        Some(Value::Error(e)) => Err(err_to_box(e)),
+        cell => Ok(cell.unwrap_or(Value::None)),
+    }
+}
+
+/// Excel-compatible `CONCAT` function.
 /// Joins multiple text strings into one string.
-/// - `values`: one or more text values or ranges to concatenate.
+/// Unlike `CONCATENATE`, this function accepts ranges and arrays directly.
+/// - `values`: one or more text values, ranges, or arrays to concatenate.
 /// - `value_format`: locale-specific formatting settings.
 ///
 /// Returns a single string containing all inputs joined together.
-///
-/// Note: Use `CONCAT` or `TEXTJOIN` for newer Excel-style behavior.
-pub fn concatenate(
+pub fn concat(
     values: Vec<Value>,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
@@ -613,20 +583,6 @@ pub fn concatenate(
     }
 
     Ok(Value::String(result_string))
-}
-
-/// Excel-compatible `CONCAT` function.
-/// Joins multiple text strings into one string.
-/// Unlike `CONCATENATE`, this function accepts ranges and arrays directly.
-/// - `values`: one or more text values, ranges, or arrays to concatenate.
-/// - `value_format`: locale-specific formatting settings.
-///
-/// Returns a single string containing all inputs joined together.
-pub fn concat(
-    values: Vec<Value>,
-    value_format: &ValueFormat,
-) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    concatenate(values, value_format)
 }
 
 /// Excel-compatible `TEXTJOIN` function.
@@ -651,8 +607,8 @@ pub fn text_join(
     for value in values {
         let mut value_strings: Vec<String> = Vec::new();
 
-        if value.is_array() {
-            // Get the strings in the array
+        if value.is_array() || value.is_area() || matches!(value, Value::OptionAreaValue(_)) {
+            // Get the strings in the array or range
             value_strings.extend(
                 value
                     .vec_string(value_format)
@@ -1170,4 +1126,77 @@ pub fn value_to_text(
 /// Returns the text value if input is text, otherwise returns an empty string.
 pub fn t(value: Value, _value_format: &ValueFormat) -> Result<Value, Box<dyn Error + Send + Sync>> {
     process_area_value_to_string(value, "T", codcel_t)
+}
+
+#[cfg(test)]
+mod positions_in_arrays_tests {
+    use super::*;
+
+    /// Excel: `=SEARCH("c",{"abc";"x"})` is 3 and #VALUE!, and for one text it is #VALUE!.
+    #[test]
+    fn a_cell_without_the_text_is_an_error_on_its_own() {
+        let format = ValueFormat::default();
+        let text = |s: &str| Value::String(s.to_string());
+        let column = Value::AreaValue(vec![vec![text("abc")], vec![text("x")]]);
+        for function in [find, findb, search, searchb] {
+            assert_eq!(
+                function(text("c"), column.clone(), Value::None, &format).unwrap(),
+                Value::AreaValue(vec![
+                    vec![Value::I32(3)],
+                    vec![Value::Error(ExcelError::Value)]
+                ])
+            );
+            assert!(function(text("c"), text("x"), Value::None, &format).is_err());
+        }
+    }
+}
+
+#[cfg(test)]
+mod text_join_tests {
+    use super::*;
+
+    /// A FILTER or another grid is joined cell by cell, row after row.
+    #[test]
+    fn a_grid_is_joined_cell_by_cell() {
+        let text = |text: &str| Value::String(text.to_string());
+        let grid = Value::AreaValue(vec![
+            vec![text("a"), text("b")],
+            vec![Value::None, text("c")],
+        ]);
+        let format = ValueFormat::default();
+        for (ignore_empty, expected) in [(true, "a,b,c"), (false, "a,b,,c")] {
+            let joined = text_join(
+                text(","),
+                Value::Bool(ignore_empty),
+                vec![grid.clone()],
+                &format,
+            );
+            assert_eq!(joined.unwrap(), text(expected));
+        }
+    }
+}
+
+#[cfg(test)]
+mod concatenate_tests {
+    use super::*;
+
+    fn joined(cells: Vec<Value>) -> Result<Value, Box<dyn Error + Send + Sync>> {
+        let column = cells.into_iter().map(|cell| vec![cell]).collect();
+        let dash = Value::String("-".to_string());
+        concatenate(vec![Value::AreaValue(column), dash], &ValueFormat::default())
+    }
+
+    #[test]
+    fn a_range_is_joined_cell_by_cell() {
+        let text = |text: &str| vec![Value::String(text.to_string())];
+        let result = joined(vec![Value::F64(1.0), Value::None, Value::F64(f64::NAN)]).unwrap();
+        let error = vec![Value::Error(ExcelError::Na)];
+        assert_eq!(result, Value::AreaValue(vec![text("1-"), text("-"), error]));
+    }
+
+    #[test]
+    fn one_cell_gives_one_value() {
+        assert_eq!(joined(vec![Value::F64(1.0)]).unwrap(), Value::String("1-".to_string()));
+        assert!(joined(vec![Value::F64(f64::NAN)]).is_err());
+    }
 }

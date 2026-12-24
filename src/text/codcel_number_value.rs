@@ -4,6 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
+use crate::value_format::ValueFormat;
 use std::error::Error;
 
 /// Excel-compatible `NUMBERVALUE` that converts text to a number in a locale-independent way.
@@ -41,7 +42,7 @@ pub fn codcel_number_value<S: AsRef<str>>(
     }
 
     // Replace group separators with an empty string
-    let mut processed_text = text.replace(group_separator, "");
+    let mut processed_text = ValueFormat::without_thousands_separators(text, group_separator);
 
     // Replace the decimal separator with a standard dot (.)
     if let Some(pos) = processed_text.find(decimal_separator) {
@@ -78,6 +79,16 @@ mod tests {
         let result = codcel_number_value("1,234.56", ".", ",").unwrap();
         println!("{result}");
         assert!((result - 1234.56).abs() < 0.0001);
+    }
+
+    #[test]
+    fn a_typed_space_groups_where_the_separator_is_a_no_break_one() {
+        for group in ["\u{a0}", "\u{202f}"] {
+            for text in ["1 234,56", "1\u{a0}234,56", "1\u{202f}234,56"] {
+                assert_eq!(codcel_number_value(text, ",", group).unwrap(), 1234.56);
+            }
+        }
+        assert!(codcel_number_value("1 234,56", ",", ".").is_err());
     }
 
     #[test]

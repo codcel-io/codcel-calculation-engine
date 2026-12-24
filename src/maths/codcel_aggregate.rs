@@ -70,9 +70,9 @@ pub fn codcel_aggregate(
         })
         .collect();
 
-    // Check if we have enough values for calculations that need data
-    if filtered_values.is_empty() && ![2, 3].contains(&function_code) {
-        return Err("AGGREGATE: No valid values to calculate result.".into());
+    // Without numbers MAX, MIN, PRODUCT and SUM are 0. The other functions have an error for it.
+    if filtered_values.is_empty() && [4, 5, 6, 9].contains(&function_code) {
+        return Ok(0.0);
     }
 
     // Implement all 19 functions
@@ -579,5 +579,25 @@ mod tests {
         );
         let err = codcel_aggregate(14, 0, vec![1.0, 5.0]).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+    }
+
+    #[test]
+    fn no_numbers_give_what_excel_gives() {
+        use crate::excel_error::ExcelError;
+        // =AGGREGATE(n,6,A1:A4) of blank cells
+        for code in [4, 5, 6, 9] {
+            assert_eq!(codcel_aggregate(code, 6, vec![]).unwrap(), 0.0, "{code}");
+        }
+        for (code, error) in [
+            (1, ExcelError::Div0),
+            (7, ExcelError::Div0),
+            (8, ExcelError::Div0),
+            (10, ExcelError::Div0),
+            (11, ExcelError::Div0),
+            (12, ExcelError::Num),
+        ] {
+            let err = codcel_aggregate(code, 6, vec![]).unwrap_err();
+            assert_eq!(ExcelError::from_err(err.as_ref()), error, "{code}");
+        }
     }
 }

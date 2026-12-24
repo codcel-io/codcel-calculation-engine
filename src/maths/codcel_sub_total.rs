@@ -32,9 +32,12 @@ pub fn codcel_sub_total(
     // Filter out any NaN values as Excel would ignore them
     let filtered_values: Vec<f64> = values.into_iter().filter(|v| !v.is_nan()).collect();
 
-    // Return error if no valid values for functions that need values
+    // Without numbers MAX, MIN, PRODUCT and SUM are 0, and an average or a deviation divides by 0.
     if filtered_values.is_empty() && actual_code != 2 && actual_code != 3 {
-        return Err("SUBTOTAL: No valid values to calculate result.".into());
+        return match actual_code {
+            4 | 5 | 6 | 9 => Ok(0.0),
+            _ => Err("#DIV/0! SUBTOTAL: No numbers to calculate the result from.".into()),
+        };
     }
 
     match actual_code {
@@ -235,10 +238,19 @@ mod tests {
 
     #[test]
     fn test_subtotal_empty_values() {
-        // =SUBTOTAL(9,) in US format (returns #VALUE! error)
-        // =SUBTOTAL(9;) in German format (returns #VALUE! error)
-        let result = codcel_sub_total(9, vec![]);
-        assert!(result.is_err());
+        use crate::excel_error::ExcelError;
+        // =SUBTOTAL(n,A1:A4) of blank cells, as Excel gives it: 0 for MAX, MIN, PRODUCT and SUM
+        for code in [4, 5, 6, 9, 109] {
+            assert_eq!(codcel_sub_total(code, vec![]).unwrap(), 0.0, "{code}");
+        }
+        for code in [1, 7, 8, 10, 11] {
+            let err = codcel_sub_total(code, vec![]).unwrap_err();
+            assert_eq!(
+                ExcelError::from_err(err.as_ref()),
+                ExcelError::Div0,
+                "{code}"
+            );
+        }
     }
 
     #[test]

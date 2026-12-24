@@ -25,6 +25,7 @@ pub mod array_base;
 pub mod clock;
 pub mod codcel_cache;
 pub mod codcel_information;
+pub mod compare_by_type;
 pub mod comparison;
 pub mod compatibility;
 pub mod compatibility_base;

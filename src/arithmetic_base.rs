@@ -8,7 +8,7 @@ use crate::aggregate_args::{
     collect_number_pairs, collect_numbers, for_each_number, sum_product_operand, ArgPolicy,
 };
 use crate::area::{
-    process_area_float_multi_to_float, process_area_float_op_float_to_float,
+    is_array, map_cells, process_area_float_multi_to_float, process_area_float_op_float_to_float,
     process_area_float_to_float, process_area_float_to_integer, process_area_int_multi_to_float,
     process_area_int_op_int_to_string, process_area_string_to_float,
 };
@@ -139,6 +139,60 @@ fn value_to_f64_or_zero(
         | Value::OptionVecValue(None)
         | Value::OptionAreaValue(None) => Ok(0.0),
         other => other.f64(value_format),
+    }
+}
+
+/// `operation` on each cell of an array and the other operand, or on the cells of two arrays. A cell
+/// that fails holds its error and the others keep their result, as in Excel: `1/(A1:A9<>"")`.
+fn cell_by_cell(
+    lhs: Value,
+    rhs: Value,
+    value_format: &ValueFormat,
+    operation: fn(f64, f64) -> Result<f64, Box<dyn Error + Send + Sync>>,
+) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    let code = |e: Box<dyn Error + Send + Sync>| ExcelError::from_err(e.as_ref());
+    let number = |value: &Value| -> Result<f64, ExcelError> {
+        match value {
+            Value::F64(number) => Ok(*number),
+            Value::I32(number) => Ok(f64::from(*number)),
+            Value::Error(error) => Err(*error),
+            other => value_to_f64_or_zero(other.clone(), value_format).map_err(code),
+        }
+    };
+    let result = |l: Result<f64, ExcelError>, r: Result<f64, ExcelError>| -> Value {
+        l.and_then(|l| operation(l, r?).map_err(code))
+            .map_or_else(Value::Error, Value::F64)
+    };
+    let cells = |l: &[Value], r: &[Value]| -> Vec<Value> {
+        let pairs = l.iter().zip(r);
+        pairs.map(|(l, r)| result(number(l), number(r))).collect()
+    };
+    let same_shape = |l: &[Vec<Value>], r: &[Vec<Value>]| {
+        l.len() == r.len() && l.iter().zip(r).all(|(l, r)| l.len() == r.len())
+    };
+    match (&lhs, &rhs) {
+        (Value::VecValue(l), Value::VecValue(r)) if l.len() == r.len() => {
+            Ok(Value::VecValue(cells(l, r)))
+        }
+        (Value::AreaValue(l), Value::AreaValue(r)) if same_shape(l, r) => {
+            let rows = l.iter().zip(r).map(|(l, r)| cells(l, r));
+            Ok(Value::AreaValue(rows.collect()))
+        }
+        (l, Value::AreaValue(r)) if !is_array(l) => {
+            let l = number(l);
+            let row = |r: &Vec<Value>| r.iter().map(|r| result(l, number(r))).collect();
+            Ok(Value::AreaValue(r.iter().map(row).collect()))
+        }
+        (Value::AreaValue(l), r) if !is_array(r) => {
+            let r = number(r);
+            let row = |l: &Vec<Value>| l.iter().map(|l| result(number(l), r)).collect();
+            Ok(Value::AreaValue(l.iter().map(row).collect()))
+        }
+        // One value, or one row or column, goes with all of the other's cells.
+        _ => map_cells(vec![lhs, rhs], |values| match values.as_slice() {
+            [l, r] => Ok(result(number(l), number(r))),
+            _ => Err(err_to_box(ExcelError::Value)),
+        }),
     }
 }
 
@@ -366,83 +420,9 @@ pub fn multiply(
     rhs: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    // Handle element-wise multiplication when lhs is an array
-    match (&lhs, &rhs) {
-        (Value::VecValue(lhs_vec), Value::VecValue(rhs_vec)) => {
-            // Element-wise multiplication of two arrays
-            let mut results = Vec::with_capacity(lhs_vec.len());
-            for (l, r) in lhs_vec.iter().zip(rhs_vec.iter()) {
-                let l_val = value_to_f64_or_zero(l.clone(), value_format)?;
-                let r_val = value_to_f64_or_zero(r.clone(), value_format)?;
-                results.push(Value::F64(codcel_multiply(l_val, r_val)?));
-            }
-            return Ok(Value::VecValue(results));
-        }
-        (Value::VecValue(lhs_vec), _) => {
-            // Multiply each element of the array by a scalar
-            let r_val = value_to_f64_or_zero(rhs.clone(), value_format)?;
-            let mut results = Vec::with_capacity(lhs_vec.len());
-            for l in lhs_vec {
-                let l_val = value_to_f64_or_zero(l.clone(), value_format)?;
-                results.push(Value::F64(codcel_multiply(l_val, r_val)?));
-            }
-            return Ok(Value::VecValue(results));
-        }
-        (_, Value::VecValue(rhs_vec)) => {
-            // Multiply a scalar by each element of the array
-            let l_val = value_to_f64_or_zero(lhs.clone(), value_format)?;
-            let mut results = Vec::with_capacity(rhs_vec.len());
-            for r in rhs_vec {
-                let r_val = value_to_f64_or_zero(r.clone(), value_format)?;
-                results.push(Value::F64(codcel_multiply(l_val, r_val)?));
-            }
-            return Ok(Value::VecValue(results));
-        }
-        (Value::AreaValue(lhs_rows), Value::AreaValue(rhs_rows)) => {
-            // Element-wise multiplication of two 2D arrays
-            let mut result_rows = Vec::with_capacity(lhs_rows.len());
-            for (lhs_row, rhs_row) in lhs_rows.iter().zip(rhs_rows.iter()) {
-                let mut result_row = Vec::with_capacity(lhs_row.len());
-                for (l, r) in lhs_row.iter().zip(rhs_row.iter()) {
-                    let l_val = value_to_f64_or_zero(l.clone(), value_format)?;
-                    let r_val = value_to_f64_or_zero(r.clone(), value_format)?;
-                    result_row.push(Value::F64(codcel_multiply(l_val, r_val)?));
-                }
-                result_rows.push(result_row);
-            }
-            return Ok(Value::AreaValue(result_rows));
-        }
-        (Value::AreaValue(lhs_rows), _) => {
-            // Multiply each element of the 2D array by a scalar
-            let r_val = value_to_f64_or_zero(rhs.clone(), value_format)?;
-            let mut result_rows = Vec::with_capacity(lhs_rows.len());
-            for lhs_row in lhs_rows {
-                let mut result_row = Vec::with_capacity(lhs_row.len());
-                for l in lhs_row {
-                    let l_val = value_to_f64_or_zero(l.clone(), value_format)?;
-                    result_row.push(Value::F64(codcel_multiply(l_val, r_val)?));
-                }
-                result_rows.push(result_row);
-            }
-            return Ok(Value::AreaValue(result_rows));
-        }
-        (_, Value::AreaValue(rhs_rows)) => {
-            // Multiply a scalar by each element of the 2D array
-            let l_val = value_to_f64_or_zero(lhs.clone(), value_format)?;
-            let mut result_rows = Vec::with_capacity(rhs_rows.len());
-            for rhs_row in rhs_rows {
-                let mut result_row = Vec::with_capacity(rhs_row.len());
-                for r in rhs_row {
-                    let r_val = value_to_f64_or_zero(r.clone(), value_format)?;
-                    result_row.push(Value::F64(codcel_multiply(l_val, r_val)?));
-                }
-                result_rows.push(result_row);
-            }
-            return Ok(Value::AreaValue(result_rows));
-        }
-        _ => {}
+    if is_array(&lhs) || is_array(&rhs) {
+        return cell_by_cell(lhs, rhs, value_format, codcel_multiply);
     }
-
     // Single value multiplication
     let lhs = value_to_f64_or_zero(lhs, value_format)?;
     let rhs = value_to_f64_or_zero(rhs, value_format)?;
@@ -467,77 +447,9 @@ pub fn add(
     rhs: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    // Handle element-wise addition when operands are arrays
-    match (&lhs, &rhs) {
-        (Value::VecValue(lhs_vec), Value::VecValue(rhs_vec)) => {
-            let mut results = Vec::with_capacity(lhs_vec.len());
-            for (l, r) in lhs_vec.iter().zip(rhs_vec.iter()) {
-                let l_val = value_to_f64_or_zero(l.clone(), value_format)?;
-                let r_val = value_to_f64_or_zero(r.clone(), value_format)?;
-                results.push(Value::F64(codcel_add(l_val, r_val)?));
-            }
-            return Ok(Value::VecValue(results));
-        }
-        (Value::VecValue(lhs_vec), _) => {
-            let r_val = value_to_f64_or_zero(rhs.clone(), value_format)?;
-            let mut results = Vec::with_capacity(lhs_vec.len());
-            for l in lhs_vec {
-                let l_val = value_to_f64_or_zero(l.clone(), value_format)?;
-                results.push(Value::F64(codcel_add(l_val, r_val)?));
-            }
-            return Ok(Value::VecValue(results));
-        }
-        (_, Value::VecValue(rhs_vec)) => {
-            let l_val = value_to_f64_or_zero(lhs.clone(), value_format)?;
-            let mut results = Vec::with_capacity(rhs_vec.len());
-            for r in rhs_vec {
-                let r_val = value_to_f64_or_zero(r.clone(), value_format)?;
-                results.push(Value::F64(codcel_add(l_val, r_val)?));
-            }
-            return Ok(Value::VecValue(results));
-        }
-        (Value::AreaValue(lhs_rows), Value::AreaValue(rhs_rows)) => {
-            let mut result_rows = Vec::with_capacity(lhs_rows.len());
-            for (lhs_row, rhs_row) in lhs_rows.iter().zip(rhs_rows.iter()) {
-                let mut result_row = Vec::with_capacity(lhs_row.len());
-                for (l, r) in lhs_row.iter().zip(rhs_row.iter()) {
-                    let l_val = value_to_f64_or_zero(l.clone(), value_format)?;
-                    let r_val = value_to_f64_or_zero(r.clone(), value_format)?;
-                    result_row.push(Value::F64(codcel_add(l_val, r_val)?));
-                }
-                result_rows.push(result_row);
-            }
-            return Ok(Value::AreaValue(result_rows));
-        }
-        (Value::AreaValue(lhs_rows), _) => {
-            let r_val = value_to_f64_or_zero(rhs.clone(), value_format)?;
-            let mut result_rows = Vec::with_capacity(lhs_rows.len());
-            for lhs_row in lhs_rows {
-                let mut result_row = Vec::with_capacity(lhs_row.len());
-                for l in lhs_row {
-                    let l_val = value_to_f64_or_zero(l.clone(), value_format)?;
-                    result_row.push(Value::F64(codcel_add(l_val, r_val)?));
-                }
-                result_rows.push(result_row);
-            }
-            return Ok(Value::AreaValue(result_rows));
-        }
-        (_, Value::AreaValue(rhs_rows)) => {
-            let l_val = value_to_f64_or_zero(lhs.clone(), value_format)?;
-            let mut result_rows = Vec::with_capacity(rhs_rows.len());
-            for rhs_row in rhs_rows {
-                let mut result_row = Vec::with_capacity(rhs_row.len());
-                for r in rhs_row {
-                    let r_val = value_to_f64_or_zero(r.clone(), value_format)?;
-                    result_row.push(Value::F64(codcel_add(l_val, r_val)?));
-                }
-                result_rows.push(result_row);
-            }
-            return Ok(Value::AreaValue(result_rows));
-        }
-        _ => {}
+    if is_array(&lhs) || is_array(&rhs) {
+        return cell_by_cell(lhs, rhs, value_format, codcel_add);
     }
-
     let lhs = value_to_f64_or_zero(lhs, value_format)?;
     let rhs = value_to_f64_or_zero(rhs, value_format)?;
     Ok(Value::F64(codcel_add(lhs, rhs)?))
@@ -588,77 +500,9 @@ pub fn divide(
     rhs: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    // Handle element-wise division when operands are arrays
-    match (&lhs, &rhs) {
-        (Value::VecValue(lhs_vec), Value::VecValue(rhs_vec)) => {
-            let mut results = Vec::with_capacity(lhs_vec.len());
-            for (l, r) in lhs_vec.iter().zip(rhs_vec.iter()) {
-                let l_val = value_to_f64_or_zero(l.clone(), value_format)?;
-                let r_val = value_to_f64_or_zero(r.clone(), value_format)?;
-                results.push(Value::F64(codcel_divide(l_val, r_val)?));
-            }
-            return Ok(Value::VecValue(results));
-        }
-        (Value::VecValue(lhs_vec), _) => {
-            let r_val = value_to_f64_or_zero(rhs.clone(), value_format)?;
-            let mut results = Vec::with_capacity(lhs_vec.len());
-            for l in lhs_vec {
-                let l_val = value_to_f64_or_zero(l.clone(), value_format)?;
-                results.push(Value::F64(codcel_divide(l_val, r_val)?));
-            }
-            return Ok(Value::VecValue(results));
-        }
-        (_, Value::VecValue(rhs_vec)) => {
-            let l_val = value_to_f64_or_zero(lhs.clone(), value_format)?;
-            let mut results = Vec::with_capacity(rhs_vec.len());
-            for r in rhs_vec {
-                let r_val = value_to_f64_or_zero(r.clone(), value_format)?;
-                results.push(Value::F64(codcel_divide(l_val, r_val)?));
-            }
-            return Ok(Value::VecValue(results));
-        }
-        (Value::AreaValue(lhs_rows), Value::AreaValue(rhs_rows)) => {
-            let mut result_rows = Vec::with_capacity(lhs_rows.len());
-            for (lhs_row, rhs_row) in lhs_rows.iter().zip(rhs_rows.iter()) {
-                let mut result_row = Vec::with_capacity(lhs_row.len());
-                for (l, r) in lhs_row.iter().zip(rhs_row.iter()) {
-                    let l_val = value_to_f64_or_zero(l.clone(), value_format)?;
-                    let r_val = value_to_f64_or_zero(r.clone(), value_format)?;
-                    result_row.push(Value::F64(codcel_divide(l_val, r_val)?));
-                }
-                result_rows.push(result_row);
-            }
-            return Ok(Value::AreaValue(result_rows));
-        }
-        (Value::AreaValue(lhs_rows), _) => {
-            let r_val = value_to_f64_or_zero(rhs.clone(), value_format)?;
-            let mut result_rows = Vec::with_capacity(lhs_rows.len());
-            for lhs_row in lhs_rows {
-                let mut result_row = Vec::with_capacity(lhs_row.len());
-                for l in lhs_row {
-                    let l_val = value_to_f64_or_zero(l.clone(), value_format)?;
-                    result_row.push(Value::F64(codcel_divide(l_val, r_val)?));
-                }
-                result_rows.push(result_row);
-            }
-            return Ok(Value::AreaValue(result_rows));
-        }
-        (_, Value::AreaValue(rhs_rows)) => {
-            let l_val = value_to_f64_or_zero(lhs.clone(), value_format)?;
-            let mut result_rows = Vec::with_capacity(rhs_rows.len());
-            for rhs_row in rhs_rows {
-                let mut result_row = Vec::with_capacity(rhs_row.len());
-                for r in rhs_row {
-                    let r_val = value_to_f64_or_zero(r.clone(), value_format)?;
-                    result_row.push(Value::F64(codcel_divide(l_val, r_val)?));
-                }
-                result_rows.push(result_row);
-            }
-            return Ok(Value::AreaValue(result_rows));
-        }
-        _ => {}
+    if is_array(&lhs) || is_array(&rhs) {
+        return cell_by_cell(lhs, rhs, value_format, codcel_divide);
     }
-
     let lhs = value_to_f64_or_zero(lhs, value_format)?;
     let rhs = value_to_f64_or_zero(rhs, value_format)?;
     Ok(Value::F64(codcel_divide(lhs, rhs)?))
@@ -1672,77 +1516,9 @@ pub fn subtract(
     rhs: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    // Handle element-wise subtraction when operands are arrays
-    match (&lhs, &rhs) {
-        (Value::VecValue(lhs_vec), Value::VecValue(rhs_vec)) => {
-            let mut results = Vec::with_capacity(lhs_vec.len());
-            for (l, r) in lhs_vec.iter().zip(rhs_vec.iter()) {
-                let l_val = value_to_f64_or_zero(l.clone(), value_format)?;
-                let r_val = value_to_f64_or_zero(r.clone(), value_format)?;
-                results.push(Value::F64(codcel_subtract(l_val, r_val)?));
-            }
-            return Ok(Value::VecValue(results));
-        }
-        (Value::VecValue(lhs_vec), _) => {
-            let r_val = value_to_f64_or_zero(rhs.clone(), value_format)?;
-            let mut results = Vec::with_capacity(lhs_vec.len());
-            for l in lhs_vec {
-                let l_val = value_to_f64_or_zero(l.clone(), value_format)?;
-                results.push(Value::F64(codcel_subtract(l_val, r_val)?));
-            }
-            return Ok(Value::VecValue(results));
-        }
-        (_, Value::VecValue(rhs_vec)) => {
-            let l_val = value_to_f64_or_zero(lhs.clone(), value_format)?;
-            let mut results = Vec::with_capacity(rhs_vec.len());
-            for r in rhs_vec {
-                let r_val = value_to_f64_or_zero(r.clone(), value_format)?;
-                results.push(Value::F64(codcel_subtract(l_val, r_val)?));
-            }
-            return Ok(Value::VecValue(results));
-        }
-        (Value::AreaValue(lhs_rows), Value::AreaValue(rhs_rows)) => {
-            let mut result_rows = Vec::with_capacity(lhs_rows.len());
-            for (lhs_row, rhs_row) in lhs_rows.iter().zip(rhs_rows.iter()) {
-                let mut result_row = Vec::with_capacity(lhs_row.len());
-                for (l, r) in lhs_row.iter().zip(rhs_row.iter()) {
-                    let l_val = value_to_f64_or_zero(l.clone(), value_format)?;
-                    let r_val = value_to_f64_or_zero(r.clone(), value_format)?;
-                    result_row.push(Value::F64(codcel_subtract(l_val, r_val)?));
-                }
-                result_rows.push(result_row);
-            }
-            return Ok(Value::AreaValue(result_rows));
-        }
-        (Value::AreaValue(lhs_rows), _) => {
-            let r_val = value_to_f64_or_zero(rhs.clone(), value_format)?;
-            let mut result_rows = Vec::with_capacity(lhs_rows.len());
-            for lhs_row in lhs_rows {
-                let mut result_row = Vec::with_capacity(lhs_row.len());
-                for l in lhs_row {
-                    let l_val = value_to_f64_or_zero(l.clone(), value_format)?;
-                    result_row.push(Value::F64(codcel_subtract(l_val, r_val)?));
-                }
-                result_rows.push(result_row);
-            }
-            return Ok(Value::AreaValue(result_rows));
-        }
-        (_, Value::AreaValue(rhs_rows)) => {
-            let l_val = value_to_f64_or_zero(lhs.clone(), value_format)?;
-            let mut result_rows = Vec::with_capacity(rhs_rows.len());
-            for rhs_row in rhs_rows {
-                let mut result_row = Vec::with_capacity(rhs_row.len());
-                for r in rhs_row {
-                    let r_val = value_to_f64_or_zero(r.clone(), value_format)?;
-                    result_row.push(Value::F64(codcel_subtract(l_val, r_val)?));
-                }
-                result_rows.push(result_row);
-            }
-            return Ok(Value::AreaValue(result_rows));
-        }
-        _ => {}
+    if is_array(&lhs) || is_array(&rhs) {
+        return cell_by_cell(lhs, rhs, value_format, codcel_subtract);
     }
-
     let lhs = value_to_f64_or_zero(lhs, value_format)?;
     let rhs = value_to_f64_or_zero(rhs, value_format)?;
     Ok(Value::F64(codcel_subtract(lhs, rhs)?))
@@ -2689,6 +2465,11 @@ pub fn negative(
     value: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    // A cell that fails holds its error.
+    let negated = |cell: Value| {
+        negative(cell, value_format)
+            .unwrap_or_else(|e| Value::Error(ExcelError::from_err(e.as_ref())))
+    };
     match value {
         Value::F64(value) => Ok(Value::F64(-value)),
         Value::I32(value) => Ok(Value::I32(-value)),
@@ -2696,7 +2477,7 @@ pub fn negative(
             // Handle element-wise negation for arrays (e.g., --(c>2) pattern)
             let mut results = Vec::with_capacity(vec.len());
             for elem in vec {
-                results.push(negative(elem, value_format)?);
+                results.push(negated(elem));
             }
             Ok(Value::VecValue(results))
         }
@@ -2706,7 +2487,7 @@ pub fn negative(
             for row in rows {
                 let mut result_row = Vec::with_capacity(row.len());
                 for elem in row {
-                    result_row.push(negative(elem, value_format)?);
+                    result_row.push(negated(elem));
                 }
                 result_rows.push(result_row);
             }
@@ -2887,6 +2668,10 @@ pub fn sub_total(
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let function_code = function_code.i32(value_format)?;
+    if matches!(function_code, 3 | 103) {
+        // COUNTA counts text too, which the other functions skip.
+        return Ok(Value::F64(counta(values, value_format)?.f64(value_format)?));
+    }
     let values = collect_numbers(
         &values,
         &ArgPolicy::new("SUBTOTAL", strict_type_conversion).numbered_from(2),
@@ -2958,6 +2743,19 @@ pub fn aggregate(
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let function_code = function_code.i32(value_format)?;
     let options = options.i32(value_format)?;
+    if function_code == 3 && (0..=7).contains(&options) {
+        // COUNTA counts text and errors too, which the other functions do not.
+        let skips_errors = matches!(options, 2 | 3 | 6 | 7);
+        let is_counted = |cell: &Value| {
+            !(codcel_is_blank(cell, value_format).unwrap_or(false)
+                || skips_errors && matches!(cell, Value::Error(_)))
+        };
+        let count: usize = values
+            .iter()
+            .map(|value| value.count_cells(is_counted))
+            .sum();
+        return Ok(Value::F64(count as f64));
+    }
     // Options 2, 3, 6 and 7 ignore error values.
     let policy = ArgPolicy::new("AGGREGATE", strict_type_conversion)
         .numbered_from(3)
@@ -5062,6 +4860,28 @@ mod tests {
 #[cfg(test)]
 mod blank_cell_tests {
     use super::*;
+
+    #[test]
+    fn subtotal_and_aggregate_count_values_as_counta_does() {
+        let format = ValueFormat::default();
+        let cells = || {
+            vec![Value::VecValue(vec![
+                Value::String("Name".into()),
+                Value::F64(1.0),
+                Value::None,
+                Value::Error(ExcelError::Na),
+            ])]
+        };
+        let subtotal = |code| sub_total(Value::I32(code), cells(), false, &format).unwrap();
+        assert_eq!(
+            (subtotal(3), subtotal(103)),
+            (Value::F64(3.0), Value::F64(3.0))
+        );
+        let total = |options| {
+            aggregate(Value::I32(3), Value::I32(options), cells(), false, &format).unwrap()
+        };
+        assert_eq!((total(4), total(6)), (Value::F64(3.0), Value::F64(2.0)));
+    }
 
     fn cells(values: Vec<Value>) -> Value {
         Value::VecValue(values)

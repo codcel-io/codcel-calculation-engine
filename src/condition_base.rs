@@ -266,7 +266,7 @@ pub fn sum_ifs_ref(
     let sum_range_values = flatten_value_to_partial_refs(sum_range_values);
 
     // The indexes of the cells that meet every criteria pair
-    let common_indexes = process_criteria("SUMIFS", criteria, value_format)?;
+    let common_indexes = process_criteria("SUMIFS", criteria, sum_range_values.len(), value_format)?;
 
     // Sum values at matching indexes, with compensation so long ranges do not drift
     let policy = ArgPolicy::new("SUMIFS", strict_type_conversion);
@@ -296,15 +296,40 @@ fn matched_cell<V: std::borrow::Borrow<Value>>(
     }
 }
 
+/// `range`, when each of `others` has the same number of cells, and `cells` of them unless it is 0.
+/// SUMIFS, COUNTIFS, AVERAGEIFS, MAXIFS and MINIFS are `#VALUE!` in Excel for ranges of different
+/// sizes. They do not check it themselves: the caller knows which ranges are whole columns, which are
+/// given without the blank cells after their last value.
+pub fn same_size(
+    cells: usize,
+    range: Value,
+    others: &[Value],
+) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    let mut sizes = others
+        .iter()
+        .map(|other| other.count_cells(|_| true))
+        .chain((cells > 0).then_some(cells));
+    let first = sizes.next();
+    if sizes.any(|size| Some(size) != first) {
+        return Err(err_to_box(ExcelError::Value));
+    }
+    Ok(range)
+}
+
 /// The indexes, in ascending order, of the cells that meet every criteria pair.
 ///
 /// The first range is tested in full; each later one only at the indexes that still match,
 /// which gives the same indexes as testing every range in full and intersecting them. Every
 /// pair's condition is still read, so a condition that cannot be read is an error even when no
 /// index is left.
+///
+/// A range can have fewer cells than the others: whole columns (`A:A`) are given up to their sheet's
+/// last value. The cells after it are blank. `cells` is the size of the range that is not a
+/// criteria range (0 without one).
 fn process_criteria(
     function_name: &str,
     criteria: &[&Value],
+    cells: usize,
     value_format: &ValueFormat,
 ) -> Result<Vec<usize>, Box<dyn Error + Send + Sync>> {
     if criteria.is_empty() || !criteria.len().is_multiple_of(2) {
@@ -312,6 +337,11 @@ fn process_criteria(
     }
 
     let mut matching: Option<Vec<usize>> = None;
+    let cells = criteria
+        .iter()
+        .step_by(2)
+        .map(|range| range.count_cells(|_| true))
+        .fold(cells, usize::max);
 
     let mut criteria = criteria.iter();
     while let (Some(range), Some(condition)) = (criteria.next(), criteria.next()) {
@@ -321,14 +351,15 @@ fn process_criteria(
         // Excel conditional functions are case-insensitive
         let condition_string = condition.string(value_format)?;
         let criterion = Criterion::new(&condition_string, value_format);
+        let past_the_end = criterion.matches(&Value::None, value_format);
         let meets = |index: usize| {
             criteria_range
                 .get(index)
-                .is_some_and(|cell| criterion.matches(cell, value_format))
+                .map_or(past_the_end, |cell| criterion.matches(cell, value_format))
         };
 
         matching = Some(match matching {
-            None => (0..criteria_range.len()).filter(|&i| meets(i)).collect(),
+            None => (0..cells).filter(|&i| meets(i)).collect(),
             Some(indexes) => indexes.into_iter().filter(|&i| meets(i)).collect(),
         });
     }
@@ -349,6 +380,7 @@ pub fn average_ifs(
     let common_indexes = process_criteria(
         "AVERAGEIFS",
         &criteria.iter().collect::<Vec<_>>(),
+        average_range_values.len(),
         value_format,
     )?;
 
@@ -378,6 +410,7 @@ pub fn count_ifs(
     let common_indexes = process_criteria(
         "COUNTIFS",
         &criteria.iter().collect::<Vec<_>>(),
+        0,
         value_format,
     )?;
 
@@ -395,8 +428,12 @@ pub fn max_ifs(
     let criteria = criteria.into_vec_value()?;
 
     // The indexes of the cells that meet every criteria pair
-    let common_indexes =
-        process_criteria("MAXIFS", &criteria.iter().collect::<Vec<_>>(), value_format)?;
+    let common_indexes = process_criteria(
+        "MAXIFS",
+        &criteria.iter().collect::<Vec<_>>(),
+        max_range_values.len(),
+        value_format,
+    )?;
 
     // As in Excel, no number among the matched cells gives 0.
     let policy = ArgPolicy::new("MAXIFS", strict_type_conversion);
@@ -419,8 +456,12 @@ pub fn min_ifs(
     let criteria = criteria.into_vec_value()?;
 
     // The indexes of the cells that meet every criteria pair
-    let common_indexes =
-        process_criteria("MINIFS", &criteria.iter().collect::<Vec<_>>(), value_format)?;
+    let common_indexes = process_criteria(
+        "MINIFS",
+        &criteria.iter().collect::<Vec<_>>(),
+        min_range_values.len(),
+        value_format,
+    )?;
 
     // As in Excel, no number among the matched cells gives 0.
     let policy = ArgPolicy::new("MINIFS", strict_type_conversion);
@@ -520,6 +561,36 @@ mod tests {
     /// A column of `count` cells each holding 1, as a range.
     fn ones_column(count: usize) -> Value {
         value_area_f64((0..count).map(|_| vec![1.0]).collect())
+    }
+
+    #[test]
+    fn same_size_compares_the_number_of_cells() {
+        let column = ones_column;
+        assert!(same_size(0, column(3), &[column(3), column(3)]).is_ok());
+        assert!(same_size(4, column(4), &[column(4)]).is_ok());
+        // The range itself can have fewer cells than its size, at the end of a table.
+        assert!(same_size(4, column(3), &[column(4)]).is_ok());
+        for uneven in [
+            same_size(0, column(3), &[column(3), column(4)]),
+            same_size(4, column(4), &[column(5)]),
+        ] {
+            assert_eq!(
+                ExcelError::from_err(uneven.unwrap_err().as_ref()),
+                ExcelError::Value
+            );
+        }
+    }
+
+    #[test]
+    fn cells_after_the_last_value_of_a_whole_column_are_blank() {
+        let value_format = create_value_format();
+        // =COUNTIFS(A:A,1,B:B,"") and =SUMIFS(A:A,B:B,""), with five rows in A and three in B
+        let criteria = vec![ones_column(5), value_str("1"), ones_column(3), value_str("")];
+        let count = count_ifs(Value::VecValue(criteria), &value_format).unwrap();
+        assert_eq!(count.i32(&value_format).unwrap(), 2);
+        let criteria = Value::VecValue(vec![ones_column(3), value_str("")]);
+        let sum = sum_ifs(ones_column(5), criteria, false, &value_format).unwrap();
+        assert_eq!(sum.f64(&value_format).unwrap(), 2.0);
     }
 
     #[test]

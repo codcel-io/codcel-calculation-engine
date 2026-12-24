@@ -10,7 +10,8 @@ use std::error::Error;
 /// Builds a regex pattern from an Excel wildcard string.
 /// - `?` matches any single character (becomes `.` in regex)
 /// - `*` matches any sequence of characters (becomes `.*` in regex)
-/// - `~?` is a literal `?`, `~*` is a literal `*`, `~~` is a literal `~`
+/// - `~` makes the character after it a literal one: `~?` is `?`, `~*` is `*`, `~~` is `~` and
+///   `~a` is `a`. A `~` at the end is ignored.
 /// - All other regex-special characters are escaped.
 pub(crate) fn build_wildcard_pattern(substring: &str) -> String {
     let mut pattern = String::new();
@@ -18,11 +19,10 @@ pub(crate) fn build_wildcard_pattern(substring: &str) -> String {
     let mut i = 0;
     while i < chars.len() {
         match chars[i] {
-            '~' if i + 1 < chars.len()
-                && (chars[i + 1] == '?' || chars[i + 1] == '*' || chars[i + 1] == '~') =>
-            {
-                // Escaped wildcard or tilde: treat next char as literal
-                pattern.push_str(&regex::escape(&chars[i + 1].to_string()));
+            '~' => {
+                if let Some(literal) = chars.get(i + 1) {
+                    pattern.push_str(&regex::escape(&literal.to_string()));
+                }
                 i += 2;
             }
             '?' => {

@@ -4,6 +4,9 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
+use crate::lookup_and_reference::lookup_match::{
+    LookupMatcher, excel_equals, lookup_number, lookup_text,
+};
 use crate::value::Value;
 use std::cmp::Ordering;
 use std::error::Error;
@@ -26,11 +29,11 @@ pub enum SearchMode {
 
 /// Returns the 1-based position of `lookup_value` in `lookup_array`, mirroring Excel's `XMATCH`.
 ///
-/// `match_mode` defaults to `0` (exact). Use `-1` for exact or next smaller in an ascending list,
-/// `1` for exact or next larger in a descending list, and `2` for wildcard pattern matching.
+/// `match_mode` defaults to `0` (exact). Use `-1` for exact or next smaller, `1` for exact or next
+/// larger, and `2` for wildcard pattern matching. Text ignores case.
 /// `search_mode` defaults to `1` (first to last) but also supports `-1` (last to first),
-/// `2` (binary search on ascending data), and `-2` (binary search on descending data). Approximate
-/// searches expect the array to be sorted accordingly.
+/// `2` (binary search on ascending data), and `-2` (binary search on descending data). Only
+/// the binary searches need sorted cells.
 ///
 /// # Errors
 /// Returns an error when the array is empty, an invalid mode is supplied, or no match can be found.
@@ -44,19 +47,14 @@ pub fn codcel_x_match(
         return Err("#N/A XMATCH: Array cannot be empty".into());
     }
 
-    let match_mode = match_mode.unwrap_or(0);
-    let search_mode = search_mode.unwrap_or(1);
-
-    // Convert i32 to enum for internal use
-    let match_mode_enum = match match_mode {
+    let match_mode = match match_mode.unwrap_or(0) {
         0 => XMatchMode::ExactMatch,
         -1 => XMatchMode::ExactMatchOrNextSmaller,
         1 => XMatchMode::ExactMatchOrNextLarger,
         2 => XMatchMode::WildcardMatch,
         _ => return Err("XMATCH: Match mode must be 0, 1, -1, or 2".into()),
     };
-
-    let search_mode_enum = match search_mode {
+    let search_mode = match search_mode.unwrap_or(1) {
         1 => SearchMode::FirstToLast,
         -1 => SearchMode::LastToFirst,
         2 => SearchMode::BinarySearchAscending,
@@ -64,322 +62,195 @@ pub fn codcel_x_match(
         _ => return Err("XMATCH: Search mode must be 1, -1, 2, or -2".into()),
     };
 
-    match match_mode_enum {
-        XMatchMode::ExactMatch => exact_match_x_match(lookup_value, lookup_array, search_mode_enum),
-        XMatchMode::ExactMatchOrNextSmaller => {
-            exact_or_next_smaller_match(lookup_value, lookup_array, search_mode_enum)
-        }
-        XMatchMode::ExactMatchOrNextLarger => {
-            exact_or_next_larger_match(lookup_value, lookup_array, search_mode_enum)
-        }
-        XMatchMode::WildcardMatch => wildcard_match(lookup_value, lookup_array, search_mode_enum),
-    }
-}
-
-fn exact_match_x_match(
-    lookup_value: Value,
-    lookup_array: Vec<Value>,
-    search_mode: SearchMode,
-) -> Result<i32, Box<dyn Error + Send + Sync>> {
-    match search_mode {
-        SearchMode::FirstToLast => {
-            for (i, value) in lookup_array.iter().enumerate() {
-                if lookup_value == *value {
-                    return Ok(i as i32 + 1);
-                }
+    let position = match (match_mode, search_mode) {
+        (XMatchMode::WildcardMatch, _) => {
+            let matcher = LookupMatcher::new(&lookup_value)?;
+            let found = |cell: &Value| are_blank(&lookup_value, cell) || matcher.matches(cell);
+            match search_mode {
+                SearchMode::LastToFirst => lookup_array.iter().rposition(found),
+                // A pattern has no place in sorted cells, so there is no binary search for one.
+                _ => lookup_array.iter().position(found),
             }
         }
-        SearchMode::LastToFirst => {
-            for (i, value) in lookup_array.iter().enumerate().rev() {
-                if lookup_value == *value {
-                    return Ok(i as i32 + 1);
-                }
-            }
+        (_, SearchMode::BinarySearchAscending | SearchMode::BinarySearchDescending) => {
+            binary_search(&lookup_value, &lookup_array, match_mode, search_mode)
         }
-        SearchMode::BinarySearchAscending | SearchMode::BinarySearchDescending => {
-            return binary_search_exact(lookup_value, lookup_array, search_mode);
-        }
-    }
-    Err("#N/A XMATCH: Exact match not found".into())
-}
-
-fn exact_or_next_smaller_match(
-    lookup_value: Value,
-    lookup_array: Vec<Value>,
-    search_mode: SearchMode,
-) -> Result<i32, Box<dyn Error + Send + Sync>> {
-    match search_mode {
-        SearchMode::BinarySearchAscending => {
-            binary_search_next_smaller(lookup_value, lookup_array, true)
-        }
-        SearchMode::BinarySearchDescending => {
-            binary_search_next_smaller(lookup_value, lookup_array, false)
-        }
-        _ => {
-            let mut best_match: Option<usize> = None;
-            let indices: Box<dyn Iterator<Item = usize>> = match search_mode {
-                SearchMode::FirstToLast => Box::new(0..lookup_array.len()),
-                SearchMode::LastToFirst => Box::new((0..lookup_array.len()).rev()),
-                _ => Box::new(0..lookup_array.len()),
-            };
-
-            for i in indices {
-                let value = &lookup_array[i];
-                match lookup_value.partial_cmp(value) {
-                    Some(Ordering::Equal) => return Ok(i as i32 + 1),
-                    Some(Ordering::Greater) => {
-                        best_match = Some(i);
-                        if matches!(search_mode, SearchMode::FirstToLast) {
-                            // Continue to find the largest smaller value
-                        } else {
-                            // For LastToFirst, take the first (last in original order) match
-                            break;
-                        }
-                    }
-                    _ => continue,
-                }
-            }
-
-            best_match
-                .map(|i| i as i32 + 1)
-                .ok_or_else(|| "#N/A XMATCH: No smaller or equal match found".into())
-        }
-    }
-}
-
-fn exact_or_next_larger_match(
-    lookup_value: Value,
-    lookup_array: Vec<Value>,
-    search_mode: SearchMode,
-) -> Result<i32, Box<dyn Error + Send + Sync>> {
-    match search_mode {
-        SearchMode::BinarySearchAscending => {
-            binary_search_next_larger(lookup_value, lookup_array, true)
-        }
-        SearchMode::BinarySearchDescending => {
-            binary_search_next_larger(lookup_value, lookup_array, false)
-        }
-        _ => {
-            let mut best_match: Option<usize> = None;
-            let indices: Box<dyn Iterator<Item = usize>> = match search_mode {
-                SearchMode::FirstToLast => Box::new(0..lookup_array.len()),
-                SearchMode::LastToFirst => Box::new((0..lookup_array.len()).rev()),
-                _ => Box::new(0..lookup_array.len()),
-            };
-
-            for i in indices {
-                let value = &lookup_array[i];
-                match lookup_value.partial_cmp(value) {
-                    Some(Ordering::Equal) => return Ok(i as i32 + 1),
-                    Some(Ordering::Less) => {
-                        let is_better = match best_match {
-                            None => true,
-                            Some(current) => {
-                                (matches!(search_mode, SearchMode::FirstToLast) && i < current)
-                                    || (matches!(search_mode, SearchMode::LastToFirst)
-                                        && i > current)
-                            }
-                        };
-                        if is_better {
-                            best_match = Some(i);
-                        }
-                        if matches!(search_mode, SearchMode::LastToFirst) {
-                            break;
-                        }
-                    }
-                    _ => continue,
-                }
-            }
-
-            best_match
-                .map(|i| i as i32 + 1)
-                .ok_or_else(|| "#N/A XMATCH: No larger or equal match found".into())
-        }
-    }
-}
-
-fn wildcard_match(
-    lookup_value: Value,
-    lookup_array: Vec<Value>,
-    search_mode: SearchMode,
-) -> Result<i32, Box<dyn Error + Send + Sync>> {
-    let pattern = lookup_value.to_string_for_wildcard();
-
-    let indices: Box<dyn Iterator<Item = usize>> = match search_mode {
-        SearchMode::FirstToLast => Box::new(0..lookup_array.len()),
-        SearchMode::LastToFirst => Box::new((0..lookup_array.len()).rev()),
-        _ => Box::new(0..lookup_array.len()), // Binary search not applicable for wildcards
+        _ => linear_search(&lookup_value, &lookup_array, match_mode, search_mode),
     };
 
-    for i in indices {
-        let value_str = lookup_array[i].to_string_for_wildcard();
-        if matches_wildcard_pattern(&value_str, &pattern) {
-            return Ok(i as i32 + 1);
+    position.map(|position| position as i32 + 1).ok_or_else(|| {
+        match match_mode {
+            XMatchMode::ExactMatch => "#N/A XMATCH: Exact match not found",
+            XMatchMode::ExactMatchOrNextSmaller => "#N/A XMATCH: No smaller or equal match found",
+            XMatchMode::ExactMatchOrNextLarger => "#N/A XMATCH: No larger or equal match found",
+            XMatchMode::WildcardMatch => "#N/A XMATCH: No wildcard match found",
         }
-    }
-
-    Err("#N/A XMATCH: No wildcard match found".into())
+        .into()
+    })
 }
 
-fn binary_search_exact(
-    lookup_value: Value,
-    lookup_array: Vec<Value>,
+/// Whether both are blank: a blank finds a blank cell, and nothing else does.
+fn are_blank(lookup_value: &Value, cell: &Value) -> bool {
+    lookup_value.is_none() && cell.is_none()
+}
+
+/// The order of two values in Excel's lookups: numbers, then text (ignoring case), then `FALSE` and
+/// `TRUE`. `None` for a blank or an error, which has no place in it.
+pub(crate) fn lookup_order(a: &Value, b: &Value) -> Option<Ordering> {
+    if are_blank(a, b) || excel_equals(a, b) {
+        return Some(Ordering::Equal);
+    }
+    let (rank_a, rank_b) = (rank(a)?, rank(b)?);
+    if rank_a != rank_b {
+        return Some(rank_a.cmp(&rank_b));
+    }
+    match (
+        lookup_text(a),
+        lookup_text(b),
+        lookup_number(a),
+        lookup_number(b),
+    ) {
+        (Some(a), Some(b), _, _) => Some(a.to_lowercase().cmp(&b.to_lowercase())),
+        (_, _, Some(a), Some(b)) => a.partial_cmp(&b),
+        _ => a.partial_cmp(b),
+    }
+}
+
+pub(crate) fn rank(value: &Value) -> Option<u8> {
+    match value {
+        value if value.is_none() => None,
+        Value::Bool(_) | Value::OptionBool(_) => Some(2),
+        value if lookup_text(value).is_some() => Some(1),
+        Value::Error(_) | Value::VecValue(_) | Value::AreaValue(_) => None,
+        _ => Some(0),
+    }
+}
+
+/// The index of the first cell (or the last, for `LastToFirst`) equal to the lookup value or,
+/// where `match_mode` asks for it and there is none, of the nearest below or above it. The cells
+/// need not be sorted.
+fn linear_search(
+    lookup_value: &Value,
+    cells: &[Value],
+    match_mode: XMatchMode,
     search_mode: SearchMode,
-) -> Result<i32, Box<dyn Error + Send + Sync>> {
-    let ascending = matches!(search_mode, SearchMode::BinarySearchAscending);
-    let mut left = 0;
-    let mut right = lookup_array.len();
+) -> Option<usize> {
+    let wanted = match match_mode {
+        XMatchMode::ExactMatchOrNextSmaller => Some(Ordering::Less),
+        XMatchMode::ExactMatchOrNextLarger => Some(Ordering::Greater),
+        _ => None,
+    };
+    let mut nearest: Option<(usize, &Value)> = None;
+    let mut visit = |index: usize, cell| {
+        let order = lookup_order(cell, lookup_value)?;
+        if order == Ordering::Equal {
+            return Some(index);
+        }
+        if Some(order) == wanted
+            && nearest.is_none_or(|(_, best)| lookup_order(best, cell) == Some(order))
+        {
+            nearest = Some((index, cell));
+        }
+        None
+    };
+    let exact = match search_mode {
+        SearchMode::LastToFirst => cells
+            .iter()
+            .enumerate()
+            .rev()
+            .find_map(|(index, cell)| visit(index, cell)),
+        _ => cells
+            .iter()
+            .enumerate()
+            .find_map(|(index, cell)| visit(index, cell)),
+    };
+    exact.or(nearest.map(|(index, _)| index))
+}
 
+/// The same for cells sorted as `search_mode` says. `None` when a cell cannot be compared.
+fn binary_search(
+    lookup_value: &Value,
+    cells: &[Value],
+    match_mode: XMatchMode,
+    search_mode: SearchMode,
+) -> Option<usize> {
+    let descending = matches!(search_mode, SearchMode::BinarySearchDescending);
+    let (mut left, mut right) = (0, cells.len());
+    let (mut smaller, mut larger) = (None, None);
     while left < right {
-        let mid = left + (right - left) / 2;
-        let mid_value = &lookup_array[mid];
-
-        match lookup_value.partial_cmp(mid_value) {
-            Some(Ordering::Equal) => return Ok(mid as i32 + 1),
-            Some(Ordering::Less) => {
-                if ascending {
-                    right = mid;
-                } else {
-                    left = mid + 1;
-                }
-            }
-            Some(Ordering::Greater) => {
-                if ascending {
-                    left = mid + 1;
-                } else {
-                    right = mid;
-                }
-            }
-            None => return Err("XMATCH: Incomparable values in binary search".into()),
+        let middle = left + (right - left) / 2;
+        let order = lookup_order(cells.get(middle)?, lookup_value)?;
+        match order {
+            Ordering::Equal => return Some(middle),
+            Ordering::Less => smaller = Some(middle),
+            Ordering::Greater => larger = Some(middle),
+        }
+        if (order == Ordering::Less) != descending {
+            left = middle + 1;
+        } else {
+            right = middle;
         }
     }
-
-    Err("#N/A XMATCH: Binary search exact match not found".into())
-}
-
-fn binary_search_next_smaller(
-    lookup_value: Value,
-    lookup_array: Vec<Value>,
-    ascending: bool,
-) -> Result<i32, Box<dyn Error + Send + Sync>> {
-    let mut left = 0;
-    let mut right = lookup_array.len();
-    let mut result: Option<usize> = None;
-
-    while left < right {
-        let mid = left + (right - left) / 2;
-        let mid_value = &lookup_array[mid];
-
-        match lookup_value.partial_cmp(mid_value) {
-            Some(Ordering::Equal) => return Ok(mid as i32 + 1),
-            Some(Ordering::Greater) => {
-                result = Some(mid);
-                if ascending {
-                    left = mid + 1;
-                } else {
-                    right = mid;
-                }
-            }
-            Some(Ordering::Less) => {
-                if ascending {
-                    right = mid;
-                } else {
-                    left = mid + 1;
-                }
-            }
-            None => return Err("XMATCH: Incomparable values in binary search".into()),
-        }
-    }
-
-    result
-        .map(|i| i as i32 + 1)
-        .ok_or_else(|| "#N/A XMATCH: No smaller value found in binary search".into())
-}
-
-fn binary_search_next_larger(
-    lookup_value: Value,
-    lookup_array: Vec<Value>,
-    ascending: bool,
-) -> Result<i32, Box<dyn Error + Send + Sync>> {
-    let mut left = 0;
-    let mut right = lookup_array.len();
-    let mut result: Option<usize> = None;
-
-    while left < right {
-        let mid = left + (right - left) / 2;
-        let mid_value = &lookup_array[mid];
-
-        match lookup_value.partial_cmp(mid_value) {
-            Some(Ordering::Equal) => return Ok(mid as i32 + 1),
-            Some(Ordering::Less) => {
-                result = Some(mid);
-                if ascending {
-                    right = mid;
-                } else {
-                    left = mid + 1;
-                }
-            }
-            Some(Ordering::Greater) => {
-                if ascending {
-                    left = mid + 1;
-                } else {
-                    right = mid;
-                }
-            }
-            None => return Err("XMATCH: Incomparable values in binary search".into()),
-        }
-    }
-
-    result
-        .map(|i| i as i32 + 1)
-        .ok_or_else(|| "#N/A XMATCH: No larger value found in binary search".into())
-}
-
-// Simple wildcard pattern matching (? for single char, * for multiple chars)
-fn matches_wildcard_pattern(text: &str, pattern: &str) -> bool {
-    wildcard_match_simple(text, pattern)
-}
-
-fn wildcard_match_simple(text: &str, pattern: &str) -> bool {
-    let text_chars: Vec<char> = text.chars().collect();
-    let pattern_chars: Vec<char> = pattern.chars().collect();
-
-    wildcard_match_recursive(&text_chars, &pattern_chars, 0, 0)
-}
-
-fn wildcard_match_recursive(text: &[char], pattern: &[char], t_idx: usize, p_idx: usize) -> bool {
-    if p_idx == pattern.len() {
-        return t_idx == text.len();
-    }
-
-    if t_idx == text.len() {
-        return pattern[p_idx..].iter().all(|&c| c == '*');
-    }
-
-    match pattern[p_idx] {
-        '*' => {
-            // Try matching zero characters
-            if wildcard_match_recursive(text, pattern, t_idx, p_idx + 1) {
-                return true;
-            }
-            // Try matching one or more characters
-            wildcard_match_recursive(text, pattern, t_idx + 1, p_idx)
-        }
-        '?' => wildcard_match_recursive(text, pattern, t_idx + 1, p_idx + 1),
-        c => {
-            if text[t_idx] == c {
-                wildcard_match_recursive(text, pattern, t_idx + 1, p_idx + 1)
-            } else {
-                false
-            }
-        }
+    match match_mode {
+        XMatchMode::ExactMatchOrNextSmaller => smaller,
+        XMatchMode::ExactMatchOrNextLarger => larger,
+        _ => None,
     }
 }
 
-// Test cases
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Excel's results (codcel-tests/range-inputs, `Mixed...`) for numbers, text, a blank and a
+    /// boolean in one range.
+    #[test]
+    fn mixed_cells_are_ordered_as_in_excel() {
+        let text = |text: &str| Value::String(text.to_string());
+        let cells = [
+            Value::F64(3.0),
+            text("abc"),
+            Value::None,
+            Value::Bool(true),
+            Value::F64(-2.0),
+            text("Abd"),
+            text("4"),
+            Value::F64(7.0),
+        ];
+        let cases = [
+            (Value::I32(4), -1, 1, Some(1)),
+            (Value::I32(-5), -1, 1, None),
+            (Value::I32(4), 1, 1, Some(8)),
+            (Value::I32(8), 1, 1, Some(7)),
+            (text("ABC"), 0, 1, Some(2)),
+            (text("abcd"), -1, 1, Some(2)),
+            (text("0"), -1, 1, Some(8)),
+            (text("abcd"), 1, 1, Some(6)),
+            (text("b"), 1, 1, Some(4)),
+            (Value::Bool(true), -1, 1, Some(4)),
+            (Value::Bool(false), -1, 1, Some(6)),
+            (Value::Bool(false), 1, 1, Some(4)),
+            (Value::None, -1, 1, Some(3)),
+            (Value::None, 1, 1, Some(3)),
+            (Value::None, 2, 1, Some(3)),
+            (text("AB?"), 2, 1, Some(2)),
+            (Value::I32(4), 2, 1, None),
+            (text("*"), 2, 1, Some(2)),
+            (text("~*"), 2, 1, None),
+            (text("ab*"), 2, -1, Some(6)),
+            (Value::I32(1), 0, 1, None),
+            (Value::I32(4), -1, -1, Some(1)),
+        ];
+        for (value, match_mode, search_mode, expected) in cases {
+            let found = codcel_x_match(
+                value.clone(),
+                cells.to_vec(),
+                Some(match_mode),
+                Some(search_mode),
+            );
+            assert_eq!(found.ok(), expected, "{value:?} {match_mode} {search_mode}");
+        }
+    }
 
     #[test]
     fn test_xmatch_exact_match() {

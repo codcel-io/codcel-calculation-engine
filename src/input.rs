@@ -524,4 +524,56 @@ impl Input {
             None => Err(format!("{} does not exist on {}", name, self.input_struct_name).into()),
         }
     }
+
+    /// One cell of an input that is a range of the workbook, by its row and column in that range
+    /// (from 0). A cell the caller gave no value for, because the list or grid given is smaller
+    /// than the range or the optional input was left out, is blank.
+    pub fn cell(
+        &self,
+        name: &str,
+        row: usize,
+        column: usize,
+    ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+        let cell = match self.map.get(name) {
+            Some(Value::AreaValue(rows) | Value::OptionAreaValue(Some(rows))) => {
+                rows.get(row).and_then(|cells| cells.get(column))
+            }
+            // A range of one column or one row is given as a list: one of the two is always 0.
+            Some(Value::VecValue(values) | Value::OptionVecValue(Some(values))) => {
+                values.get(row.max(column))
+            }
+            Some(Value::None | Value::OptionAreaValue(None) | Value::OptionVecValue(None)) => None,
+            Some(value) => (row == 0 && column == 0).then_some(value),
+            None => {
+                return Err(format!("{} does not exist on {}", name, self.input_struct_name).into());
+            }
+        };
+        Ok(cell.cloned().unwrap_or(Value::None))
+    }
+}
+
+#[cfg(test)]
+mod range_input_cell_tests {
+    use super::*;
+
+    #[test]
+    fn a_cell_of_a_range_input_is_read_by_its_place() {
+        let mut input = Input::new("Test", ValueFormat::default());
+        input.add_area_float("grid", &[vec![1.0, 2.0], vec![3.0, 4.0]]);
+        input.add_vec_float("list", &[5.0, 6.0]);
+        assert_eq!(input.cell("grid", 1, 0).unwrap(), Value::F64(3.0));
+        // A list is a column or a row.
+        assert_eq!(input.cell("list", 1, 0).unwrap(), Value::F64(6.0));
+        assert_eq!(input.cell("list", 0, 1).unwrap(), Value::F64(6.0));
+        assert!(input.cell("other", 0, 0).is_err());
+    }
+
+    #[test]
+    fn a_cell_that_was_not_given_is_blank() {
+        let mut input = Input::new("Test", ValueFormat::default());
+        input.add_area_float("grid", &[vec![1.0, 2.0]]);
+        input.add_vec_float_option("list", &None);
+        assert_eq!(input.cell("grid", 1, 0).unwrap(), Value::None);
+        assert_eq!(input.cell("list", 0, 0).unwrap(), Value::None);
+    }
 }

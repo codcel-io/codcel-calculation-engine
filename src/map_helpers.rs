@@ -601,7 +601,8 @@ where
     // Subtotals by the first key column need a second key column to subtotal over.
     let subtotals = total_depth_val.abs() >= 2 && num_key_cols > 1;
     let at_top = total_depth_val < 0;
-    let blanks = |n: usize| vec![Value::None; n];
+    // Excel leaves the other labels of a total as empty text, not blank.
+    let blanks = |n: usize| vec![Value::String(String::new()); n];
 
     let grand_row = if grand {
         let label = if total_depth_val.abs() >= 2 {

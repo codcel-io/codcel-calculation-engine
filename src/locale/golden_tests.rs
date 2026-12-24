@@ -88,7 +88,7 @@ fn grouped_decimals_use_the_locale_separators() {
     assert_eq!(number("en-US", 45061.6, "#,##0.00"), "45,061.60");
     assert_eq!(number("de-DE", 45061.6, "#.##0,00"), "45.061,60");
     assert_eq!(number("pt-BR", 45061.6, "#.##0,00"), "45.061,60");
-    assert_eq!(number("fr-FR", 45061.6, "# ##0,00"), "45 061,60");
+    assert_eq!(number("fr-FR", 45061.6, "# ##0,00"), "45\u{202f}061,60");
     assert_eq!(number("de-CH", 45061.6, "#'##0.00"), "45'061.60");
 }
 
@@ -112,7 +112,7 @@ fn dollar_places_the_symbol_the_way_the_locale_does() {
     assert_eq!(dollar("en-US"), "$1,234.56");
     assert_eq!(dollar("en-GB"), "£1,234.56");
     assert_eq!(dollar("de-DE"), "1.234,56\u{a0}€");
-    assert_eq!(dollar("fr-FR"), "1 234,56\u{a0}€");
+    assert_eq!(dollar("fr-FR"), "1\u{202f}234,56\u{a0}€");
     assert_eq!(dollar("pt-BR"), "R$\u{a0}1.234,56");
     assert_eq!(dollar("de-CH"), "CHF\u{a0}1'234.56");
     assert_eq!(dollar("ja-JP"), "¥1,234.56");

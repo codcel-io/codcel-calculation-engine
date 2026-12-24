@@ -26,9 +26,8 @@
 //!
 //! Where the two overlap — [`NumberSymbols::decimal`] and
 //! [`NumberSymbols::group`] against [`ValueFormat`]'s separators —
-//! **`ValueFormat` wins**. CLDR's grouping separator for French is U+202F
-//! NARROW NO-BREAK SPACE and for Portuguese the currency is the euro, neither
-//! of which matches what Codcel has emitted for these locales to date. Letting
+//! **`ValueFormat` wins**. CLDR's grouping separator for Swedish is a
+//! no-break space, for example, and Codcel emits a plain one. Letting
 //! CLDR override would silently change the output of every generated project
 //! on upgrade. The CLDR values remain readable here as reference data.
 //!

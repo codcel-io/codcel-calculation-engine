@@ -8,11 +8,11 @@ use crate::excel_error::{err_to_box, ExcelError};
 use crate::lookup_and_reference::codcel_choose::codcel_choose;
 use crate::lookup_and_reference::codcel_h_lookup::codcel_h_lookup;
 use crate::lookup_and_reference::codcel_index::codcel_index;
-use crate::lookup_and_reference::codcel_lookup::codcel_lookup;
-use crate::lookup_and_reference::codcel_match::codcel_match;
+use crate::lookup_and_reference::codcel_lookup::{codcel_lookup, codcel_lookup_array};
 use crate::lookup_and_reference::codcel_v_lookup::codcel_v_lookup;
 use crate::lookup_and_reference::codcel_x_lookup::codcel_x_lookup;
 use crate::lookup_and_reference::codcel_x_match::codcel_x_match;
+use crate::lookup_and_reference::lookup_match::{approximate_match, LookupMatcher};
 use crate::value::Value::VecValue;
 use crate::value::{FlatRef, Value};
 use crate::value_format::ValueFormat;
@@ -192,33 +192,48 @@ pub fn match_array_ref(
     match_type: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let lookup_value = lookup_value.into_single_value();
-    let lookup_array = lookup_array.flattened_ref()?;
-    let match_type = match_type.option_i32(value_format)?;
-
-    // An exact match compares as Excel's lookups do: `2` is `2.0` whatever the storage type, and
-    // text ignores case.
-    if match_type == Some(0) {
-        let cells: Vec<&Value> = match &lookup_array {
-            FlatRef::Borrowed(cells) => cells.clone(),
-            FlatRef::Owned(cells) => cells.iter().collect(),
-        };
-        if cells.is_empty() {
-            return Err("#N/A MATCH: Array cannot be empty".into());
+    let lookup_value = blank_as_zero(lookup_value.into_single_value());
+    // Excel searches one row or one column, never a block.
+    if let Value::AreaValue(rows) | Value::OptionAreaValue(Some(rows)) = lookup_array {
+        if rows.len() > 1 && rows.iter().any(|row| row.len() > 1) {
+            return Err("#N/A MATCH: The range must be one row or one column".into());
         }
+    }
+    let lookup_array = lookup_array.flattened_ref()?;
+    // Any number above 0 is 1, and any below is -1.
+    let match_type = match_type.option_f64(value_format)?.map_or(1, |number| {
+        i32::from(number > 0.0) - i32::from(number < 0.0)
+    });
+
+    // An exact match compares as Excel's lookups do: `2` is `2.0` whatever the storage type, text
+    // ignores case, and `*`, `?` and `~` in the text looked for are wildcards.
+    let cells: Vec<&Value> = match &lookup_array {
+        FlatRef::Borrowed(cells) => cells.clone(),
+        FlatRef::Owned(cells) => cells.iter().collect(),
+    };
+    if cells.is_empty() {
+        return Err("#N/A MATCH: Array cannot be empty".into());
+    }
+    if match_type == 0 {
+        let matcher = LookupMatcher::new(&lookup_value)?;
         return cells
             .iter()
-            .position(|cell| {
-                crate::lookup_and_reference::lookup_match::excel_equals(&lookup_value, cell)
-            })
+            .position(|cell| matcher.matches(cell))
             .map(|i| Value::I32(i as i32 + 1))
             .ok_or_else(|| "#N/A MATCH: Exact match not found.".into());
     }
+    approximate_match(&lookup_value, &cells, match_type < 0)
+        .map(|i| Value::I32(i as i32 + 1))
+        .ok_or_else(|| "#N/A MATCH: No match found.".into())
+}
 
-    Ok(Value::I32(match lookup_array {
-        FlatRef::Borrowed(cells) => codcel_match(&lookup_value, cells, match_type)?,
-        FlatRef::Owned(cells) => codcel_match(lookup_value, cells, match_type)?,
-    }))
+/// The value `MATCH`, `VLOOKUP`, `HLOOKUP` and `LOOKUP` look for: 0 for a blank one.
+pub fn blank_as_zero(lookup_value: Value) -> Value {
+    if lookup_value.is_none() {
+        Value::I32(0)
+    } else {
+        lookup_value
+    }
 }
 
 /// Excel-compatible `VLOOKUP` function.
@@ -244,7 +259,7 @@ pub fn v_lookup_array(
     range_lookup: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let lookup_value = lookup_value.into_single_value();
+    let lookup_value = blank_as_zero(lookup_value.into_single_value());
     let lookup_array = lookup_array.into_area_of_value()?;
     let col_index_num = col_index_num.i32(value_format)?;
     let range_lookup = range_lookup.option_bool(value_format)?;
@@ -293,9 +308,15 @@ pub fn lookup_array(
     result_vector: Value,
     _value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let lookup_value = lookup_value.into_single_value();
-    let lookup_array = lookup_array.into_flattened_vec_value()?;
+    let lookup_value = blank_as_zero(lookup_value.into_single_value());
     let result_vector = result_vector.option_vec_of_value()?;
+    // Without results, a block is searched in its first column (or row) and gives its last one's.
+    let is_block = matches!(&lookup_array, Value::AreaValue(rows)
+        if rows.len() > 1 && rows.first().is_some_and(|row| row.len() > 1));
+    if is_block && result_vector.is_none() {
+        return codcel_lookup_array(lookup_value, lookup_array.into_area_of_value()?);
+    }
+    let lookup_array = lookup_array.into_flattened_vec_value()?;
     codcel_lookup(lookup_value, lookup_array, result_vector)
 }
 
@@ -322,7 +343,7 @@ pub fn h_lookup_array(
     range_lookup: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let lookup_value = lookup_value.into_single_value();
+    let lookup_value = blank_as_zero(lookup_value.into_single_value());
     let lookup_array = lookup_array.into_area_of_value()?;
     let col_index_num = col_index_num.i32(value_format)?;
     let range_lookup = range_lookup.option_bool(value_format)?;
@@ -521,10 +542,6 @@ pub fn filter_array(
             if result.is_empty() || result[0].is_empty() {
                 return if_empty_or_no_match(if_empty);
             }
-            // A single column stays a list, as before (a list reads as a column).
-            if result.len() > 1 && result.iter().all(|row| row.len() == 1) {
-                return Ok(Value::VecValue(result.into_iter().flatten().collect()));
-            }
             return Ok(Value::AreaValue(result));
         }
     }
@@ -620,7 +637,8 @@ mod filter_array_shape_tests {
             vec![Value::Bool(true)],
         ]);
         let result = filter_array(array, include, Value::None, &ValueFormat::default()).unwrap();
-        assert_eq!(result, Value::VecValue(vec![f(1.0), f(3.0)]));
+        // Not a list, which ROWS, SORT and UNIQUE read as one row.
+        assert_eq!(result, Value::AreaValue(vec![vec![f(1.0)], vec![f(3.0)]]));
     }
 
     #[test]
@@ -915,6 +933,51 @@ mod lookup_2d_tests {
             .unwrap(),
             Value::I32(2)
         );
+    }
+
+    /// The results are Excel's.
+    #[test]
+    fn match_finds_wildcards_in_text() {
+        let vf = ValueFormat::default();
+        let text = |t: &str| Value::String(t.to_string());
+        let position = |lookup: &str, cells: &[Value], match_type: i32| {
+            match_array(
+                text(lookup),
+                Value::VecValue(cells.to_vec()),
+                Value::I32(match_type),
+                &vf,
+            )
+            .ok()
+        };
+        for (lookup, cells, expected) in [
+            ("b*", vec!["abc", "Bcd", "bx"], Some(2)),
+            ("?x", vec!["abc", "xx"], Some(2)),
+            ("a~*", vec!["ab", "a*"], Some(2)),
+            ("a~?", vec!["ab", "a?"], Some(2)),
+            ("a~~b", vec!["a~b", "ab"], Some(1)),
+            ("a~b", vec!["ab", "a~b"], Some(1)),
+            ("a~b", vec!["a~b"], None),
+            ("ab~", vec!["ab", "ab~"], Some(1)),
+            ("a?", vec!["a", "ab"], Some(2)),
+            ("b", vec!["b*", "b"], Some(2)),
+            ("a.*", vec!["abc", "a.b"], Some(2)),
+        ] {
+            let cells: Vec<Value> = cells.into_iter().map(text).collect();
+            assert_eq!(
+                position(lookup, &cells, 0),
+                expected.map(Value::I32),
+                "{lookup}"
+            );
+        }
+        // Only text has wildcards, and only an exact match uses them.
+        let mixed = [Value::F64(1.0), Value::F64(12.0), text("12")];
+        assert_eq!(position("1*", &mixed, 0), Some(Value::I32(3)));
+        assert_eq!(
+            position("*", &[Value::None, text("")], 0),
+            Some(Value::I32(2))
+        );
+        let letters = [text("a"), text("b"), text("c")];
+        assert_eq!(position("b*", &letters, 1), Some(Value::I32(2)));
     }
 
     #[test]

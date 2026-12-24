@@ -5,9 +5,8 @@
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
 use crate::excel_error::{err_to_box, ExcelError};
-use crate::lookup_and_reference::lookup_match::{excel_equals, LookupMatcher};
+use crate::lookup_and_reference::lookup_match::{approximate_match, LookupMatcher};
 use crate::value::Value;
-use std::cmp::Ordering;
 use std::error::Error;
 
 /// Performs a vertical lookup against the first column of `table_array`, like Excel's `VLOOKUP`.
@@ -22,9 +21,9 @@ use std::error::Error;
 ///
 /// When `range_lookup` is `None` or `Some(true)` the first column is treated as sorted ascending
 /// and a binary search returns the last row whose value is less than or equal to `lookup_value`.
-/// Wildcards are not applied in this mode, matching Excel. If the column turns out not to be
-/// cleanly ordered — it holds error values, mixed incomparable types, or empty rows — the search
-/// degrades to a full linear scan rather than returning a binary-search artefact.
+/// Wildcards are not applied in this mode, matching Excel. In a column that is not sorted, or that
+/// holds blanks, errors or other types, it returns the row Excel does: see
+/// [`approximate_position`](super::lookup_match::approximate_position).
 ///
 /// `table_array` is expected to be rectangular, as an Excel range always is. Its width is taken
 /// from the first row; a later row that is shorter yields a blank for the missing cell instead
@@ -85,69 +84,14 @@ fn approximate_v_lookup(
     table_array: &[Vec<Value>],
     col_index_num: usize,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    // Partition point: `low` ends as the number of leading rows whose key is <= the lookup
-    // value, so `low - 1` is the last row of a run of duplicates. That is Excel's tie-break
-    // for approximate matches.
-    let mut low = 0usize;
-    let mut high = table_array.len();
-
-    while low < high {
-        let mid = low + (high - low) / 2;
-        match key_cmp(&table_array[mid], lookup_value) {
-            Some(Ordering::Greater) => high = mid,
-            Some(Ordering::Less | Ordering::Equal) => low = mid + 1,
-            // The key is an error value, an empty row, or a type that cannot be ordered
-            // against the lookup value. The column is therefore not the ascending ladder a
-            // binary search needs, and halving on an unordered probe would silently return an
-            // arbitrary row. Restart as a linear scan, which stays correct for a sorted column
-            // that merely has a few unusable cells sprinkled through it.
-            None => return linear_approximate_v_lookup(lookup_value, table_array, col_index_num),
-        }
-    }
-
-    if low == 0 {
-        // Every key is greater than the lookup value.
-        return Err(err_to_box(ExcelError::Na));
-    }
-
-    Ok(cell_or_blank(&table_array[low - 1], col_index_num))
-}
-
-/// Full scan keeping the last row whose key is less than or equal to the lookup value. Rows
-/// whose key cannot be compared are skipped rather than terminating the scan.
-fn linear_approximate_v_lookup(
-    lookup_value: &Value,
-    table_array: &[Vec<Value>],
-    col_index_num: usize,
-) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let mut best_match_row: Option<usize> = None;
-
-    for (index, row) in table_array.iter().enumerate() {
-        if matches!(
-            key_cmp(row, lookup_value),
-            Some(Ordering::Less | Ordering::Equal)
-        ) {
-            best_match_row = Some(index);
-        }
-    }
-
-    best_match_row
-        .map(|index| cell_or_blank(&table_array[index], col_index_num))
+    let keys: Vec<&Value> = table_array
+        .iter()
+        .map(|row| row.first().unwrap_or(&Value::None))
+        .collect();
+    approximate_match(lookup_value, &keys, false)
+        .and_then(|index| table_array.get(index))
+        .map(|row| cell_or_blank(row, col_index_num))
         .ok_or_else(|| err_to_box(ExcelError::Na))
-}
-
-/// Orders a row's first-column key against the lookup value.
-///
-/// Returns `None` when the row is empty or the two values are not comparable, which for `Value`
-/// includes any pairing involving `Value::Error` and any mismatched pair of types.
-/// `excel_equals` is consulted first so that a case-differing text key, or a `2` against a
-/// `2.0`, reports `Equal` rather than the byte-order or type-strict answer.
-fn key_cmp(row: &[Value], lookup_value: &Value) -> Option<Ordering> {
-    let key = row.first()?;
-    if excel_equals(lookup_value, key) {
-        return Some(Ordering::Equal);
-    }
-    key.partial_cmp(lookup_value)
 }
 
 /// The requested cell, or a blank when the matched row is shorter than the table's first row.
@@ -601,10 +545,8 @@ mod tests {
     }
 
     #[test]
-    fn test_vlookup_approximate_unsorted_column_is_deterministic() {
-        // Excel leaves the result of an approximate lookup over an unsorted column
-        // unspecified. This pins our own deterministic behaviour rather than an
-        // Excel-verified answer, so a future change to the search is caught.
+    fn test_vlookup_approximate_unsorted_column_is_excel_s() {
+        // Excel halves the column as if it were sorted, and gives this row.
         let table = vec![
             vec![Value::I32(5), text("a")],
             vec![Value::I32(4), text("b")],
@@ -613,7 +555,7 @@ mod tests {
             vec![Value::I32(1), text("e")],
         ];
         let result = codcel_v_lookup(Value::I32(3), table, 2, Some(true));
-        assert_eq!(result.unwrap(), text("e"));
+        assert_eq!(result.unwrap(), text("c"));
     }
 
     // --- Validation and table shape ---

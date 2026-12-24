@@ -65,7 +65,7 @@ fn canonicalize(format: &str, locale: &'static Locale, value_format: &ValueForma
     // Only the separators that actually differ from canonical need rewriting,
     // and only when they are unambiguous single characters.
     let decimal = one_char(&value_format.decimal_separator).filter(|c| *c != '.');
-    let thousands = one_char(&value_format.thousands_separator).filter(|c| *c != ',');
+    let thousands = one_char(&value_format.thousands_separator).filter(|c| !matches!(c, ',' | ' '));
 
     let mut out = String::with_capacity(format.len());
     let mut i = 0;
@@ -113,21 +113,26 @@ fn canonicalize(format: &str, locale: &'static Locale, value_format: &ValueForma
         // placeholders. Restricting it that way is what lets a French date code
         // keep its spaces: in `dd mmm yyyy` the space separates letters, while
         // in `# ##0,00` it separates digit placeholders.
-        let adjacent_to_digits = |i: usize| {
-            let before = i
-                .checked_sub(1)
-                .and_then(|j| chars.get(j))
-                .is_some_and(|c| is_digit_placeholder(*c));
-            let after = chars.get(i + 1).is_some_and(|c| is_digit_placeholder(*c));
-            before || after
-        };
+        let before = i
+            .checked_sub(1)
+            .and_then(|j| chars.get(j))
+            .is_some_and(|c| is_digit_placeholder(*c));
+        let after = chars.get(i + 1).is_some_and(|c| is_digit_placeholder(*c));
+        let adjacent_to_digits = before || after;
+        // A typed space stands for the thousands separator where that is a
+        // space of any kind, but only between placeholders: in `0,00 €` it is
+        // text, and in `# ?/?` it is before a fraction.
+        let typed_group = before
+            && after
+            && ValueFormat::is_typed_group_space(&value_format.thousands_separator, chars[i])
+            && chars[i + 1..].iter().find(|c| !is_digit_placeholder(**c)) != Some(&'/');
 
-        if Some(chars[i]) == decimal && adjacent_to_digits(i) {
+        if Some(chars[i]) == decimal && adjacent_to_digits {
             out.push('.');
             i += 1;
             continue;
         }
-        if Some(chars[i]) == thousands && adjacent_to_digits(i) {
+        if (Some(chars[i]) == thousands && adjacent_to_digits) || typed_group {
             out.push(',');
             i += 1;
             continue;
@@ -214,6 +219,44 @@ mod tests {
     // Default English ValueFormat
     fn default_value_format() -> ValueFormat {
         create_value_format("en")
+    }
+
+    #[cfg(feature = "locale-data")]
+    #[test]
+    fn a_no_break_thousands_separator_may_be_typed_as_a_space() {
+        for (tag, group) in [
+            ("fr-FR", '\u{202f}'),
+            ("pt-PT", '\u{a0}'),
+            ("de-AT", '\u{a0}'),
+            ("en-ZA", '\u{a0}'),
+        ] {
+            let format = ValueFormat::from_language(tag);
+            let text = |code: &str| codcel_text_with_locale(1234.5, code, &format).unwrap();
+            let grouped = format!("1{group}234,50");
+            assert_eq!(text("# ##0,00"), grouped, "{tag}");
+            assert_eq!(text(&format!("#{group}##0,00")), grouped, "{tag}");
+            assert_eq!(text("# ##0,00 €"), format!("{grouped} €"), "{tag}");
+            assert_eq!(text("0,00 €"), "1234,50 €", "{tag}");
+        }
+    }
+
+    #[cfg(feature = "locale-data")]
+    #[test]
+    fn a_space_is_text_unless_it_separates_thousands() {
+        for tag in [
+            "sv-SE", "pl-PL", "cs-CZ", "ru-RU", "nb-NO", "fi-FI", "fr-BE", "fr-FR", "en-ZA",
+        ] {
+            let format = ValueFormat::from_language(tag);
+            let group = &format.thousands_separator;
+            let text = |code: &str| codcel_text_with_locale(45296.5, code, &format).unwrap();
+            assert_eq!(text("0,0 €"), "45296,5 €", "{tag}");
+            assert_eq!(text("€ 0,0"), "€ 45296,5", "{tag}");
+            assert_eq!(text("# ##0,0"), format!("45{group}296,5"), "{tag}");
+            assert_eq!(text("# ##0,0 kr"), format!("45{group}296,5 kr"), "{tag}");
+            let english = ValueFormat::from_language("en-GB");
+            let fraction = codcel_text_with_locale(45296.5, "# ?/?", &english).unwrap();
+            assert_eq!(text("# ?/?"), fraction, "{tag}");
+        }
     }
 
     #[test]

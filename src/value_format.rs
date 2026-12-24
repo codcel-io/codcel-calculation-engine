@@ -131,9 +131,9 @@ impl ValueFormat {
             match lang.as_str() {
                 // Comma decimal, period thousands
                 "de" | "it" | "es" | "nl" | "ro" | "hr" | "sl" | "el" | "tr" => (",", ".", "€"),
-                "fr" | "pl" | "cs" | "sv" | "fi" | "hu" | "sk" | "et" | "lv" | "lt" => {
-                    (",", " ", "€")
-                }
+                // France's
+                "fr" => (",", "\u{202f}", "€"),
+                "pl" | "cs" | "sv" | "fi" | "hu" | "sk" | "et" | "lv" | "lt" => (",", " ", "€"),
                 "pt" => (",", ".", "R$"),
                 "da" => (",", ".", "kr"),
                 "no" | "nb" | "nn" => (",", " ", "kr"),
@@ -202,11 +202,12 @@ impl ValueFormat {
     fn format_for_region(region: &str) -> Option<(&'static str, &'static str, &'static str)> {
         match region {
             // Eurozone — comma decimal, period thousands
-            "DE" | "AT" | "ES" | "IT" | "NL" | "PT" | "GR" | "CY" | "LU" | "HR" | "SI" => {
-                Some((",", ".", "€"))
-            }
+            "DE" | "ES" | "IT" | "NL" | "GR" | "CY" | "LU" | "HR" | "SI" => Some((",", ".", "€")),
+            // As Windows and Excel have them: a no-break space, in France a narrow one
+            "AT" | "PT" => Some((",", "\u{a0}", "€")),
+            "FR" => Some((",", "\u{202f}", "€")),
             // Eurozone — comma decimal, space thousands
-            "FR" | "BE" | "FI" | "SK" | "EE" | "LV" | "LT" => Some((",", " ", "€")),
+            "BE" | "FI" | "SK" | "EE" | "LV" | "LT" => Some((",", " ", "€")),
             // Eurozone — period decimal (exceptions)
             "IE" | "MT" => Some((".", ",", "€")),
             // Non-euro European
@@ -247,9 +248,32 @@ impl ValueFormat {
             // Middle East / Africa
             "IL" => Some((".", ",", "₪")),
             "SA" | "AE" => Some((".", ",", "﷼")),
-            "ZA" => Some((".", ",", "R")),
+            "ZA" => Some((",", "\u{a0}", "R")),
             _ => None,
         }
+    }
+
+    /// The thousands separator of currency amounts. Windows has a dot for
+    /// Austria's, and a no-break space for its other numbers.
+    pub(crate) fn currency_thousands_separator(&self) -> &str {
+        if self.region == "AT" && self.thousands_separator == "\u{a0}" {
+            "."
+        } else {
+            &self.thousands_separator
+        }
+    }
+
+    /// Whether `c` is a space that may be typed for this thousands separator:
+    /// any space where it is one, as keyboards don't have the no-break ones.
+    pub(crate) fn is_typed_group_space(thousands_separator: &str, c: char) -> bool {
+        matches!(thousands_separator, " " | "\u{a0}" | "\u{202f}")
+            && matches!(c, ' ' | '\u{a0}' | '\u{202f}')
+    }
+
+    /// `text` without its thousands separators.
+    pub(crate) fn without_thousands_separators(text: &str, thousands_separator: &str) -> String {
+        text.replace(thousands_separator, "")
+            .replace(|c| Self::is_typed_group_space(thousands_separator, c), "")
     }
 
     /// Overlay `CODCEL_*` environment variables on top of the given base.
@@ -499,9 +523,13 @@ mod tests {
     fn test_from_language_with_region() {
         let f = ValueFormat::from_language("fr-FR");
         assert_eq!(f.decimal_separator, ",");
-        assert_eq!(f.thousands_separator, " ");
+        assert_eq!(f.thousands_separator, "\u{202f}");
         assert_eq!(f.currency_symbol, "€");
         assert_eq!(f.language, "fr");
+        assert_eq!(
+            ValueFormat::from_language("fr").thousands_separator,
+            "\u{202f}"
+        );
     }
 
     #[test]
@@ -518,7 +546,7 @@ mod tests {
         // Language is English, but region is Portugal → Euro formatting
         let f = ValueFormat::from_language("en-PT");
         assert_eq!(f.decimal_separator, ",");
-        assert_eq!(f.thousands_separator, ".");
+        assert_eq!(f.thousands_separator, "\u{a0}");
         assert_eq!(f.currency_symbol, "€");
         assert_eq!(f.language, "en");
     }
@@ -609,10 +637,9 @@ mod tests {
     #[cfg(feature = "locale-data")]
     #[test]
     fn codcel_separators_deliberately_diverge_from_cldr() {
-        // CLDR groups French thousands with U+202F NARROW NO-BREAK SPACE and
-        // Swedish, Polish, Russian and Czech with U+00A0. Codcel emits a plain
-        // ASCII space for all of them.
-        for tag in ["fr-FR", "sv-SE", "pl-PL", "ru-RU", "cs-CZ"] {
+        // CLDR groups Swedish, Polish, Russian and Czech thousands with U+00A0.
+        // Codcel emits a plain ASCII space for all of them.
+        for tag in ["sv-SE", "pl-PL", "ru-RU", "cs-CZ"] {
             let f = ValueFormat::from_language(tag);
             assert_eq!(f.thousands_separator, " ", "{tag} separator");
             assert_ne!(
@@ -667,13 +694,15 @@ mod tests {
     }
 
     /// Generated projects rely on these: the countries Codcel had before the
-    /// CLDR table, whatever CLDR says. Austria, Portugal and South Africa differ
-    /// from CLDR and stay until they are checked in Excel.
+    /// CLDR table, whatever CLDR says. France, Austria, Portugal and South
+    /// Africa are as Excel for Windows has them.
     #[test]
     fn countries_chosen_by_hand_do_not_follow_cldr() {
         let groups = [
-            ((",", ".", "€"), "DE AT ES IT NL PT GR CY LU HR SI"),
-            ((",", " ", "€"), "FR BE FI SK EE LV LT"),
+            ((",", ".", "€"), "DE ES IT NL GR CY LU HR SI"),
+            ((",", "\u{a0}", "€"), "AT PT"),
+            ((",", "\u{202f}", "€"), "FR"),
+            ((",", " ", "€"), "BE FI SK EE LV LT"),
             ((".", ",", "€"), "IE MT"),
             ((".", ",", "£"), "GB"),
             ((".", "'", "CHF"), "CH"),
@@ -702,7 +731,7 @@ mod tests {
             ((".", ",", "HK$"), "HK"),
             ((".", ",", "₪"), "IL"),
             ((".", ",", "﷼"), "SA AE"),
-            ((".", ",", "R"), "ZA"),
+            ((",", "\u{a0}", "R"), "ZA"),
         ];
         for ((decimal, thousands, currency), regions) in groups {
             for region in regions.split(' ') {

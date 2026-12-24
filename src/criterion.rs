@@ -34,6 +34,8 @@ pub(crate) struct Criterion {
     number: Option<f64>,
     whole_number: Option<i32>,
     boolean: Option<bool>,
+    /// The criteria is `"="`, which only a cell without a value meets.
+    blank: bool,
     /// The criteria's value is a number (`">2"`, not `">TRUE"` or `">a"`). Excel compares a
     /// number only with numbers: `COUNTIF(A1:A5, ">2")` counts no text and no TRUE.
     numeric: bool,
@@ -49,6 +51,7 @@ impl Criterion {
             .then(|| text.chars().collect());
         let numeric = !matches!(text.as_str(), "true" | "false") && rhs.f64(value_format).is_ok();
         Criterion {
+            blank: criteria == "=",
             numeric,
             number: rhs.f64(value_format).ok(),
             whole_number: rhs.i32(value_format).ok(),
@@ -62,6 +65,9 @@ impl Criterion {
 
     /// Whether `cell` meets the criterion. Text is compared without regard to case.
     pub(crate) fn matches(&self, cell: &Value, value_format: &ValueFormat) -> bool {
+        if self.blank {
+            return cell.is_none();
+        }
         match cell {
             Value::F64(lhs) => self.with_text_fallback(cell, value_format, |c| {
                 c.number.map(|rhs| c.holds(lhs.partial_cmp(&rhs)))
@@ -317,6 +323,15 @@ mod tests {
     }
 
     #[test]
+    fn an_equals_sign_alone_is_a_blank() {
+        let value_format = ValueFormat::default();
+        let criterion = Criterion::new("=", &value_format);
+        assert!(criterion.matches(&Value::None, &value_format));
+        assert!(!criterion.matches(&Value::String("a".to_string()), &value_format));
+        assert!(!criterion.matches(&Value::F64(0.0), &value_format));
+    }
+
+    #[test]
     fn matches_the_earlier_comparison() {
         let comma_decimal = ValueFormat {
             decimal_separator: ",".to_string(),
@@ -328,7 +343,8 @@ mod tests {
                 for cell in cells() {
                     // Where Excel compares a number only with numbers, the earlier comparison
                     // (which read both as text) was wrong: see `numbers_compare_only_with_numbers`.
-                    let by_design = criterion.wildcard.is_none()
+                    // `=` alone looks for blanks: see `an_equals_sign_alone_is_a_blank`.
+                    let by_design = criterion.blank || criterion.wildcard.is_none()
                         && match &cell {
                             Value::Bool(_) | Value::OptionBool(Some(_)) => {
                                 criterion.numeric

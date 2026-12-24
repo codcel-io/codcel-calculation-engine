@@ -4,15 +4,15 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
-use std::cmp::Ordering;
+use crate::lookup_and_reference::lookup_match::approximate_position;
 use std::error::Error;
 
 /// Returns the 1-based position of `lookup_value` in `lookup_array`, mirroring Excel's `MATCH`.
 ///
 /// The optional `match_type` follows Excel's rules: `0` for exact match, `1` (default) for the
 /// largest value less than or equal to `lookup_value` in an ascending list, and `-1` for the
-/// smallest value greater than or equal to `lookup_value` in a descending list. The input array
-/// should be sorted appropriately for approximate searches.
+/// smallest value greater than or equal to `lookup_value` in a descending list. In a list that is
+/// not sorted the last two find what Excel's search does: see [`approximate_position`].
 ///
 /// # Errors
 /// Returns an error when the array is empty, when `match_type` is not one of `-1`, `0`, or `1`, or
@@ -61,19 +61,8 @@ fn largest_less_or_equal_match<T>(
 where
     T: PartialOrd,
 {
-    // For this match type, the array should be sorted in ascending order
-    let mut best_match: Option<usize> = None;
-
-    for (i, value) in lookup_array.iter().enumerate() {
-        match lookup_value.partial_cmp(value) {
-            Some(Ordering::Equal) => return Ok(i as i32 + 1), // Exact match
-            Some(Ordering::Greater) => best_match = Some(i),  // Current value is less than lookup
-            Some(Ordering::Less) => break, // Values are now too large, stop searching
-            None => continue,              // Incomparable types, skip
-        }
-    }
-
-    best_match
+    let order = |i: usize| lookup_array.get(i)?.partial_cmp(&lookup_value);
+    approximate_position(lookup_array.len(), lookup_array.len(), false, order)
         .map(|i| i as i32 + 1)
         .ok_or_else(|| "#N/A MATCH: Largest less or equal match not found.".into())
 }
@@ -85,17 +74,10 @@ fn smallest_greater_or_equal_match<T>(
 where
     T: PartialOrd,
 {
-    // For this match type, the array should be sorted in descending order
-    for (i, value) in lookup_array.iter().enumerate() {
-        match lookup_value.partial_cmp(value) {
-            Some(Ordering::Equal) => return Ok(i as i32 + 1), // Exact match
-            Some(Ordering::Less) => return Ok(i as i32 + 1),  // Found smallest value >= lookup
-            Some(Ordering::Greater) => continue,              // Keep looking
-            None => continue,                                 // Incomparable types, skip
-        }
-    }
-
-    Err("#N/A MATCH: Smallest greater or equal match not found.".into())
+    let order = |i: usize| lookup_array.get(i)?.partial_cmp(&lookup_value);
+    approximate_position(lookup_array.len(), lookup_array.len(), true, order)
+        .map(|i| i as i32 + 1)
+        .ok_or_else(|| "#N/A MATCH: Smallest greater or equal match not found.".into())
 }
 
 #[test]

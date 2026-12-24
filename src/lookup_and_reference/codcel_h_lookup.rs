@@ -5,9 +5,8 @@
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
 use crate::excel_error::{err_to_box, ExcelError};
-use crate::lookup_and_reference::lookup_match::{excel_equals, LookupMatcher};
+use crate::lookup_and_reference::lookup_match::{approximate_match, LookupMatcher};
 use crate::value::Value;
-use std::cmp::Ordering;
 use std::error::Error;
 
 /// Performs a horizontal lookup against the first row of `table_array`, like Excel's `HLOOKUP`.
@@ -23,9 +22,9 @@ use std::error::Error;
 ///
 /// When `range_lookup` is `None` or `Some(true)` the first row is treated as sorted ascending and
 /// a binary search returns the last column whose value is less than or equal to `lookup_value`.
-/// Wildcards are not applied in this mode, matching Excel. If the row turns out not to be cleanly
-/// ordered — it holds error values or mixed incomparable types — the search degrades to a full
-/// linear scan rather than returning a binary-search artefact.
+/// Wildcards are not applied in this mode, matching Excel. In a row that is not sorted, or that
+/// holds blanks, errors or other types, it returns the column Excel does: see
+/// [`approximate_position`](super::lookup_match::approximate_position).
 ///
 /// `table_array` is expected to be rectangular, as an Excel range always is. A row shorter than
 /// the first yields a blank for the missing cell instead of invalidating the whole table.
@@ -57,7 +56,7 @@ pub fn codcel_h_lookup(
     let result_row = &table_array[row_index_num - 1];
 
     let column = if range_lookup.unwrap_or(true) {
-        approximate_h_lookup(&lookup_value, keys)
+        approximate_match(&lookup_value, &keys.iter().collect::<Vec<_>>(), false)
     } else {
         exact_h_lookup(&lookup_value, keys)?
     };
@@ -75,61 +74,6 @@ fn exact_h_lookup(
     // Built once, not once per column: a wildcard lookup compiles its regex here.
     let matcher = LookupMatcher::new(lookup_value)?;
     Ok(keys.iter().position(|key| matcher.matches(key)))
-}
-
-/// The index of the last key less than or equal to `lookup_value`, assuming `keys` ascends.
-fn approximate_h_lookup(lookup_value: &Value, keys: &[Value]) -> Option<usize> {
-    // Partition point: `low` ends as the number of leading keys that are <= the lookup value,
-    // so `low - 1` is the last column of a run of duplicates. That is Excel's tie-break for
-    // approximate matches.
-    let mut low = 0usize;
-    let mut high = keys.len();
-
-    while low < high {
-        let mid = low + (high - low) / 2;
-        match key_cmp(&keys[mid], lookup_value) {
-            Some(Ordering::Greater) => high = mid,
-            Some(Ordering::Less | Ordering::Equal) => low = mid + 1,
-            // The key is an error value or a type that cannot be ordered against the lookup
-            // value. The row is therefore not the ascending ladder a binary search needs, and
-            // halving on an unordered probe would silently return an arbitrary column. Restart
-            // as a linear scan, which stays correct for a sorted row that merely has a few
-            // unusable cells sprinkled through it.
-            None => return linear_approximate_h_lookup(lookup_value, keys),
-        }
-    }
-
-    (low > 0).then(|| low - 1)
-}
-
-/// Full scan keeping the last column whose key is less than or equal to the lookup value. Keys
-/// that cannot be compared are skipped rather than terminating the scan.
-fn linear_approximate_h_lookup(lookup_value: &Value, keys: &[Value]) -> Option<usize> {
-    let mut best_match_column: Option<usize> = None;
-
-    for (index, key) in keys.iter().enumerate() {
-        if matches!(
-            key_cmp(key, lookup_value),
-            Some(Ordering::Less | Ordering::Equal)
-        ) {
-            best_match_column = Some(index);
-        }
-    }
-
-    best_match_column
-}
-
-/// Orders a key against the lookup value.
-///
-/// Returns `None` when the two values are not comparable, which for `Value` includes any pairing
-/// involving `Value::Error` and any mismatched pair of types. `excel_equals` is consulted first
-/// so that a case-differing text key, or a `2` against a `2.0`, reports `Equal` rather than the
-/// byte-order or type-strict answer.
-fn key_cmp(key: &Value, lookup_value: &Value) -> Option<Ordering> {
-    if excel_equals(lookup_value, key) {
-        return Some(Ordering::Equal);
-    }
-    key.partial_cmp(lookup_value)
 }
 
 /// The requested cell, or a blank when the result row is shorter than the first row. Ragged input
