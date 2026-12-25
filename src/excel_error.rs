@@ -158,6 +158,44 @@ pub fn excel_error_message(error: &(dyn Error + Send + Sync)) -> String {
     }
 }
 
+/// An error with messages a calculation gave before it failed (those a workbook's VBA shows with
+/// `MsgBox`). It reads as the error alone.
+#[derive(Debug)]
+struct ErrorWithMessages {
+    error: Box<dyn Error + Send + Sync>,
+    messages: Vec<String>,
+}
+
+impl std::fmt::Display for ErrorWithMessages {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.error.fmt(f)
+    }
+}
+
+impl Error for ErrorWithMessages {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        Some(self.error.as_ref())
+    }
+}
+
+/// `error` carrying `messages`, or itself when there are none.
+pub fn with_messages(
+    error: Box<dyn Error + Send + Sync>,
+    messages: Vec<String>,
+) -> Box<dyn Error + Send + Sync> {
+    if messages.is_empty() {
+        return error;
+    }
+    Box::new(ErrorWithMessages { error, messages })
+}
+
+/// The messages a failed calculation gave before its error, in order.
+pub fn error_messages<'a>(error: &'a (dyn Error + Send + Sync + 'static)) -> &'a [String] {
+    error
+        .downcast_ref::<ErrorWithMessages>()
+        .map_or(&[], |e| &e.messages)
+}
+
 pub fn err_to_box(e: ExcelError) -> Box<dyn Error + Send + Sync> {
     format!("{} (Excel error)", e.display()).into()
 }
@@ -472,5 +510,15 @@ mod replace_errors_tests {
             replace_errors(cells(), &zero, true),
             Value::VecValue(vec![Value::I32(1), zero.clone(), Value::Error(ExcelError::Value)])
         );
+    }
+
+    #[test]
+    fn an_error_reads_the_same_with_its_messages() {
+        let error = with_messages(err_to_box(ExcelError::Na), vec!["No rate".to_string()]);
+        assert_eq!(error.to_string(), "#N/A (Excel error)");
+        assert_eq!(ExcelError::from_err(error.as_ref()), ExcelError::Na);
+        assert_eq!(error_messages(error.as_ref()), ["No rate"]);
+        let plain = with_messages(err_to_box(ExcelError::Na), vec![]);
+        assert!(error_messages(plain.as_ref()).is_empty());
     }
 }

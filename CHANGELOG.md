@@ -79,6 +79,8 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 
 ### Added
 
+- `excel_error::with_messages` and `error_messages`: an error that carries the
+  messages a calculation gave before it failed.
 - `compare_by_type`, comparisons that do not convert a value to the type of the other:
   there `TRUE=7` is false and any text is greater than any number, as in Excel. `equals`
   and the others of `condition_base` still convert.
