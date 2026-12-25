@@ -79,6 +79,10 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 
 ### Added
 
+- `LiveCells`, `Input::set_live`, `live_cell` and `written_cell`: a calculation that reads
+  the cells a converted macro changes, as they are at that moment.
+- `compare_by_type::as_columns_are`: compares without converting only while a column has
+  cells of different types, for cells a macro changes.
 - `excel_error::with_messages` and `error_messages`: an error that carries the
   messages a calculation gave before it failed.
 - `compare_by_type`, comparisons that do not convert a value to the type of the other:

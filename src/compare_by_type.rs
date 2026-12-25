@@ -47,12 +47,69 @@ pub fn less_than_or_equal_by_type(lhs: Value, rhs: Value, value_format: &ValueFo
     compare(&lhs, &rhs, Ordering::is_le, value_format)
 }
 
-/// Compares two values, a range with a value cell by cell, or two ranges of one size.
+/// A comparison of ranges whose cells can change: `by_type` when a column of either has cells of
+/// different types at that moment, and `converting` when none has. Either way the ranges are compared
+/// cell by cell, and a blank cell is 0, `""` or `FALSE`, whichever the other value is.
+pub fn as_columns_are(
+    by_type: impl Fn(Value, Value, &ValueFormat) -> Compared,
+    converting: impl Fn(Value, Value, &ValueFormat) -> Compared,
+) -> impl Fn(Value, Value, &ValueFormat) -> Compared {
+    move |lhs, rhs, value_format| {
+        let is_mixed = has_mixed_column(&lhs) || has_mixed_column(&rhs);
+        pairs(&lhs, &rhs, &|lhs, rhs| {
+            let (lhs, rhs) = (lhs.to_single_value(), rhs.to_single_value());
+            if is_mixed || lhs.is_none() || rhs.is_none() {
+                by_type(lhs, rhs, value_format)
+            } else {
+                converting(lhs, rhs, value_format)
+            }
+        })
+    }
+}
+
+/// Whether a column has numbers or booleans and also cells of another type. Text that is a number
+/// counts as one, as it does where a column's type is found from its saved cells.
+fn has_mixed_column(value: &Value) -> bool {
+    let Some(rows) = cells(value) else {
+        return false;
+    };
+    let columns = rows.iter().map(|row| row.len()).max().unwrap_or(0);
+    (0..columns).any(|column| {
+        let (mut typed, mut numbers, mut booleans, mut text) = (false, false, false, false);
+        for cell in rows.iter().filter_map(|row| row.get(column)) {
+            let cell = cell.to_single_value();
+            match (rank(&cell), &cell) {
+                (Some(0), _) => (typed, numbers) = (true, true),
+                (Some(2), _) => (typed, booleans) = (true, true),
+                (Some(1), Value::String(written)) => match written.to_lowercase().as_str() {
+                    "" => {}
+                    "true" | "false" => booleans = true,
+                    written if written.parse::<f64>().is_ok() => numbers = true,
+                    _ => text = true,
+                },
+                _ => {}
+            }
+        }
+        typed && (text || (numbers && booleans))
+    })
+}
+
 fn compare(
     lhs: &Value,
     rhs: &Value,
     holds: fn(Ordering) -> bool,
     format: &ValueFormat,
+) -> Compared {
+    pairs(lhs, rhs, &|lhs, rhs| {
+        Ok(Value::Bool(holds(order(lhs, rhs, format)?)))
+    })
+}
+
+/// `compared` of two values, a range with a value cell by cell, or two ranges of one size.
+fn pairs(
+    lhs: &Value,
+    rhs: &Value,
+    compared: &dyn Fn(&Value, &Value) -> Compared,
 ) -> Compared {
     match (cells(lhs), cells(rhs)) {
         (Some(lhs), Some(rhs)) => {
@@ -64,14 +121,13 @@ fn compare(
                     return Err(err_to_box(ExcelError::Value));
                 }
                 let row = lhs.iter().zip(*rhs);
-                row.map(|(lhs, rhs)| compare(lhs, rhs, holds, format))
-                    .collect()
+                row.map(|(lhs, rhs)| compared(lhs, rhs)).collect()
             });
             Ok(Value::AreaValue(rows.collect::<Result<_, _>>()?))
         }
-        (Some(lhs), None) => each(&lhs, |cell| compare(cell, rhs, holds, format)),
-        (None, Some(rhs)) => each(&rhs, |cell| compare(lhs, cell, holds, format)),
-        (None, None) => Ok(Value::Bool(holds(order(lhs, rhs, format)?))),
+        (Some(lhs), None) => each(&lhs, |cell| compared(cell, rhs)),
+        (None, Some(rhs)) => each(&rhs, |cell| compared(lhs, cell)),
+        (None, None) => compared(lhs, rhs),
     }
 }
 
@@ -212,6 +268,47 @@ mod tests {
             booleans(less_than_by_type(seven(), Value::F64(7.5), &f)),
             [t]
         );
+    }
+
+    #[test]
+    fn a_column_that_can_change_is_compared_as_its_cells_are_now() {
+        let f = ValueFormat::default();
+        let equals = as_columns_are(equals_by_type, crate::condition_base::equals);
+        let seven = || Value::I32(7);
+        assert_eq!(
+            booleans(equals(mixed(), seven(), &f)),
+            [true, false, false, false, false]
+        );
+        let numbers = || column(vec![Value::F64(7.0), text("7"), Value::None]);
+        assert!(!has_mixed_column(&numbers()));
+        assert_eq!(
+            booleans(equals(numbers(), seven(), &f)),
+            [true, true, false]
+        );
+        // A blank is 0, the value can come first, and two columns are compared row by row.
+        assert_eq!(
+            booleans(equals(numbers(), Value::I32(0), &f)),
+            [false, false, true]
+        );
+        let under = as_columns_are(less_than_by_type, crate::condition_base::less_than);
+        assert_eq!(
+            booleans(under(Value::I32(1), numbers(), &f)),
+            [true, true, false]
+        );
+        assert_eq!(booleans(equals(numbers(), numbers(), &f)), [true; 3]);
+        for (cells, is_mixed) in [
+            (vec![Value::F64(1.0), text("x")], true),
+            (vec![Value::F64(1.0), Value::Bool(true)], true),
+            (vec![Value::Bool(true), text("x")], true),
+            (vec![Value::Bool(true), Value::None], false),
+            (vec![text("1"), text("x")], false),
+        ] {
+            assert_eq!(has_mixed_column(&column(cells.clone())), is_mixed, "{cells:?}");
+        }
+        assert!(!has_mixed_column(&seven()));
+        // One type in each column
+        let beside = Value::AreaValue(vec![vec![seven(), text("x")], vec![seven(), text("y")]]);
+        assert!(!has_mixed_column(&beside));
     }
 
     #[test]

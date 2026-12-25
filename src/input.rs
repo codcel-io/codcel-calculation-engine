@@ -13,7 +13,7 @@ use chrono::{DateTime, NaiveTime, Utc};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::collections::HashMap;
 use std::error::Error;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 
 /// A map with a fast hasher. Its keys are the generator's names and numbers, never data from
 /// outside, so the hashing need not resist chosen keys; looking them up is a large part of the
@@ -35,12 +35,35 @@ struct Caches {
     warmed: Mutex<FastMap<u64, usize>>,
 }
 
+/// The cells of a workbook that a converted macro changes, which a calculation then reads as they
+/// are at that moment. Rows and columns are from 1.
+pub trait LiveCells: std::any::Any + Send + Sync {
+    /// The value of a cell without a formula.
+    fn cell(&self, sheet: &str, row: u32, column: u32) -> Value;
+
+    /// The value written over the formula of a cell; `None` while it still has its formula.
+    fn written(&self, sheet: &str, row: u32, column: u32) -> Option<Value>;
+
+    fn as_any(self: Arc<Self>) -> Arc<dyn std::any::Any + Send + Sync>;
+}
+
+/// Weak, because the workbook holds the inputs it calculates with.
+#[derive(Clone)]
+struct Live(Weak<dyn LiveCells>);
+
+impl std::fmt::Debug for Live {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Live")
+    }
+}
+
 #[derive(Debug)]
 pub struct Input {
     input_struct_name: String,
     map: FastMap<String, Value>,
     value_format: ValueFormat,
     caches: Arc<Caches>,
+    live: Option<Live>,
 }
 
 /// A clone starts with empty caches: it may be given other values. See
@@ -52,6 +75,7 @@ impl Clone for Input {
             map: self.map.clone(),
             value_format: self.value_format.clone(),
             caches: Default::default(),
+            live: self.live.clone(),
         }
     }
 }
@@ -81,6 +105,7 @@ impl<'de> Deserialize<'de> for Input {
             map: helper.map,
             value_format: helper.value_format,
             caches: Default::default(),
+            live: None,
         })
     }
 }
@@ -95,6 +120,7 @@ impl Input {
             map: self.map.clone(),
             value_format: self.value_format.clone(),
             caches: Arc::clone(&self.caches),
+            live: self.live.clone(),
         }
     }
 
@@ -104,6 +130,7 @@ impl Input {
             map: Default::default(),
             value_format,
             caches: Default::default(),
+            live: None,
         }
     }
 
@@ -550,6 +577,37 @@ impl Input {
         };
         Ok(cell.cloned().unwrap_or(Value::None))
     }
+
+    /// Makes this the input of a calculation that reads the cells a macro changes.
+    pub fn set_live(&mut self, cells: Weak<dyn LiveCells>) {
+        self.live = Some(Live(cells));
+    }
+
+    /// The cells a macro changes, for a calculation made while it runs.
+    pub fn live(&self) -> Result<Arc<dyn LiveCells>, Box<dyn Error + Send + Sync>> {
+        let live = self.live.as_ref().and_then(|live| live.0.upgrade());
+        live.ok_or_else(|| "This calculation is only for a macro's run".into())
+    }
+
+    /// The value a cell without a formula has now ([`LiveCells::cell`]).
+    pub fn live_cell(
+        &self,
+        sheet: &str,
+        row: u32,
+        column: u32,
+    ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+        Ok(self.live()?.cell(sheet, row, column))
+    }
+
+    /// The value written over a cell's formula, if there is one ([`LiveCells::written`]).
+    pub fn written_cell(
+        &self,
+        sheet: &str,
+        row: u32,
+        column: u32,
+    ) -> Result<Option<Value>, Box<dyn Error + Send + Sync>> {
+        Ok(self.live()?.written(sheet, row, column))
+    }
 }
 
 #[cfg(test)]
@@ -575,5 +633,45 @@ mod range_input_cell_tests {
         input.add_vec_float_option("list", &None);
         assert_eq!(input.cell("grid", 1, 0).unwrap(), Value::None);
         assert_eq!(input.cell("list", 0, 0).unwrap(), Value::None);
+    }
+}
+
+#[cfg(test)]
+mod live_cells_tests {
+    use super::*;
+
+    /// A2 has a formula; every other cell holds its row.
+    struct Cells;
+
+    impl LiveCells for Cells {
+        fn cell(&self, _: &str, row: u32, _: u32) -> Value {
+            Value::F64(f64::from(row))
+        }
+
+        fn written(&self, sheet: &str, row: u32, column: u32) -> Option<Value> {
+            (row != 2).then(|| self.cell(sheet, row, column))
+        }
+
+        fn as_any(self: Arc<Self>) -> Arc<dyn std::any::Any + Send + Sync> {
+            self
+        }
+    }
+
+    #[test]
+    fn cells_are_read_as_they_are_now_while_they_exist() {
+        let cells: Arc<Cells> = Arc::new(Cells);
+        let mut input = Input::new("Test", ValueFormat::default());
+        assert!(input.live_cell("Data", 1, 1).is_err());
+        let weak: Weak<Cells> = Arc::downgrade(&cells);
+        input.set_live(weak);
+        // Both kinds of clone read them too.
+        for input in [&input, &input.clone(), &input.clone_sharing_caches()] {
+            assert_eq!(input.live_cell("Data", 3, 1).unwrap(), Value::F64(3.0));
+            assert_eq!(input.written_cell("Data", 1, 1).unwrap(), Some(Value::F64(1.0)));
+            assert_eq!(input.written_cell("Data", 2, 1).unwrap(), None);
+        }
+        drop(cells);
+        assert!(input.live_cell("Data", 3, 1).is_err());
+        assert!(input.written_cell("Data", 2, 1).is_err());
     }
 }
