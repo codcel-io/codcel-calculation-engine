@@ -20,6 +20,24 @@ pub(crate) fn is_array(value: &Value) -> bool {
     )
 }
 
+/// [`map_cells`] with the arguments by name: `map_args([number, digits], |[number, digits]| ...)`.
+pub(crate) fn map_args<const N: usize, F>(
+    args: [Value; N],
+    op: F,
+) -> Result<Value, Box<dyn Error + Send + Sync>>
+where
+    F: Fn([Value; N]) -> Result<Value, Box<dyn Error + Send + Sync>>,
+{
+    if !args.iter().any(is_array) {
+        return op(args);
+    }
+    map_cells(args.into(), |cells| {
+        op(cells
+            .try_into()
+            .map_err(|_| "a function was given another number of arguments")?)
+    })
+}
+
 /// Applies a function written for single values to each cell of its list and area arguments,
 /// as Excel does when such a function is given a range (`=ROUND(A1:A3, 2)`).
 ///
@@ -3331,5 +3349,26 @@ mod map_cells_tests {
                 vec![Value::Error(ExcelError::Na)]
             ])
         );
+    }
+
+    #[test]
+    fn map_args_gives_a_result_for_each_cell_and_keeps_errors_in_their_cells() {
+        let format = crate::value_format::ValueFormat::default();
+        let list = |values: &[f64]| Value::VecValue(values.iter().map(|v| Value::F64(*v)).collect());
+        // =CEILING({2,3,5},2)
+        let up = crate::arithmetic_base::ceiling(list(&[2.0, 3.0, 5.0]), Value::I32(2), &format);
+        assert_eq!(up.unwrap(), list(&[2.0, 4.0, 6.0]));
+        // =COMBIN(6,{2,7}): the second is #NUM!, the first is not lost.
+        let Value::VecValue(ways) = crate::arithmetic_base::combin(Value::I32(6), list(&[2.0, 7.0]), &format).unwrap() else {
+            panic!("not a list")
+        };
+        assert_eq!(ways[0], Value::F64(15.0));
+        assert!(matches!(ways[1], Value::Error(_)));
+        // =COUNTIF({2,3,5},{2,4}) counts for each condition, over the whole range.
+        let counts = crate::condition_base::count_if(list(&[2.0, 3.0, 5.0]), list(&[2.0, 4.0]), &format);
+        assert_eq!(counts.unwrap(), Value::VecValue(vec![Value::I32(1), Value::I32(0)]));
+        // One value is one result, and its error is the call's.
+        assert_eq!(crate::arithmetic_base::combin(Value::I32(6), Value::I32(2), &format).unwrap(), Value::F64(15.0));
+        assert!(crate::arithmetic_base::combin(Value::I32(6), Value::I32(7), &format).is_err());
     }
 }

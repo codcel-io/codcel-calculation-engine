@@ -1011,19 +1011,22 @@ pub fn text_after(
     not_found: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let text = text.string(value_format)?;
-    let delimiter = delimiter.string(value_format)?;
-    let instance_number = instance_number.option_i32(value_format)?;
-    let match_mode = match_mode.option_bool(value_format)?;
-    let not_found = not_found.option_string(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([text, delimiter, instance_number, match_mode, not_found], |[text, delimiter, instance_number, match_mode, not_found]| {
+        let text = text.string(value_format)?;
+        let delimiter = delimiter.string(value_format)?;
+        let instance_number = instance_number.option_i32(value_format)?;
+        let match_mode = match_mode.option_bool(value_format)?;
+        let not_found = not_found.option_string(value_format)?;
 
-    Ok(Value::String(codcel_text_after(
-        text,
-        delimiter,
-        instance_number,
-        match_mode,
-        not_found,
-    )?))
+        Ok(Value::String(codcel_text_after(
+            text,
+            delimiter,
+            instance_number,
+            match_mode,
+            not_found,
+        )?))
+    })
 }
 
 /// Excel-compatible `TEXTBEFORE` function.
@@ -1044,19 +1047,22 @@ pub fn text_before(
     not_found: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let text = text.string(value_format)?;
-    let delimiter = delimiter.string(value_format)?;
-    let instance_number = instance_number.option_i32(value_format)?;
-    let match_mode = match_mode.option_bool(value_format)?;
-    let not_found = not_found.option_string(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([text, delimiter, instance_number, match_mode, not_found], |[text, delimiter, instance_number, match_mode, not_found]| {
+        let text = text.string(value_format)?;
+        let delimiter = delimiter.string(value_format)?;
+        let instance_number = instance_number.option_i32(value_format)?;
+        let match_mode = match_mode.option_bool(value_format)?;
+        let not_found = not_found.option_string(value_format)?;
 
-    Ok(Value::String(codcel_text_before(
-        text,
-        delimiter,
-        instance_number,
-        match_mode,
-        not_found,
-    )?))
+        Ok(Value::String(codcel_text_before(
+            text,
+            delimiter,
+            instance_number,
+            match_mode,
+            not_found,
+        )?))
+    })
 }
 
 /// Excel-compatible `TEXTSPLIT` function.

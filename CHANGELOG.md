@@ -23,6 +23,14 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 
 ### Fixed
 
+- Functions that take one value give a result for each cell when they get a list or a grid,
+  as in Excel, with an error only in the cells that have one. These were errors before:
+  `DATE`, `TIME`, `WEEKDAY`, `EDATE`, `CEILING`, `TRUNC`, `COMBIN`, `ATAN2`, `TEXTBEFORE`,
+  `BETA.DIST`, the `BESSEL`, `IM` and base conversion functions, and more.
+- `COUNTIF`, `SUMIF` and `AVERAGEIF` give a result for each condition when the condition is
+  a list or a grid.
+- `HOUR`, `MINUTE` and `SECOND` round to the nearest second, as Excel does. A time a fraction
+  below a whole second gave the second before it.
 - A time on its own (a number below 1) read as a date keeps its hours and minutes. It was
   midnight.
 - `Value::vec_date_time`, `vec_time`, `area_date_time` and `area_time` are new. A project

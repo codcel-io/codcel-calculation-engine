@@ -211,23 +211,26 @@ pub fn amor_linc(
     basis: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let cost = cost.f64(value_format)?;
-    let date_purchased = date_purchased.date_time(value_format)?;
-    let first_period_end = first_period_end.date_time(value_format)?;
-    let salvage = salvage.f64(value_format)?;
-    let period = period.i32(value_format)?;
-    let rate = rate.f64(value_format)?;
-    let basis = basis.option_i32(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([cost, date_purchased, first_period_end, salvage, period, rate, basis], |[cost, date_purchased, first_period_end, salvage, period, rate, basis]| {
+        let cost = cost.f64(value_format)?;
+        let date_purchased = date_purchased.date_time(value_format)?;
+        let first_period_end = first_period_end.date_time(value_format)?;
+        let salvage = salvage.f64(value_format)?;
+        let period = period.i32(value_format)?;
+        let rate = rate.f64(value_format)?;
+        let basis = basis.option_i32(value_format)?;
 
-    Ok(Value::F64(codcel_amor_linc(
-        cost,
-        date_purchased,
-        first_period_end,
-        salvage,
-        period,
-        rate,
-        basis,
-    )?))
+        Ok(Value::F64(codcel_amor_linc(
+            cost,
+            date_purchased,
+            first_period_end,
+            salvage,
+            period,
+            rate,
+            basis,
+        )?))
+    })
 }
 
 /// Excel-compatible `COUPDAYBS` function.
@@ -245,14 +248,17 @@ pub fn coup_day_bs(
     basis: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let settlement = settlement.date_time(value_format)?;
-    let maturity = maturity.date_time(value_format)?;
-    let frequency = frequency.i32(value_format)?;
-    let basis = basis.option_i32(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([settlement, maturity, frequency, basis], |[settlement, maturity, frequency, basis]| {
+        let settlement = settlement.date_time(value_format)?;
+        let maturity = maturity.date_time(value_format)?;
+        let frequency = frequency.i32(value_format)?;
+        let basis = basis.option_i32(value_format)?;
 
-    Ok(Value::I32(codcel_coup_day_bs(
-        settlement, maturity, frequency, basis,
-    )?))
+        Ok(Value::I32(codcel_coup_day_bs(
+            settlement, maturity, frequency, basis,
+        )?))
+    })
 }
 
 /// Excel-compatible `COUPDAYS` function.
@@ -270,14 +276,17 @@ pub fn coup_days(
     basis: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let settlement = settlement.date_time(value_format)?;
-    let maturity = maturity.date_time(value_format)?;
-    let frequency = frequency.i32(value_format)?;
-    let basis = basis.option_i32(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([settlement, maturity, frequency, basis], |[settlement, maturity, frequency, basis]| {
+        let settlement = settlement.date_time(value_format)?;
+        let maturity = maturity.date_time(value_format)?;
+        let frequency = frequency.i32(value_format)?;
+        let basis = basis.option_i32(value_format)?;
 
-    Ok(Value::F64(codcel_coup_days(
-        settlement, maturity, frequency, basis,
-    )?))
+        Ok(Value::F64(codcel_coup_days(
+            settlement, maturity, frequency, basis,
+        )?))
+    })
 }
 
 /// Excel-compatible `COUPDAYSNC` function.
@@ -295,14 +304,17 @@ pub fn coup_days_nc(
     basis: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let settlement = settlement.date_time(value_format)?;
-    let maturity = maturity.date_time(value_format)?;
-    let frequency = frequency.i32(value_format)?;
-    let basis = basis.option_i32(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([settlement, maturity, frequency, basis], |[settlement, maturity, frequency, basis]| {
+        let settlement = settlement.date_time(value_format)?;
+        let maturity = maturity.date_time(value_format)?;
+        let frequency = frequency.i32(value_format)?;
+        let basis = basis.option_i32(value_format)?;
 
-    Ok(Value::F64(codcel_coup_days_nc(
-        settlement, maturity, frequency, basis,
-    )?))
+        Ok(Value::F64(codcel_coup_days_nc(
+            settlement, maturity, frequency, basis,
+        )?))
+    })
 }
 
 /// Excel-compatible `COUPNCD` function.
@@ -320,14 +332,17 @@ pub fn coup_ncd(
     basis: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let settlement = settlement.date_time(value_format)?;
-    let maturity = maturity.date_time(value_format)?;
-    let frequency = frequency.i32(value_format)?;
-    let basis = basis.option_i32(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([settlement, maturity, frequency, basis], |[settlement, maturity, frequency, basis]| {
+        let settlement = settlement.date_time(value_format)?;
+        let maturity = maturity.date_time(value_format)?;
+        let frequency = frequency.i32(value_format)?;
+        let basis = basis.option_i32(value_format)?;
 
-    Ok(Value::ChronoDateTime(codcel_coup_ncd(
-        settlement, maturity, frequency, basis,
-    )?))
+        Ok(Value::ChronoDateTime(codcel_coup_ncd(
+            settlement, maturity, frequency, basis,
+        )?))
+    })
 }
 
 /// Excel-compatible `COUPNUM` function.
@@ -345,14 +360,17 @@ pub fn coup_num(
     basis: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let settlement = settlement.date_time(value_format)?;
-    let maturity = maturity.date_time(value_format)?;
-    let frequency = frequency.i32(value_format)?;
-    let basis = basis.option_i32(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([settlement, maturity, frequency, basis], |[settlement, maturity, frequency, basis]| {
+        let settlement = settlement.date_time(value_format)?;
+        let maturity = maturity.date_time(value_format)?;
+        let frequency = frequency.i32(value_format)?;
+        let basis = basis.option_i32(value_format)?;
 
-    Ok(Value::I32(codcel_coup_num(
-        settlement, maturity, frequency, basis,
-    )?))
+        Ok(Value::I32(codcel_coup_num(
+            settlement, maturity, frequency, basis,
+        )?))
+    })
 }
 
 /// Excel-compatible `COUPPCD` function.
@@ -370,14 +388,17 @@ pub fn coup_pcd(
     basis: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let settlement = settlement.date_time(value_format)?;
-    let maturity = maturity.date_time(value_format)?;
-    let frequency = frequency.i32(value_format)?;
-    let basis = basis.option_i32(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([settlement, maturity, frequency, basis], |[settlement, maturity, frequency, basis]| {
+        let settlement = settlement.date_time(value_format)?;
+        let maturity = maturity.date_time(value_format)?;
+        let frequency = frequency.i32(value_format)?;
+        let basis = basis.option_i32(value_format)?;
 
-    Ok(Value::ChronoDateTime(codcel_coup_pcd(
-        settlement, maturity, frequency, basis,
-    )?))
+        Ok(Value::ChronoDateTime(codcel_coup_pcd(
+            settlement, maturity, frequency, basis,
+        )?))
+    })
 }
 
 /// Excel-compatible `CUMIPMT` function.
@@ -399,22 +420,25 @@ pub fn cum_i_pmt(
     payment_type: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let rate = rate.f64(value_format)?;
-    let nper = nper.i32(value_format)?;
-    let pv = pv.f64(value_format)?;
-    let start_period = start_period.i32(value_format)?;
-    let end_period = end_period.i32(value_format)?;
-    // Excel takes only a type of exactly 0 or 1 (=CUMIPMT(0.004, 360, 200000, 1, 12, 0.5) is #NUM!).
-    let payment_type = exact_payment_type(payment_type.f64(value_format)?);
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([rate, nper, pv, start_period, end_period, payment_type], |[rate, nper, pv, start_period, end_period, payment_type]| {
+        let rate = rate.f64(value_format)?;
+        let nper = nper.i32(value_format)?;
+        let pv = pv.f64(value_format)?;
+        let start_period = start_period.i32(value_format)?;
+        let end_period = end_period.i32(value_format)?;
+        // Excel takes only a type of exactly 0 or 1 (=CUMIPMT(0.004, 360, 200000, 1, 12, 0.5) is #NUM!).
+        let payment_type = exact_payment_type(payment_type.f64(value_format)?);
 
-    Ok(Value::F64(codcel_cum_i_pmt(
-        rate,
-        nper,
-        pv,
-        start_period,
-        end_period,
-        payment_type,
-    )?))
+        Ok(Value::F64(codcel_cum_i_pmt(
+            rate,
+            nper,
+            pv,
+            start_period,
+            end_period,
+            payment_type,
+        )?))
+    })
 }
 
 /// Excel-compatible `CUMPRINC` function.
@@ -436,22 +460,25 @@ pub fn cum_princ(
     payment_type: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let rate = rate.f64(value_format)?;
-    let nper = nper.i32(value_format)?;
-    let pv = pv.f64(value_format)?;
-    let start_period = start_period.i32(value_format)?;
-    let end_period = end_period.i32(value_format)?;
-    // Excel takes only a type of exactly 0 or 1 (=CUMIPMT(0.004, 360, 200000, 1, 12, 0.5) is #NUM!).
-    let payment_type = exact_payment_type(payment_type.f64(value_format)?);
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([rate, nper, pv, start_period, end_period, payment_type], |[rate, nper, pv, start_period, end_period, payment_type]| {
+        let rate = rate.f64(value_format)?;
+        let nper = nper.i32(value_format)?;
+        let pv = pv.f64(value_format)?;
+        let start_period = start_period.i32(value_format)?;
+        let end_period = end_period.i32(value_format)?;
+        // Excel takes only a type of exactly 0 or 1 (=CUMIPMT(0.004, 360, 200000, 1, 12, 0.5) is #NUM!).
+        let payment_type = exact_payment_type(payment_type.f64(value_format)?);
 
-    Ok(Value::F64(codcel_cum_princ(
-        rate,
-        nper,
-        pv,
-        start_period,
-        end_period,
-        payment_type,
-    )?))
+        Ok(Value::F64(codcel_cum_princ(
+            rate,
+            nper,
+            pv,
+            start_period,
+            end_period,
+            payment_type,
+        )?))
+    })
 }
 
 /// Excel-compatible `DB` function.
@@ -539,15 +566,18 @@ pub fn disc(
     basis: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let settlement = settlement.date_time(value_format)?;
-    let maturity = maturity.date_time(value_format)?;
-    let price = price.f64(value_format)?;
-    let redemption = redemption.f64(value_format)?;
-    let basis = basis.option_i32(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([settlement, maturity, price, redemption, basis], |[settlement, maturity, price, redemption, basis]| {
+        let settlement = settlement.date_time(value_format)?;
+        let maturity = maturity.date_time(value_format)?;
+        let price = price.f64(value_format)?;
+        let redemption = redemption.f64(value_format)?;
+        let basis = basis.option_i32(value_format)?;
 
-    Ok(Value::F64(codcel_disc(
-        settlement, maturity, price, redemption, basis,
-    )?))
+        Ok(Value::F64(codcel_disc(
+            settlement, maturity, price, redemption, basis,
+        )?))
+    })
 }
 
 /// Excel-compatible `DOLLARDE` function.
@@ -561,10 +591,13 @@ pub fn dollar_de(
     fraction: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let fractional_dollar = fractional_dollar.f64(value_format)?;
-    let fraction = fraction.i32(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([fractional_dollar, fraction], |[fractional_dollar, fraction]| {
+        let fractional_dollar = fractional_dollar.f64(value_format)?;
+        let fraction = fraction.i32(value_format)?;
 
-    Ok(Value::F64(codcel_dollar_de(fractional_dollar, fraction)?))
+        Ok(Value::F64(codcel_dollar_de(fractional_dollar, fraction)?))
+    })
 }
 
 /// Excel-compatible `DOLLARFR` function.
@@ -578,10 +611,13 @@ pub fn dollar_fr(
     fraction: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let fractional_dollar = fractional_dollar.f64(value_format)?;
-    let fraction = fraction.i32(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([fractional_dollar, fraction], |[fractional_dollar, fraction]| {
+        let fractional_dollar = fractional_dollar.f64(value_format)?;
+        let fraction = fraction.i32(value_format)?;
 
-    Ok(Value::F64(codcel_dollar_fr(fractional_dollar, fraction)?))
+        Ok(Value::F64(codcel_dollar_fr(fractional_dollar, fraction)?))
+    })
 }
 
 /// Excel-compatible `DURATION` function.
@@ -603,16 +639,19 @@ pub fn duration(
     basis: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let settlement = settlement.date_time(value_format)?;
-    let maturity = maturity.date_time(value_format)?;
-    let coupon = coupon.f64(value_format)?;
-    let yield_rate = yield_rate.f64(value_format)?;
-    let frequency = frequency.i32(value_format)?;
-    let basis = basis.option_i32(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([settlement, maturity, coupon, yield_rate, frequency, basis], |[settlement, maturity, coupon, yield_rate, frequency, basis]| {
+        let settlement = settlement.date_time(value_format)?;
+        let maturity = maturity.date_time(value_format)?;
+        let coupon = coupon.f64(value_format)?;
+        let yield_rate = yield_rate.f64(value_format)?;
+        let frequency = frequency.i32(value_format)?;
+        let basis = basis.option_i32(value_format)?;
 
-    Ok(Value::F64(codcel_duration(
-        settlement, maturity, coupon, yield_rate, frequency, basis,
-    )?))
+        Ok(Value::F64(codcel_duration(
+            settlement, maturity, coupon, yield_rate, frequency, basis,
+        )?))
+    })
 }
 
 /// Excel-compatible `EFFECT` function.
@@ -626,9 +665,12 @@ pub fn effect(
     npery: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let nominal_rate = nominal_rate.f64(value_format)?;
-    let npery = npery.i32(value_format)?;
-    Ok(Value::F64(codcel_effect(nominal_rate, npery)?))
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([nominal_rate, npery], |[nominal_rate, npery]| {
+        let nominal_rate = nominal_rate.f64(value_format)?;
+        let npery = npery.i32(value_format)?;
+        Ok(Value::F64(codcel_effect(nominal_rate, npery)?))
+    })
 }
 
 /// Excel-compatible `FV` function.
@@ -694,15 +736,18 @@ pub fn int_rate(
     basis: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let settlement = settlement.date_time(value_format)?;
-    let maturity = maturity.date_time(value_format)?;
-    let investment = investment.f64(value_format)?;
-    let redemption = redemption.f64(value_format)?;
-    let basis = basis.option_i32(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([settlement, maturity, investment, redemption, basis], |[settlement, maturity, investment, redemption, basis]| {
+        let settlement = settlement.date_time(value_format)?;
+        let maturity = maturity.date_time(value_format)?;
+        let investment = investment.f64(value_format)?;
+        let redemption = redemption.f64(value_format)?;
+        let basis = basis.option_i32(value_format)?;
 
-    Ok(Value::F64(codcel_int_rate(
-        settlement, maturity, investment, redemption, basis,
-    )?))
+        Ok(Value::F64(codcel_int_rate(
+            settlement, maturity, investment, redemption, basis,
+        )?))
+    })
 }
 
 /// Excel-compatible `IPMT` function.
@@ -811,16 +856,19 @@ pub fn m_duration(
     basis: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let settlement = settlement.date_time(value_format)?;
-    let maturity = maturity.date_time(value_format)?;
-    let coupon = coupon.f64(value_format)?;
-    let yield_rate = yield_rate.f64(value_format)?;
-    let frequency = frequency.i32(value_format)?;
-    let basis = basis.option_i32(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([settlement, maturity, coupon, yield_rate, frequency, basis], |[settlement, maturity, coupon, yield_rate, frequency, basis]| {
+        let settlement = settlement.date_time(value_format)?;
+        let maturity = maturity.date_time(value_format)?;
+        let coupon = coupon.f64(value_format)?;
+        let yield_rate = yield_rate.f64(value_format)?;
+        let frequency = frequency.i32(value_format)?;
+        let basis = basis.option_i32(value_format)?;
 
-    Ok(Value::F64(codcel_m_duration(
-        settlement, maturity, coupon, yield_rate, frequency, basis,
-    )?))
+        Ok(Value::F64(codcel_m_duration(
+            settlement, maturity, coupon, yield_rate, frequency, basis,
+        )?))
+    })
 }
 
 /// Excel-compatible `MIRR` function.
@@ -864,9 +912,12 @@ pub fn nominal(
     npery: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let effect_rate = effect_rate.f64(value_format)?;
-    let npery = npery.i32(value_format)?;
-    Ok(Value::F64(codcel_nominal(effect_rate, npery)?))
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([effect_rate, npery], |[effect_rate, npery]| {
+        let effect_rate = effect_rate.f64(value_format)?;
+        let npery = npery.i32(value_format)?;
+        Ok(Value::F64(codcel_nominal(effect_rate, npery)?))
+    })
 }
 
 /// Excel-compatible `NPER` function.
@@ -958,27 +1009,30 @@ pub fn odd_f_price(
     basis: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let settlement = settlement.date_time(value_format)?;
-    let maturity = maturity.date_time(value_format)?;
-    let issue = issue.date_time(value_format)?;
-    let first_coupon = first_coupon.date_time(value_format)?;
-    let rate = rate.f64(value_format)?;
-    let yield_rate = yield_rate.f64(value_format)?;
-    let redemption = redemption.f64(value_format)?;
-    let frequency = frequency.i32(value_format)?;
-    let basis = basis.option_i32(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([settlement, maturity, issue, first_coupon, rate, yield_rate, redemption, frequency, basis], |[settlement, maturity, issue, first_coupon, rate, yield_rate, redemption, frequency, basis]| {
+        let settlement = settlement.date_time(value_format)?;
+        let maturity = maturity.date_time(value_format)?;
+        let issue = issue.date_time(value_format)?;
+        let first_coupon = first_coupon.date_time(value_format)?;
+        let rate = rate.f64(value_format)?;
+        let yield_rate = yield_rate.f64(value_format)?;
+        let redemption = redemption.f64(value_format)?;
+        let frequency = frequency.i32(value_format)?;
+        let basis = basis.option_i32(value_format)?;
 
-    Ok(Value::F64(codcel_odd_f_price(
-        settlement,
-        maturity,
-        issue,
-        first_coupon,
-        rate,
-        yield_rate,
-        redemption,
-        frequency,
-        basis,
-    )?))
+        Ok(Value::F64(codcel_odd_f_price(
+            settlement,
+            maturity,
+            issue,
+            first_coupon,
+            rate,
+            yield_rate,
+            redemption,
+            frequency,
+            basis,
+        )?))
+    })
 }
 
 /// Excel-compatible `ODDFYIELD` function.
@@ -1007,27 +1061,30 @@ pub fn odd_f_yield(
     basis: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let settlement = settlement.date_time(value_format)?;
-    let maturity = maturity.date_time(value_format)?;
-    let issue = issue.date_time(value_format)?;
-    let first_coupon = first_coupon.date_time(value_format)?;
-    let rate = rate.f64(value_format)?;
-    let price = price.f64(value_format)?;
-    let redemption = redemption.f64(value_format)?;
-    let frequency = frequency.i32(value_format)?;
-    let basis = basis.option_i32(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([settlement, maturity, issue, first_coupon, rate, price, redemption, frequency, basis], |[settlement, maturity, issue, first_coupon, rate, price, redemption, frequency, basis]| {
+        let settlement = settlement.date_time(value_format)?;
+        let maturity = maturity.date_time(value_format)?;
+        let issue = issue.date_time(value_format)?;
+        let first_coupon = first_coupon.date_time(value_format)?;
+        let rate = rate.f64(value_format)?;
+        let price = price.f64(value_format)?;
+        let redemption = redemption.f64(value_format)?;
+        let frequency = frequency.i32(value_format)?;
+        let basis = basis.option_i32(value_format)?;
 
-    Ok(Value::F64(codcel_odd_f_yield(
-        settlement,
-        maturity,
-        issue,
-        first_coupon,
-        rate,
-        price,
-        redemption,
-        frequency,
-        basis,
-    )?))
+        Ok(Value::F64(codcel_odd_f_yield(
+            settlement,
+            maturity,
+            issue,
+            first_coupon,
+            rate,
+            price,
+            redemption,
+            frequency,
+            basis,
+        )?))
+    })
 }
 
 /// Excel-compatible `ODDLPRICE` function.
@@ -1211,17 +1268,20 @@ pub fn price(
     basis: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let settlement = settlement.date_time(value_format)?;
-    let maturity = maturity.date_time(value_format)?;
-    let rate = rate.f64(value_format)?;
-    let yld = yld.f64(value_format)?;
-    let redemption = redemption.f64(value_format)?;
-    let frequency = frequency.i32(value_format)?;
-    let basis = basis.option_i32(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([settlement, maturity, rate, yld, redemption, frequency, basis], |[settlement, maturity, rate, yld, redemption, frequency, basis]| {
+        let settlement = settlement.date_time(value_format)?;
+        let maturity = maturity.date_time(value_format)?;
+        let rate = rate.f64(value_format)?;
+        let yld = yld.f64(value_format)?;
+        let redemption = redemption.f64(value_format)?;
+        let frequency = frequency.i32(value_format)?;
+        let basis = basis.option_i32(value_format)?;
 
-    Ok(Value::F64(codcel_price(
-        settlement, maturity, rate, yld, redemption, frequency, basis,
-    )?))
+        Ok(Value::F64(codcel_price(
+            settlement, maturity, rate, yld, redemption, frequency, basis,
+        )?))
+    })
 }
 
 /// Excel-compatible `PRICEDISC` function.
@@ -1241,14 +1301,17 @@ pub fn price_disc(
     basis: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let settlement = settlement.date_time(value_format)?;
-    let maturity = maturity.date_time(value_format)?;
-    let discount = discount.f64(value_format)?;
-    let redemption = redemption.f64(value_format)?;
-    let basis = basis.option_i32(value_format)?;
-    Ok(Value::F64(codcel_price_disc(
-        settlement, maturity, discount, redemption, basis,
-    )?))
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([settlement, maturity, discount, redemption, basis], |[settlement, maturity, discount, redemption, basis]| {
+        let settlement = settlement.date_time(value_format)?;
+        let maturity = maturity.date_time(value_format)?;
+        let discount = discount.f64(value_format)?;
+        let redemption = redemption.f64(value_format)?;
+        let basis = basis.option_i32(value_format)?;
+        Ok(Value::F64(codcel_price_disc(
+            settlement, maturity, discount, redemption, basis,
+        )?))
+    })
 }
 
 /// Excel-compatible `PRICEMAT` function.
@@ -1270,15 +1333,18 @@ pub fn price_mat(
     basis: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let settlement = settlement.date_time(value_format)?;
-    let maturity = maturity.date_time(value_format)?;
-    let issue = issue.date_time(value_format)?;
-    let rate = rate.f64(value_format)?;
-    let yield_rate = yield_rate.f64(value_format)?;
-    let basis = basis.option_i32(value_format)?;
-    Ok(Value::F64(codcel_price_mat(
-        settlement, maturity, issue, rate, yield_rate, basis,
-    )?))
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([settlement, maturity, issue, rate, yield_rate, basis], |[settlement, maturity, issue, rate, yield_rate, basis]| {
+        let settlement = settlement.date_time(value_format)?;
+        let maturity = maturity.date_time(value_format)?;
+        let issue = issue.date_time(value_format)?;
+        let rate = rate.f64(value_format)?;
+        let yield_rate = yield_rate.f64(value_format)?;
+        let basis = basis.option_i32(value_format)?;
+        Ok(Value::F64(codcel_price_mat(
+            settlement, maturity, issue, rate, yield_rate, basis,
+        )?))
+    })
 }
 
 /// Excel-compatible `PV` function.
@@ -1360,15 +1426,18 @@ pub fn received(
     basis: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let settlement = settlement.date_time(value_format)?;
-    let maturity = maturity.date_time(value_format)?;
-    let investment = investment.f64(value_format)?;
-    let discount = discount.f64(value_format)?;
-    let basis = basis.option_i32(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([settlement, maturity, investment, discount, basis], |[settlement, maturity, investment, discount, basis]| {
+        let settlement = settlement.date_time(value_format)?;
+        let maturity = maturity.date_time(value_format)?;
+        let investment = investment.f64(value_format)?;
+        let discount = discount.f64(value_format)?;
+        let basis = basis.option_i32(value_format)?;
 
-    Ok(Value::F64(codcel_received(
-        settlement, maturity, investment, discount, basis,
-    )?))
+        Ok(Value::F64(codcel_received(
+            settlement, maturity, investment, discount, basis,
+        )?))
+    })
 }
 
 /// Excel-compatible `RRI` function.
@@ -1444,13 +1513,16 @@ pub fn t_bill_eq(
     discount: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let settlement = settlement.date_time(value_format)?;
-    let maturity = maturity.date_time(value_format)?;
-    let discount = discount.f64(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([settlement, maturity, discount], |[settlement, maturity, discount]| {
+        let settlement = settlement.date_time(value_format)?;
+        let maturity = maturity.date_time(value_format)?;
+        let discount = discount.f64(value_format)?;
 
-    Ok(Value::F64(codcel_t_bill_eq(
-        settlement, maturity, discount,
-    )?))
+        Ok(Value::F64(codcel_t_bill_eq(
+            settlement, maturity, discount,
+        )?))
+    })
 }
 
 /// Excel-compatible `TBILLPRICE` function.
@@ -1466,13 +1538,16 @@ pub fn t_bill_price(
     discount: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let settlement = settlement.date_time(value_format)?;
-    let maturity = maturity.date_time(value_format)?;
-    let discount = discount.f64(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([settlement, maturity, discount], |[settlement, maturity, discount]| {
+        let settlement = settlement.date_time(value_format)?;
+        let maturity = maturity.date_time(value_format)?;
+        let discount = discount.f64(value_format)?;
 
-    Ok(Value::F64(codcel_t_bill_price(
-        settlement, maturity, discount,
-    )?))
+        Ok(Value::F64(codcel_t_bill_price(
+            settlement, maturity, discount,
+        )?))
+    })
 }
 
 /// Excel-compatible `TBILLYIELD` function.
@@ -1488,13 +1563,16 @@ pub fn t_bill_yield(
     price: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let settlement = settlement.date_time(value_format)?;
-    let maturity = maturity.date_time(value_format)?;
-    let price = price.f64(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([settlement, maturity, price], |[settlement, maturity, price]| {
+        let settlement = settlement.date_time(value_format)?;
+        let maturity = maturity.date_time(value_format)?;
+        let price = price.f64(value_format)?;
 
-    Ok(Value::F64(codcel_t_bill_yield(
-        settlement, maturity, price,
-    )?))
+        Ok(Value::F64(codcel_t_bill_yield(
+            settlement, maturity, price,
+        )?))
+    })
 }
 
 /// Excel-compatible `VDB` function.
@@ -1595,17 +1673,20 @@ pub fn yield_(
     basis: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let settlement = settlement.date_time(value_format)?;
-    let maturity = maturity.date_time(value_format)?;
-    let rate = rate.f64(value_format)?;
-    let price = price.f64(value_format)?;
-    let redemption = redemption.f64(value_format)?;
-    let frequency = frequency.i32(value_format)?;
-    let basis = basis.option_i32(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([settlement, maturity, rate, price, redemption, frequency, basis], |[settlement, maturity, rate, price, redemption, frequency, basis]| {
+        let settlement = settlement.date_time(value_format)?;
+        let maturity = maturity.date_time(value_format)?;
+        let rate = rate.f64(value_format)?;
+        let price = price.f64(value_format)?;
+        let redemption = redemption.f64(value_format)?;
+        let frequency = frequency.i32(value_format)?;
+        let basis = basis.option_i32(value_format)?;
 
-    Ok(Value::F64(codcel_yield(
-        settlement, maturity, rate, price, redemption, frequency, basis,
-    )?))
+        Ok(Value::F64(codcel_yield(
+            settlement, maturity, rate, price, redemption, frequency, basis,
+        )?))
+    })
 }
 
 /// Excel-compatible `YIELDDISC` function.
@@ -1625,15 +1706,18 @@ pub fn yield_disc(
     basis: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let settlement = settlement.date_time(value_format)?;
-    let maturity = maturity.date_time(value_format)?;
-    let price = price.f64(value_format)?;
-    let redemption = redemption.f64(value_format)?;
-    let basis = basis.option_i32(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([settlement, maturity, price, redemption, basis], |[settlement, maturity, price, redemption, basis]| {
+        let settlement = settlement.date_time(value_format)?;
+        let maturity = maturity.date_time(value_format)?;
+        let price = price.f64(value_format)?;
+        let redemption = redemption.f64(value_format)?;
+        let basis = basis.option_i32(value_format)?;
 
-    Ok(Value::F64(codcel_yield_disc(
-        settlement, maturity, price, redemption, basis,
-    )?))
+        Ok(Value::F64(codcel_yield_disc(
+            settlement, maturity, price, redemption, basis,
+        )?))
+    })
 }
 
 /// Excel-compatible `YIELDMAT` function.
@@ -1655,16 +1739,19 @@ pub fn yield_mat(
     basis: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let settlement = settlement.date_time(value_format)?;
-    let maturity = maturity.date_time(value_format)?;
-    let issue = issue.date_time(value_format)?;
-    let rate = rate.f64(value_format)?;
-    let price = price.f64(value_format)?;
-    let basis = basis.option_i32(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([settlement, maturity, issue, rate, price, basis], |[settlement, maturity, issue, rate, price, basis]| {
+        let settlement = settlement.date_time(value_format)?;
+        let maturity = maturity.date_time(value_format)?;
+        let issue = issue.date_time(value_format)?;
+        let rate = rate.f64(value_format)?;
+        let price = price.f64(value_format)?;
+        let basis = basis.option_i32(value_format)?;
 
-    Ok(Value::F64(codcel_yield_mat(
-        settlement, maturity, issue, rate, price, basis,
-    )?))
+        Ok(Value::F64(codcel_yield_mat(
+            settlement, maturity, issue, rate, price, basis,
+        )?))
+    })
 }
 
 /// Excel's payment type: any number but 0 is a payment at the start of each period

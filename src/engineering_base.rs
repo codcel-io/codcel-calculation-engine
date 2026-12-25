@@ -76,10 +76,13 @@ pub fn convert(
     to_unit: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let value = value.f64(value_format)?;
-    let from_unit = from_unit.string(value_format)?;
-    let to_unit = to_unit.string(value_format)?;
-    Ok(Value::F64(codcel_convert(value, from_unit, to_unit)?))
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([value, from_unit, to_unit], |[value, from_unit, to_unit]| {
+        let value = value.f64(value_format)?;
+        let from_unit = from_unit.string(value_format)?;
+        let to_unit = to_unit.string(value_format)?;
+        Ok(Value::F64(codcel_convert(value, from_unit, to_unit)?))
+    })
 }
 
 /// Excel-compatible `BESSELI` function.
@@ -93,10 +96,13 @@ pub fn bessel_i(
     n: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let x = x.f64(value_format)?;
-    let n = n.i32(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([x, n], |[x, n]| {
+        let x = x.f64(value_format)?;
+        let n = n.i32(value_format)?;
 
-    Ok(Value::F64(codcel_bessel_i(x, n)?))
+        Ok(Value::F64(codcel_bessel_i(x, n)?))
+    })
 }
 
 /// Excel-compatible `BESSELJ` function.
@@ -110,10 +116,13 @@ pub fn bessel_j(
     n: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let x = x.f64(value_format)?;
-    let n = n.i32(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([x, n], |[x, n]| {
+        let x = x.f64(value_format)?;
+        let n = n.i32(value_format)?;
 
-    Ok(Value::F64(codcel_bessel_j(x, n)?))
+        Ok(Value::F64(codcel_bessel_j(x, n)?))
+    })
 }
 
 /// Excel-compatible `BESSELK` function.
@@ -127,10 +136,13 @@ pub fn bessel_k(
     n: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let x = x.f64(value_format)?;
-    let n = n.i32(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([x, n], |[x, n]| {
+        let x = x.f64(value_format)?;
+        let n = n.i32(value_format)?;
 
-    Ok(Value::F64(codcel_bessel_k(x, n)?))
+        Ok(Value::F64(codcel_bessel_k(x, n)?))
+    })
 }
 
 /// Excel-compatible `BESSELY` function.
@@ -144,10 +156,13 @@ pub fn bessel_y(
     n: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let x = x.f64(value_format)?;
-    let n = n.i32(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([x, n], |[x, n]| {
+        let x = x.f64(value_format)?;
+        let n = n.i32(value_format)?;
 
-    Ok(Value::F64(codcel_bessel_y(x, n)?))
+        Ok(Value::F64(codcel_bessel_y(x, n)?))
+    })
 }
 
 /// Excel-compatible `BIN2DEC` function.
@@ -178,10 +193,13 @@ pub fn bin_2_hex(
     places: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let text = text.string(value_format)?;
-    let places = places.option_i32(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([text, places], |[text, places]| {
+        let text = text.string(value_format)?;
+        let places = places.option_i32(value_format)?;
 
-    Ok(Value::String(codcel_bin_2_hex(text, places)?))
+        Ok(Value::String(codcel_bin_2_hex(text, places)?))
+    })
 }
 
 /// Excel-compatible `BIN2OCT` function.
@@ -195,10 +213,13 @@ pub fn bin_2_oct(
     places: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let text = text.string(value_format)?;
-    let places = places.option_i32(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([text, places], |[text, places]| {
+        let text = text.string(value_format)?;
+        let places = places.option_i32(value_format)?;
 
-    Ok(Value::String(codcel_bin_2_oct(text, places)?))
+        Ok(Value::String(codcel_bin_2_oct(text, places)?))
+    })
 }
 
 /// Excel-compatible `BITAND` function.
@@ -309,17 +330,20 @@ pub fn complex(
     suffix: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let real = real.f64(value_format)?;
-    let imaginary = imaginary.f64(value_format)?;
-    let suffix = suffix.option_string(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([real, imaginary, suffix], |[real, imaginary, suffix]| {
+        let real = real.f64(value_format)?;
+        let imaginary = imaginary.f64(value_format)?;
+        let suffix = suffix.option_string(value_format)?;
 
-    Ok(Value::String(codcel_complex(
-        real,
-        imaginary,
-        suffix,
-        &value_format.decimal_separator,
-        value_format.use_excel_rounding,
-    )?))
+        Ok(Value::String(codcel_complex(
+            real,
+            imaginary,
+            suffix,
+            &value_format.decimal_separator,
+            value_format.use_excel_rounding,
+        )?))
+    })
 }
 
 /// Excel-compatible `DEC2BIN` function.
@@ -333,10 +357,13 @@ pub fn dec_2_bin(
     places: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let number = number.i32(value_format)?;
-    let places = places.option_i32(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([number, places], |[number, places]| {
+        let number = number.i32(value_format)?;
+        let places = places.option_i32(value_format)?;
 
-    Ok(Value::String(codcel_dec_2_bin(number, places)?))
+        Ok(Value::String(codcel_dec_2_bin(number, places)?))
+    })
 }
 
 /// Excel-compatible `DEC2HEX` function.
@@ -350,10 +377,13 @@ pub fn dec_2_hex(
     places: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let number = number.f64(value_format)? as i64;
-    let places = places.option_i32(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([number, places], |[number, places]| {
+        let number = number.f64(value_format)? as i64;
+        let places = places.option_i32(value_format)?;
 
-    Ok(Value::String(codcel_dec_2_hex(number, places)?))
+        Ok(Value::String(codcel_dec_2_hex(number, places)?))
+    })
 }
 
 /// Excel-compatible `DEC2OCT` function.
@@ -367,10 +397,13 @@ pub fn dec_2_oct(
     places: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let number = number.i32(value_format)?;
-    let places = places.option_i32(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([number, places], |[number, places]| {
+        let number = number.i32(value_format)?;
+        let places = places.option_i32(value_format)?;
 
-    Ok(Value::String(codcel_dec_2_oct(number, places)?))
+        Ok(Value::String(codcel_dec_2_oct(number, places)?))
+    })
 }
 
 /// Excel-compatible `DELTA` function.
@@ -384,10 +417,13 @@ pub fn delta(
     number_2: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let number_1 = number_1.f64(value_format)?;
-    let number_2 = number_2.option_f64(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([number_1, number_2], |[number_1, number_2]| {
+        let number_1 = number_1.f64(value_format)?;
+        let number_2 = number_2.option_f64(value_format)?;
 
-    Ok(Value::I32(codcel_delta(number_1, number_2)?))
+        Ok(Value::I32(codcel_delta(number_1, number_2)?))
+    })
 }
 
 /// Excel-compatible `ERF` function.
@@ -401,10 +437,13 @@ pub fn erf(
     upper_limit: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let lower_limit = lower_limit.f64(value_format)?;
-    let upper_limit = upper_limit.option_f64(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([lower_limit, upper_limit], |[lower_limit, upper_limit]| {
+        let lower_limit = lower_limit.f64(value_format)?;
+        let upper_limit = upper_limit.option_f64(value_format)?;
 
-    Ok(Value::F64(codcel_erf(lower_limit, upper_limit)?))
+        Ok(Value::F64(codcel_erf(lower_limit, upper_limit)?))
+    })
 }
 
 /// Excel-compatible `ERF.PRECISE` function.
@@ -469,10 +508,13 @@ pub fn ge_step(
     step: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let number_1 = number.f64(value_format)?;
-    let number_2 = step.option_f64(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([number, step], |[number, step]| {
+        let number_1 = number.f64(value_format)?;
+        let number_2 = step.option_f64(value_format)?;
 
-    Ok(Value::I32(codcel_ge_step(number_1, number_2)?))
+        Ok(Value::I32(codcel_ge_step(number_1, number_2)?))
+    })
 }
 
 /// Excel-compatible `HEX2BIN` function.
@@ -486,10 +528,13 @@ pub fn hex_2_bin(
     places: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let text = text.string(value_format)?;
-    let places = places.option_i32(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([text, places], |[text, places]| {
+        let text = text.string(value_format)?;
+        let places = places.option_i32(value_format)?;
 
-    Ok(Value::String(codcel_hex_2_bin(text, places)?))
+        Ok(Value::String(codcel_hex_2_bin(text, places)?))
+    })
 }
 
 /// Excel-compatible `HEX2DEC` function.
@@ -521,10 +566,13 @@ pub fn hex_2_oct(
     places: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let text = text.string(value_format)?;
-    let places = places.option_i32(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([text, places], |[text, places]| {
+        let text = text.string(value_format)?;
+        let places = places.option_i32(value_format)?;
 
-    Ok(Value::String(codcel_hex_2_oct(text, places)?))
+        Ok(Value::String(codcel_hex_2_oct(text, places)?))
+    })
 }
 
 /// Excel-compatible `IMABS` function.
@@ -724,15 +772,18 @@ pub fn im_div(
     denominator: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let numerator = numerator.string(value_format)?;
-    let denominator = denominator.string(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([numerator, denominator], |[numerator, denominator]| {
+        let numerator = numerator.string(value_format)?;
+        let denominator = denominator.string(value_format)?;
 
-    Ok(Value::String(codcel_im_div(
-        numerator,
-        denominator,
-        &value_format.decimal_separator,
-        value_format.use_excel_rounding,
-    )?))
+        Ok(Value::String(codcel_im_div(
+            numerator,
+            denominator,
+            &value_format.decimal_separator,
+            value_format.use_excel_rounding,
+        )?))
+    })
 }
 
 /// Excel-compatible `IMEXP` function.
@@ -834,20 +885,23 @@ pub fn im_power(
     power: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let complex = complex.string(value_format)?;
-    // A blank power is 0 (=IMPOWER("1+i", blank) is "1" in Excel).
-    let power = if power.is_none() {
-        "0".to_string()
-    } else {
-        power.string(value_format)?
-    };
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([complex, power], |[complex, power]| {
+        let complex = complex.string(value_format)?;
+        // A blank power is 0 (=IMPOWER("1+i", blank) is "1" in Excel).
+        let power = if power.is_none() {
+            "0".to_string()
+        } else {
+            power.string(value_format)?
+        };
 
-    Ok(Value::String(codcel_im_power(
-        complex,
-        power,
-        &value_format.decimal_separator,
-        value_format.use_excel_rounding,
-    )?))
+        Ok(Value::String(codcel_im_power(
+            complex,
+            power,
+            &value_format.decimal_separator,
+            value_format.use_excel_rounding,
+        )?))
+    })
 }
 
 /// Excel-compatible `IMPRODUCT` function.
@@ -1006,15 +1060,18 @@ pub fn im_sub(
     number2: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let number1 = number1.string(value_format)?;
-    let number2 = number2.string(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([number1, number2], |[number1, number2]| {
+        let number1 = number1.string(value_format)?;
+        let number2 = number2.string(value_format)?;
 
-    Ok(Value::String(codcel_im_sub(
-        number1,
-        number2,
-        &value_format.decimal_separator,
-        value_format.use_excel_rounding,
-    )?))
+        Ok(Value::String(codcel_im_sub(
+            number1,
+            number2,
+            &value_format.decimal_separator,
+            value_format.use_excel_rounding,
+        )?))
+    })
 }
 
 /// Excel-compatible `IMSUM` function.
@@ -1067,10 +1124,13 @@ pub fn oct_2_bin(
     places: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let text = text.string(value_format)?;
-    let places = places.option_i32(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([text, places], |[text, places]| {
+        let text = text.string(value_format)?;
+        let places = places.option_i32(value_format)?;
 
-    Ok(Value::String(codcel_oct_2_bin(text, places)?))
+        Ok(Value::String(codcel_oct_2_bin(text, places)?))
+    })
 }
 
 /// Excel-compatible `OCT2DEC` function.
@@ -1102,10 +1162,13 @@ pub fn oct_2_hex(
     places: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let text = text.string(value_format)?;
-    let places = places.option_i32(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([text, places], |[text, places]| {
+        let text = text.string(value_format)?;
+        let places = places.option_i32(value_format)?;
 
-    Ok(Value::String(codcel_oct_2_hex(text, places)?))
+        Ok(Value::String(codcel_oct_2_hex(text, places)?))
+    })
 }
 
 #[cfg(test)]

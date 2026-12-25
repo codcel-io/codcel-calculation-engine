@@ -5,6 +5,7 @@
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
 use crate::aggregate_args::{for_each_logical, ref_cell, ArgPolicy};
+use crate::area::{is_array, map_args};
 use crate::compensated_sum::CompensatedSum;
 use crate::condition::Condition;
 use crate::criterion::Criterion;
@@ -154,6 +155,12 @@ pub fn count_if(
     condition: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    // Several conditions give a result for each.
+    if is_array(&condition) {
+        return map_args([condition], |[condition]| {
+            count_if(values.clone(), condition, value_format)
+        });
+    }
     // A range's cells are read where they are. Anything else becomes an area first, which is
     // also where a value that cannot be read fails, before the condition is read.
     let values = match values {
@@ -187,6 +194,18 @@ pub fn average_if(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    // Several conditions give a result for each.
+    if is_array(&condition) {
+        return map_args([condition], |[condition]| {
+            average_if(
+                values.clone(),
+                condition,
+                average_range_values.clone(),
+                strict_type_conversion,
+                value_format,
+            )
+        });
+    }
     // Extract the area of values and the condition string
     let values_area = values.into_area_of_value()?;
     let condition_string = condition.string(value_format)?;
@@ -498,6 +517,18 @@ pub fn sum_if_ref(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    // Several conditions give a result for each.
+    if is_array(&condition) {
+        return map_args([condition], |[condition]| {
+            sum_if_ref(
+                values,
+                condition,
+                sum_range_values,
+                strict_type_conversion,
+                value_format,
+            )
+        });
+    }
     // Extract the area of values and the condition string
     let values_area = values.area_ref()?;
     let condition_string = condition.string(value_format)?;

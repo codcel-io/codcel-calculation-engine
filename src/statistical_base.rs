@@ -132,17 +132,20 @@ pub fn beta_dist(
     b: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let x = x.f64(value_format)?;
-    let alpha = alpha.f64(value_format)?;
-    let beta = beta.f64(value_format)?;
-    let cumulative = cumulative.bool(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([x, alpha, beta, cumulative, a, b], |[x, alpha, beta, cumulative, a, b]| {
+        let x = x.f64(value_format)?;
+        let alpha = alpha.f64(value_format)?;
+        let beta = beta.f64(value_format)?;
+        let cumulative = cumulative.bool(value_format)?;
 
-    let a = a.option_f64(value_format)?;
-    let b = b.option_f64(value_format)?;
+        let a = a.option_f64(value_format)?;
+        let b = b.option_f64(value_format)?;
 
-    Ok(Value::F64(codcel_beta_dist(
-        x, alpha, beta, cumulative, a, b,
-    )?))
+        Ok(Value::F64(codcel_beta_dist(
+            x, alpha, beta, cumulative, a, b,
+        )?))
+    })
 }
 
 /// Excel-compatible `BETA.INV` function.

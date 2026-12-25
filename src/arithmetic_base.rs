@@ -698,9 +698,12 @@ pub fn quotient(
     denominator: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let numerator = numerator.f64(value_format)?;
-    let denominator = denominator.f64(value_format)?;
-    Ok(Value::I32(codcel_quotient(numerator, denominator)?))
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([numerator, denominator], |[numerator, denominator]| {
+        let numerator = numerator.f64(value_format)?;
+        let denominator = denominator.f64(value_format)?;
+        Ok(Value::I32(codcel_quotient(numerator, denominator)?))
+    })
 }
 
 /// Excel-compatible `SQRTPI` function.
@@ -1228,11 +1231,14 @@ pub fn base(
     min_length: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let number = number.i32(value_format)?;
-    let radix = radix.i32(value_format)?;
-    let min_length = min_length.option_i32(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([number, radix, min_length], |[number, radix, min_length]| {
+        let number = number.i32(value_format)?;
+        let radix = radix.i32(value_format)?;
+        let min_length = min_length.option_i32(value_format)?;
 
-    Ok(Value::String(codcel_base(number, radix, min_length)?))
+        Ok(Value::String(codcel_base(number, radix, min_length)?))
+    })
 }
 
 /// Excel-compatible `COMBINA` function.
@@ -1253,9 +1259,12 @@ pub fn combina(
     number_chosen: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let n = number.i32(value_format)?;
-    let k = number_chosen.i32(value_format)?;
-    Ok(Value::F64(codcel_combina(n, k)?))
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([number, number_chosen], |[number, number_chosen]| {
+        let n = number.i32(value_format)?;
+        let k = number_chosen.i32(value_format)?;
+        Ok(Value::F64(codcel_combina(n, k)?))
+    })
 }
 
 /// Excel-compatible `COMBIN` function.
@@ -1276,9 +1285,12 @@ pub fn combin(
     number_chosen: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let n = number.i32(value_format)?;
-    let k = number_chosen.i32(value_format)?;
-    Ok(Value::F64(codcel_combin(n, k)?))
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([number, number_chosen], |[number, number_chosen]| {
+        let n = number.i32(value_format)?;
+        let k = number_chosen.i32(value_format)?;
+        Ok(Value::F64(codcel_combin(n, k)?))
+    })
 }
 
 // Example usage for acoth
@@ -2078,9 +2090,12 @@ pub fn atan2(
     y: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let x = x.f64(value_format)?;
-    let y = y.f64(value_format)?;
-    Ok(Value::F64(codcel_atan2(x, y)?))
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([x, y], |[x, y]| {
+        let x = x.f64(value_format)?;
+        let y = y.f64(value_format)?;
+        Ok(Value::F64(codcel_atan2(x, y)?))
+    })
 }
 
 /// Excel-compatible `ATANH` function.
@@ -2148,10 +2163,13 @@ pub fn ceiling(
     significance: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let number = number.f64(value_format)?;
-    let significance = significance.f64(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([number, significance], |[number, significance]| {
+        let number = number.f64(value_format)?;
+        let significance = significance.f64(value_format)?;
 
-    Ok(Value::F64(codcel_ceiling(number, significance)?))
+        Ok(Value::F64(codcel_ceiling(number, significance)?))
+    })
 }
 
 /// Excel-compatible `ISO.CEILING` function.
@@ -2223,11 +2241,14 @@ pub fn ceiling_math(
     mode: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let number = number.f64(value_format)?;
-    let significance = significance.option_f64(value_format)?;
-    let mode = mode.option_i32(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([number, significance, mode], |[number, significance, mode]| {
+        let number = number.f64(value_format)?;
+        let significance = significance.option_f64(value_format)?;
+        let mode = mode.option_i32(value_format)?;
 
-    Ok(Value::F64(codcel_ceiling_math(number, significance, mode)?))
+        Ok(Value::F64(codcel_ceiling_math(number, significance, mode)?))
+    })
 }
 
 /// Excel-compatible `CEILING.PRECISE` function.
@@ -2248,10 +2269,13 @@ pub fn ceiling_precise(
     significance: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let number = number.f64(value_format)?;
-    let significance = significance.option_f64(value_format)?;
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([number, significance], |[number, significance]| {
+        let number = number.f64(value_format)?;
+        let significance = significance.option_f64(value_format)?;
 
-    Ok(Value::F64(codcel_ceiling_precise(number, significance)?))
+        Ok(Value::F64(codcel_ceiling_precise(number, significance)?))
+    })
 }
 
 // TODO: MIN SHOULD WORK WITH TEXT AND STRING
@@ -2440,14 +2464,17 @@ pub fn trunc(
     decimals: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let value = value.f64(value_format)?;
-    let decimals = (decimals.option_i32(value_format)?).unwrap_or_default();
+    // A list or area gives the result for each cell, not for its first.
+    crate::area::map_args([value, decimals], |[value, decimals]| {
+        let value = value.f64(value_format)?;
+        let decimals = (decimals.option_i32(value_format)?).unwrap_or_default();
 
-    if decimals == 0 {
-        Ok(Value::I32(value.trunc() as i32))
-    } else {
-        Ok(Value::F64(codcel_trunc(value, Some(decimals))?))
-    }
+        if decimals == 0 {
+            Ok(Value::I32(value.trunc() as i32))
+        } else {
+            Ok(Value::F64(codcel_trunc(value, Some(decimals))?))
+        }
+    })
 }
 
 /// Negates a numeric value (returns -value).
