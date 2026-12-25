@@ -3204,6 +3204,56 @@ impl Value {
             .collect::<Vec<DateTime<Utc>>>())
     }
 
+    /// The cells as a grid, each read by `coerce`. A list is a column, as in [`Value::area_bool`].
+    fn area_with<T>(
+        &self,
+        coerce: impl Fn(&Value) -> EngineResult<T>,
+    ) -> EngineResult<Vec<Vec<T>>> {
+        let area = match self {
+            Value::Error(e) => return Err(err_to_box(*e)),
+            Value::VecValue(list) | Value::OptionVecValue(Some(list)) => {
+                list.iter().map(|value| vec![value.clone()]).collect()
+            }
+            other => other.area_of_value()?,
+        };
+        if area.is_empty() {
+            return Err("Cannot convert empty value area".into());
+        }
+        coerce_area(&area, coerce)
+    }
+
+    /// A grid of dates.
+    pub fn area_date_time(
+        &self,
+        value_format: &ValueFormat,
+    ) -> Result<Vec<Vec<DateTime<Utc>>>, Box<dyn Error + Send + Sync>> {
+        self.area_with(|value| value.date_time(value_format))
+    }
+
+    /// A list of dates.
+    pub fn vec_date_time(
+        &self,
+        value_format: &ValueFormat,
+    ) -> Result<Vec<DateTime<Utc>>, Box<dyn Error + Send + Sync>> {
+        Ok(self.area_date_time(value_format)?.concat())
+    }
+
+    /// A grid of times.
+    pub fn area_time(
+        &self,
+        value_format: &ValueFormat,
+    ) -> Result<Vec<Vec<NaiveTime>>, Box<dyn Error + Send + Sync>> {
+        self.area_with(|value| value.time(value_format))
+    }
+
+    /// A list of times.
+    pub fn vec_time(
+        &self,
+        value_format: &ValueFormat,
+    ) -> Result<Vec<NaiveTime>, Box<dyn Error + Send + Sync>> {
+        Ok(self.area_time(value_format)?.concat())
+    }
+
     pub fn area_bool(
         &self,
         value_format: &ValueFormat,
@@ -4211,5 +4261,25 @@ mod ref_view_tests {
                 assert_eq!(area.len(), area.rows().count());
             }
         }
+    }
+
+    #[test]
+    fn lists_and_grids_of_dates_and_times() {
+        use chrono::TimeZone;
+        let format = ValueFormat::default();
+        let day = |d| Utc.with_ymd_and_hms(2025, 1, d, 0, 0, 0).unwrap();
+        let noon = NaiveTime::from_hms_opt(12, 0, 0).unwrap();
+        let list = Value::VecValue(vec![Value::ChronoDateTime(day(1)), Value::F64(45659.0)]);
+        assert_eq!(list.vec_date_time(&format).unwrap(), [day(1), day(2)]);
+        assert_eq!(list.area_date_time(&format).unwrap(), [[day(1)], [day(2)]]);
+        let grid = Value::AreaValue(vec![vec![Value::F64(0.5), Value::Time(noon)]]);
+        assert_eq!(grid.area_time(&format).unwrap(), [[noon, noon]]);
+        assert_eq!(grid.vec_time(&format).unwrap(), [noon, noon]);
+        let time = Value::F64(0.1875).date_time(&format).unwrap();
+        assert_eq!(time.time(), NaiveTime::from_hms_opt(4, 30, 0).unwrap());
+        assert!(Value::AreaValue(vec![]).vec_date_time(&format).is_err());
+        let error = Value::AreaValue(vec![vec![Value::Error(ExcelError::Na)]]);
+        let error = error.vec_date_time(&format).unwrap_err();
+        assert_eq!(error.to_string(), err_to_box(ExcelError::Na).to_string());
     }
 }

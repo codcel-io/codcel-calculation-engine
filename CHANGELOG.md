@@ -23,6 +23,10 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 
 ### Fixed
 
+- A time on its own (a number below 1) read as a date keeps its hours and minutes. It was
+  midnight.
+- `Value::vec_date_time`, `vec_time`, `area_date_time` and `area_time` are new. A project
+  with an output that is a list or a grid of dates or times called them and didn't compile.
 - `MATCH`, `VLOOKUP`, `HLOOKUP` and `LOOKUP` without an exact match give Excel's result
   in a range that is not sorted: `MATCH(1E+99,B2:B9)` is the last number. A blank lookup
   value is 0, any match type above 0 is 1 and any below is -1, and `MATCH` in several rows

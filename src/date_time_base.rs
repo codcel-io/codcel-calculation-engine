@@ -60,7 +60,12 @@ pub fn excel_to_date_time(
 
     // Calculate the date components
     let days = adjusted_excel_date.floor() as i64;
-    let fraction = adjusted_excel_date.fract();
+    // For a time on its own (a serial below 1) `fract()` is negative. Excel has no dates below 0.
+    let fraction = if excel_date >= 0.0 {
+        adjusted_excel_date - adjusted_excel_date.floor()
+    } else {
+        adjusted_excel_date.fract()
+    };
 
     // Base date is 1900-01-01 (Excel's actual start point, accounting for the leap year bug)
     let base_date = NaiveDate::from_ymd_opt(1900, 1, 1).ok_or("Invalid base date")?;
