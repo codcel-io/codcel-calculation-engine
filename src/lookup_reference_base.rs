@@ -198,7 +198,7 @@ pub fn match_array_ref(
             match_array_ref(lookup_value, lookup_array, match_type.clone(), value_format)
         });
     }
-    let lookup_value = blank_as_zero(lookup_value.into_single_value());
+    let lookup_value = blank_as_zero(searched_value(lookup_value)?);
     // Excel searches one row or one column, never a block.
     if let Value::AreaValue(rows) | Value::OptionAreaValue(Some(rows)) = lookup_array {
         if rows.len() > 1 && rows.iter().any(|row| row.len() > 1) {
@@ -233,6 +233,15 @@ pub fn match_array_ref(
         .ok_or_else(|| "#N/A MATCH: No match found.".into())
 }
 
+/// The one value a lookup looks for. An error is never found, even among the same errors: it is
+/// the result, whatever the lookup gives when nothing is found.
+fn searched_value(lookup_value: Value) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    match lookup_value.into_single_value() {
+        Value::Error(error) => Err(err_to_box(error)),
+        value => Ok(value),
+    }
+}
+
 /// The value `MATCH`, `VLOOKUP`, `HLOOKUP` and `LOOKUP` look for: 0 for a blank one.
 pub fn blank_as_zero(lookup_value: Value) -> Value {
     if lookup_value.is_none() {
@@ -265,7 +274,7 @@ pub fn v_lookup_array(
     range_lookup: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let lookup_value = blank_as_zero(lookup_value.into_single_value());
+    let lookup_value = blank_as_zero(searched_value(lookup_value)?);
     let lookup_array = lookup_array.into_area_of_value()?;
     let col_index_num = col_index_num.i32(value_format)?;
     let range_lookup = range_lookup.option_bool(value_format)?;
@@ -319,7 +328,7 @@ pub fn lookup_array(
     result_vector: Value,
     _value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let lookup_value = blank_as_zero(lookup_value.into_single_value());
+    let lookup_value = blank_as_zero(searched_value(lookup_value)?);
     let result_vector = result_vector.option_vec_of_value()?;
     // Without results, a block is searched in its first column (or row) and gives its last one's.
     let is_block = matches!(&lookup_array, Value::AreaValue(rows)
@@ -354,7 +363,7 @@ pub fn h_lookup_array(
     range_lookup: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let lookup_value = blank_as_zero(lookup_value.into_single_value());
+    let lookup_value = blank_as_zero(searched_value(lookup_value)?);
     let lookup_array = lookup_array.into_area_of_value()?;
     let col_index_num = col_index_num.i32(value_format)?;
     let range_lookup = range_lookup.option_bool(value_format)?;
@@ -390,7 +399,7 @@ pub fn x_lookup_array(
     search_mode: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let lookup_value = lookup_value.into_single_value();
+    let lookup_value = searched_value(lookup_value)?;
     let return_array = x_lookup_return_entries(&lookup_array, return_array)?;
     let lookup_array = lookup_array.into_flattened_vec_value()?;
     let if_not_found = if_not_found.option_value()?;
@@ -475,7 +484,7 @@ pub fn x_match_array(
             )
         });
     }
-    let lookup_value = lookup_value.into_single_value();
+    let lookup_value = searched_value(lookup_value)?;
     let lookup_array = lookup_array.into_flattened_vec_value()?;
     let match_mode = match_mode.option_i32(value_format)?;
     let search_mode = search_mode.option_i32(value_format)?;
@@ -614,6 +623,26 @@ pub fn if_empty_or_no_match(if_empty: Value) -> Result<Value, Box<dyn Error + Se
 #[cfg(test)]
 mod filter_array_shape_tests {
     use super::*;
+
+    #[test]
+    fn an_error_looked_for_is_the_result() {
+        let format = ValueFormat::default();
+        let div = || Value::Error(ExcelError::Div0);
+        let list = || Value::VecValue(vec![Value::I32(1), div()]);
+        let exact = || Value::Bool(false);
+        let results = [
+            match_array(div(), list(), Value::I32(0), &format),
+            match_array(div(), list(), Value::None, &format),
+            x_match_array(div(), list(), Value::None, Value::None, &format),
+            v_lookup_array(div(), list(), Value::I32(1), exact(), &format),
+            h_lookup_array(div(), list(), Value::I32(1), exact(), &format),
+            lookup_array(div(), list(), Value::None, &format),
+            x_lookup_array(div(), list(), list(), Value::String("none".to_string()), Value::None, Value::None, &format),
+        ];
+        for result in results {
+            assert_eq!(ExcelError::from_err(result.unwrap_err().as_ref()), ExcelError::Div0);
+        }
+    }
 
     fn f(n: f64) -> Value {
         Value::F64(n)

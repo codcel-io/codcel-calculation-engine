@@ -659,6 +659,7 @@ pub use codcel_information::{error_type, iserr, iserror, isna};
 
 pub fn len(area: Value, value_format: &ValueFormat) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let values = area.into_area_of_value()?;
+    let is_array = values.iter().map(Vec::len).sum::<usize>() > 1;
 
     let mut result: Vec<Vec<Value>> = Vec::new();
 
@@ -666,6 +667,11 @@ pub fn len(area: Value, value_format: &ValueFormat) -> Result<Value, Box<dyn Err
         let mut result_row: Vec<Value> = Vec::new();
 
         for value in row.iter() {
+            // The error in a cell of an array is the result for that cell only.
+            if let (Value::Error(error), true) = (value, is_array) {
+                result_row.push(Value::Error(*error));
+                continue;
+            }
             let text_string = value.string(value_format)?;
             let len_value = Value::I32(text_string.chars().count() as i32);
             result_row.push(len_value);
@@ -682,6 +688,7 @@ pub fn lenb(
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let values = area.into_area_of_value()?;
+    let is_array = values.iter().map(Vec::len).sum::<usize>() > 1;
 
     let mut result: Vec<Vec<Value>> = Vec::new();
 
@@ -689,6 +696,11 @@ pub fn lenb(
         let mut result_row: Vec<Value> = Vec::new();
 
         for value in row.iter() {
+            // The error in a cell of an array is the result for that cell only.
+            if let (Value::Error(error), true) = (value, is_array) {
+                result_row.push(Value::Error(*error));
+                continue;
+            }
             let text_string = value.string(value_format)?;
             let len_value = Value::I32(dbcs_byte_len(&text_string) as i32);
             result_row.push(len_value);
@@ -746,6 +758,19 @@ mod tests {
             Value::I32(n) => *n,
             _ => panic!("expected I32"),
         }
+    }
+
+    #[test]
+    fn an_error_in_an_array_is_the_length_of_its_own_cell() {
+        let format = create_value_format();
+        let error = Value::Error(crate::excel_error::ExcelError::Na);
+        let text = Value::String("ab".to_string());
+        let array = Value::VecValue(vec![text.clone(), error.clone()]);
+        let expected = vec![vec![Value::I32(2), error.clone()]];
+        assert_eq!(area(len(array.clone(), &format).unwrap()), expected);
+        assert_eq!(area(lenb(array, &format).unwrap()), expected);
+        assert!(len(error.clone(), &format).is_err());
+        assert!(lenb(error, &format).is_err());
     }
 
     fn column_area(values: &[i32]) -> Value {
