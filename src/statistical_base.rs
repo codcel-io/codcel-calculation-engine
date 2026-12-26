@@ -9,6 +9,7 @@ use crate::aggregate_args::{
     collect_numbers_in_ref, for_each_number, ArgPolicy,
 };
 use crate::area::{
+    is_several, map_args,
     process_area_float_bool_to_float, process_area_float_float_bool_to_float,
     process_area_float_float_float_bool_to_float,
     process_area_float_float_float_float_bool_to_float,
@@ -1719,6 +1720,11 @@ pub fn large(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    if is_several(&k) {
+        return map_args([k], |[k]| {
+            large(array.clone(), k, strict_type_conversion, value_format)
+        });
+    }
     let array = collect_numbers_in_ref(
         &array,
         &ArgPolicy::new("LARGE", strict_type_conversion),
@@ -1850,6 +1856,11 @@ pub fn percentile_exc(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    if is_several(&k) {
+        return map_args([k], |[k]| {
+            percentile_exc(array.clone(), k, strict_type_conversion, value_format)
+        });
+    }
     let array = collect_numbers_in_ref(
         &array,
         &ArgPolicy::new("PERCENTILE.EXC", strict_type_conversion),
@@ -1871,6 +1882,11 @@ pub fn percentile_inc(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    if is_several(&k) {
+        return map_args([k], |[k]| {
+            percentile_inc(array.clone(), k, strict_type_conversion, value_format)
+        });
+    }
     let array = collect_numbers_in_ref(
         &array,
         &ArgPolicy::new("PERCENTILE.INC", strict_type_conversion),
@@ -1933,6 +1949,11 @@ pub fn quartile_exc(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    if is_several(&quart) {
+        return map_args([quart], |[quart]| {
+            quartile_exc(values.clone(), quart, strict_type_conversion, value_format)
+        });
+    }
     let values = collect_numbers_in_ref(
         &values,
         &ArgPolicy::new("QUARTILE.EXC", strict_type_conversion),
@@ -1954,6 +1975,11 @@ pub fn quartile_inc(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    if is_several(&quart) {
+        return map_args([quart], |[quart]| {
+            quartile_inc(values.clone(), quart, strict_type_conversion, value_format)
+        });
+    }
     let values = collect_numbers_in_ref(
         &values,
         &ArgPolicy::new("QUARTILE.INC", strict_type_conversion),
@@ -1977,6 +2003,11 @@ pub fn rank_avg(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    if is_several(&value) {
+        return map_args([value], |[value]| {
+            rank_avg(value, values.clone(), order.clone(), strict_type_conversion, value_format)
+        });
+    }
     let value = value.f64(value_format)?;
     let values = collect_numbers_in_ref(
         &values,
@@ -2002,6 +2033,11 @@ pub fn rank_eq(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    if is_several(&value) {
+        return map_args([value], |[value]| {
+            rank_eq(value, values.clone(), order.clone(), strict_type_conversion, value_format)
+        });
+    }
     let value = value.f64(value_format)?;
     let values = collect_numbers_in_ref(
         &values,
@@ -2065,6 +2101,11 @@ pub fn small(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    if is_several(&k) {
+        return map_args([k], |[k]| {
+            small(array.clone(), k, strict_type_conversion, value_format)
+        });
+    }
     let array = collect_numbers_in_ref(
         &array,
         &ArgPolicy::new("SMALL", strict_type_conversion),

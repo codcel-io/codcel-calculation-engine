@@ -20,9 +20,26 @@ SPDX-License-Identifier: MIT OR Apache-2.0
   In South Africa `"1.5"` is no longer a number in text, and `"1,5"` is.
   `DOLLAR` keeps the dot in Austria. An ordinary space is still read as the
   thousands separator, in numbers and in `TEXT` format codes.
+- `text_base::text_after` and `text_before` have a `match_end` argument before `not_found`, as
+  Excel does. `codcel_text_after` and `codcel_text_before` take several delimiters and a
+  `DelimiterSearch`, and give `None` when the delimiter is not there.
 
 ### Fixed
 
+- `TEXTAFTER` and `TEXTBEFORE` follow Excel. `match_mode` was the wrong way round (0 ignored
+  case in `TEXTAFTER`), a negative instance was an error, ignoring case gave the text in lower
+  case, and a delimiter that is not there gave an empty text instead of `#N/A`. Several
+  delimiters, `{"-","/"}`, are now one argument: the text is cut at any of them.
+- `YEAR`, `MONTH`, `DAY`, `WEEKDAY`, `DAYS360` and `TEXT` round to the nearest second, as Excel
+  does: half a second or less before midnight is the next day. `TEXT` gave 24:00:00 there.
+- `LARGE`, `SMALL`, `RANK`, `RANK.EQ`, `RANK.AVG`, `PERCENTILE`, `QUARTILE` (and their `.INC` and
+  `.EXC` forms), `MATCH`, `XMATCH`, `INDEX`, `FIND`, `FINDB`, `SEARCH`, `SEARCHB`, `MOD`, `SUMIFS`,
+  `COUNTIFS`, `AVERAGEIFS`, `MAXIFS` and `MINIFS` give a result for each value of an array where
+  they take one value, `SUM(LARGE(A1:A9,{1,2,3}))`. They used only its first.
+- `EDATE`, `EOMONTH`, `WORKDAY` and `WORKDAY.INTL` return a date without the time of the start
+  date.
+- A date and time as text, `"2024-01-31 23:59:59"`, is read by the date functions.
+- An optional truth value as text is `TRUE` or `FALSE`, not `true` or `false`.
 - Functions that take one value give a result for each cell when they get a list or a grid,
   as in Excel, with an error only in the cells that have one. These were errors before:
   `DATE`, `TIME`, `WEEKDAY`, `EDATE`, `CEILING`, `TRUNC`, `COMBIN`, `ATAN2`, `TEXTBEFORE`,
@@ -91,6 +108,7 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 
 ### Added
 
+- `ENCODEURL`.
 - `LiveCells`, `Input::set_live`, `live_cell` and `written_cell`: a calculation that reads
   the cells a converted macro changes, as they are at that moment.
 - `compare_by_type::as_columns_are`: compares without converting only while a column has

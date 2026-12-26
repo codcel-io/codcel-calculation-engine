@@ -4,6 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
+use crate::area::{is_several, map_args};
 use crate::codcel_information;
 use crate::excel_error::{coercion_error, is_error};
 use crate::information::codcel_cell::codcel_cell;
@@ -594,6 +595,11 @@ pub fn excel_mod(
     divisor: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    if is_several(&divisor) {
+        return map_args([area, divisor], |[number, divisor]| {
+            excel_mod(number, divisor, value_format).map(Value::into_single_value)
+        });
+    }
     let divisor = divisor.f64(value_format)?;
     if divisor == 0.0 {
         return Err("#DIV/0! MOD: Division by zero error".into());

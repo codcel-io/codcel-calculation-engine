@@ -1175,6 +1175,13 @@ fn format_date_time_section(
     section: &FormatSection,
     value_format: &ValueFormat,
 ) -> Result<String, Box<dyn Error + Send + Sync>> {
+    // To the nearest second, as Excel writes it: 23:59:59.7 is the next day.
+    let excel_serial = if excel_serial >= 0.0 {
+        (excel_serial * 86400.0).round() / 86400.0
+    } else {
+        excel_serial
+    };
+
     // Extract date using excel_to_date_time
     // For serial < 1 (pure time), use the Excel epoch base date (Jan 0, 1900 → treat as Jan 1)
     //
@@ -1216,6 +1223,8 @@ fn format_date_time_section(
         (hour24, std::borrow::Cow::Borrowed(""))
     };
 
+    // Less than a second, for whole hours a float holds as a little less.
+    const ROUNDING: f64 = 1e-5;
     let mut result = String::new();
 
     for token in &section.tokens {
@@ -1248,15 +1257,15 @@ fn format_date_time_section(
                 result.push_str(&am_pm);
             }
             FormatToken::ElapsedHours => {
-                let total_hours = (excel_serial * 24.0).floor() as i64;
+                let total_hours = (excel_serial * 24.0 + ROUNDING).floor() as i64;
                 write!(result, "{}", total_hours)?;
             }
             FormatToken::ElapsedMinutes => {
-                let total_minutes = (excel_serial * 1440.0).floor() as i64;
+                let total_minutes = (excel_serial * 1440.0 + ROUNDING).floor() as i64;
                 write!(result, "{}", total_minutes)?;
             }
             FormatToken::ElapsedSeconds => {
-                let total_seconds = (excel_serial * 86400.0).floor() as i64;
+                let total_seconds = (excel_serial * 86400.0 + ROUNDING).floor() as i64;
                 write!(result, "{}", total_seconds)?;
             }
             FormatToken::LiteralText(text) => result.push_str(text),
@@ -1435,6 +1444,20 @@ mod tests {
             format_value(45658.0, "mmmm d, yyyy", &vf()).unwrap(),
             "January 1, 2025"
         );
+    }
+
+    /// Excel's TEXT of 2024-01-31 23:59:59.7, and of times that round up.
+    #[test]
+    fn dates_round_to_the_second() {
+        for (value, format, expected) in [
+            (45_322.999_997, "yyyy-mm-dd hh:mm:ss", "2024-02-01 00:00:00"),
+            (45_322.999_997, "dddd d mmm", "Thursday 1 Feb"),
+            (45_322.999_9, "yyyy-mm-dd hh:mm", "2024-01-31 23:59"),
+            (1.999_999_9, "[h]:mm:ss", "48:00:00"),
+            (0.5 + 0.3 / 86_400.0, "[s]", "43200"),
+        ] {
+            assert_eq!(format_value(value, format, &vf()).unwrap(), expected);
+        }
     }
 
     #[test]

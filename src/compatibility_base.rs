@@ -8,6 +8,7 @@ use crate::aggregate_args::{
     collect_number_pairs, collect_numbers, collect_numbers_in_ref, ArgPolicy,
 };
 use crate::area::{
+    is_several, map_args,
     process_area_float_float_bool_to_float, process_area_float_float_float_bool_to_float,
     process_area_float_float_float_opt_float_opt_float_to_float,
     process_area_float_float_int_to_float, process_area_float_multi_to_float,
@@ -667,6 +668,11 @@ pub fn percentile(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    if is_several(&k) {
+        return map_args([k], |[k]| {
+            percentile(array.clone(), k, strict_type_conversion, value_format)
+        });
+    }
     let array = collect_numbers_in_ref(
         &array,
         &ArgPolicy::new("PERCENTILE", strict_type_conversion),
@@ -713,6 +719,11 @@ pub fn quartile(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn std::error::Error + Send + Sync>> {
+    if is_several(&quart) {
+        return map_args([quart], |[quart]| {
+            quartile(array.clone(), quart, strict_type_conversion, value_format)
+        });
+    }
     let array = collect_numbers_in_ref(
         &array,
         &ArgPolicy::new("QUARTILE", strict_type_conversion),
@@ -737,6 +748,11 @@ pub fn rank(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    if is_several(&value) {
+        return map_args([value], |[value]| {
+            rank(value, array.clone(), order.clone(), strict_type_conversion, value_format)
+        });
+    }
     let value = value.f64(value_format)?;
     let array = collect_numbers_in_ref(
         &array,

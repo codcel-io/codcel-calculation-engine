@@ -243,6 +243,11 @@ pub fn iso_to_date_time(iso: &str) -> Result<DateTime<Utc>, Box<dyn Error + Send
         ));
     }
 
+    // As text in a cell has it: `2024-01-31 23:59:59`.
+    if let Ok(naive_dt) = NaiveDateTime::parse_from_str(iso, "%Y-%m-%d %H:%M:%S%.f") {
+        return Ok(Utc.from_utc_datetime(&naive_dt));
+    }
+
     if let Ok(naive_dt) = NaiveDateTime::parse_from_str(iso, "%Y-%m-%dT%H:%M:%S%.f") {
         return Ok(Utc.from_utc_datetime(&naive_dt));
     }
@@ -304,7 +309,7 @@ pub fn year(
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     map_value_elementwise(date_time, |v| {
-        Ok(Value::I32(codcel_year(v.date_time(value_format)?)?))
+        Ok(Value::I32(codcel_year(date_to_the_second(v.date_time(value_format)?))?))
     })
 }
 
@@ -313,7 +318,7 @@ pub fn month(
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     map_value_elementwise(date_time, |v| {
-        Ok(Value::I32(codcel_month(v.date_time(value_format)?)?))
+        Ok(Value::I32(codcel_month(date_to_the_second(v.date_time(value_format)?))?))
     })
 }
 
@@ -322,8 +327,20 @@ pub fn day(
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     map_value_elementwise(date_time, |v| {
-        Ok(Value::I32(codcel_day(v.date_time(value_format)?)?))
+        Ok(Value::I32(codcel_day(date_to_the_second(v.date_time(value_format)?))?))
     })
+}
+
+/// The date on its own, as `EDATE`, `EOMONTH` and `WORKDAY` return it.
+fn without_time(date: DateTime<Utc>) -> DateTime<Utc> {
+    date.date_naive().and_time(NaiveTime::MIN).and_utc()
+}
+
+/// The date to the nearest second, as `YEAR`, `MONTH`, `DAY`, `WEEKDAY` and `DAYS360` read it:
+/// 23:59:59.7 is the next day. `WEEKNUM`, `EDATE` and most others leave the time out instead.
+fn date_to_the_second(date: DateTime<Utc>) -> DateTime<Utc> {
+    let rounded = date + Duration::milliseconds(500);
+    rounded.with_nanosecond(0).unwrap_or(rounded)
 }
 
 /// The time to the nearest second, as `HOUR`, `MINUTE` and `SECOND` read it: 12:14:59.7 is 12:15:00.
@@ -418,7 +435,7 @@ pub fn week_day(
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     // A list or area gives the result for each cell, not for its first.
     crate::area::map_args([date_time, return_type], |[date_time, return_type]| {
-        let date_time = date_time.date_time(value_format)?;
+        let date_time = date_to_the_second(date_time.date_time(value_format)?);
         let return_type = return_type.option_i32(value_format)?;
         Ok(Value::I32(codcel_week_day(date_time, return_type)?))
     })
@@ -697,7 +714,9 @@ pub fn days_360(
         use_european_method,
         value_format,
         "DAYS360",
-        codcel_days_360,
+        |start, end, european| {
+            codcel_days_360(date_to_the_second(start), date_to_the_second(end), european)
+        },
     )
 }
 
@@ -790,7 +809,7 @@ pub fn workday(
     holidays: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let start = start_date.date_time(value_format)?;
+    let start = without_time(start_date.date_time(value_format)?);
     let d = days.i32(value_format)?;
     let hols = match holidays.into_option_area_of_value()? {
         None => None,
@@ -820,7 +839,7 @@ pub fn workday_intl(
     holidays: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let start = start_date.date_time(value_format)?;
+    let start = without_time(start_date.date_time(value_format)?);
     let d = days.i32(value_format)?;
     // Excel returns the start date for 0 days without reading the weekend
     // (=WORKDAY.INTL(DATE(2024,3,1), 0, 0) is 2024-03-01).
@@ -882,7 +901,7 @@ pub fn e_date(
         let start_date = start_date.date_time(value_format)?;
         let months = months.i32(value_format)?;
 
-        Ok(Value::ChronoDateTime(codcel_e_date(start_date, months)?))
+        Ok(Value::ChronoDateTime(codcel_e_date(without_time(start_date), months)?))
     })
 }
 
@@ -896,7 +915,7 @@ pub fn eo_month(
         let start_date = start_date.date_time(value_format)?;
         let months = months.i32(value_format)?;
 
-        Ok(Value::ChronoDateTime(codcel_eo_month(start_date, months)?))
+        Ok(Value::ChronoDateTime(codcel_eo_month(without_time(start_date), months)?))
     })
 }
 
@@ -1106,6 +1125,54 @@ mod tests {
             let parts = [hour, minute, second].map(|part| part(Value::F64(serial), &format).unwrap().i32(&format).unwrap());
             assert_eq!(parts, expected, "{serial}");
         }
+    }
+
+    #[test]
+    fn year_month_day_and_weekday_round_to_the_second() {
+        let format = ValueFormat::default();
+        // Excel's YEAR, MONTH, DAY and WEEKDAY of each.
+        for (serial, expected) in [
+            (45_322.0 + 86_399.51 / 86_400.0, [2024, 2, 1, 5]),
+            (45_322.0 + 86_399.49 / 86_400.0, [2024, 1, 31, 4]),
+            (45_657.999_997, [2025, 1, 1, 4]),
+        ] {
+            let serial = Value::F64(serial);
+            let mut parts = [year, month, day]
+                .map(|part| part(serial.clone(), &format).unwrap())
+                .to_vec();
+            parts.push(week_day(serial, Value::None, &format).unwrap());
+            assert_eq!(parts, expected.map(Value::I32));
+        }
+        // =WEEKNUM(45319-0.000003) is the week of the day before.
+        let week = week_num(Value::F64(45_319.0 - 0.000_003), Value::None, &format);
+        assert_eq!(week.unwrap(), Value::I32(4));
+
+        // =DAYS360(45300,45330.999997) and =DAYS360(45300.999997,45330)
+        let apart = |start: f64, end: f64| {
+            days_360(Value::F64(start), Value::F64(end), Value::None, &format)
+                .unwrap()
+                .i32(&format)
+                .unwrap()
+        };
+        assert_eq!(apart(45_300.0, 45_330.999_997), 30);
+        assert_eq!(apart(45_300.999_997, 45_330.0), 28);
+    }
+
+    #[test]
+    fn dates_are_returned_without_the_time() {
+        let format = ValueFormat::default();
+        let start = || Value::F64(45_322.999_997);
+        let serial = |date: Result<Value, Box<dyn Error + Send + Sync>>| date.unwrap().f64(&format).unwrap();
+        let none = || Value::None;
+        // Excel's results for 2024-01-31 23:59:59.7.
+        assert_eq!(serial(e_date(start(), Value::I32(1), &format)), 45_351.0);
+        assert_eq!(serial(e_date(start(), Value::I32(0), &format)), 45_322.0);
+        assert_eq!(serial(eo_month(start(), Value::I32(0), &format)), 45_322.0);
+        assert_eq!(serial(workday(start(), Value::I32(1), none(), &format)), 45_323.0);
+        assert_eq!(serial(workday_intl(start(), Value::I32(0), none(), none(), &format)), 45_322.0);
+        // =DAY("2024-01-31 23:59:59")
+        let text = Value::String("2024-01-31 23:59:59".to_string());
+        assert_eq!(day(text, &format).unwrap(), Value::I32(31));
     }
 
     #[test]

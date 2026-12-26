@@ -5,6 +5,7 @@
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
 use crate::area::{
+    is_several, map_args,
     process_area_f64_opt_int_opt_bool_to_string, process_area_float_op_int_to_string_value_format,
     process_area_float_string_to_string, process_area_generic, process_area_int_to_string,
     process_area_string_int_int_string_to_string, process_area_string_int_int_to_string,
@@ -18,7 +19,8 @@ use crate::excel_error::{coercion_error, err_to_box, error_type, ExcelError};
 use crate::text::{
     character_set::CharacterSet, codcel_array_to_text::codcel_array_to_text,
     codcel_asc::codcel_asc, codcel_bahttext::codcel_bahttext, codcel_clean::codcel_clean,
-    codcel_dbcs::codcel_dbcs, codcel_dollar::codcel_dollar, codcel_exact::codcel_exact_vec,
+    codcel_dbcs::codcel_dbcs, codcel_dollar::codcel_dollar,
+    codcel_encode_url::codcel_encode_url, codcel_exact::codcel_exact_vec,
     codcel_find::codcel_find, codcel_findb::codcel_findb, codcel_fixed::codcel_fixed,
     codcel_jis::codcel_jis, codcel_left::codcel_left, codcel_leftb::codcel_leftb,
     codcel_lower::codcel_lower, codcel_mid::codcel_mid, codcel_midb::codcel_midb,
@@ -32,6 +34,7 @@ use crate::text::{
     codcel_text_before::codcel_text_before, codcel_text_split::codcel_text_split,
     codcel_trim::codcel_trim, codcel_uni_char::codcel_uni_char, codcel_unicode::codcel_unicode,
     codcel_upper::codcel_upper, codcel_value_to_text::codcel_value_to_text,
+    delimiters::DelimiterSearch,
 };
 use crate::value::{area_string, Value};
 use crate::value_format::ValueFormat;
@@ -88,6 +91,14 @@ pub fn find(
     start_position: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    if is_several(&substring) || is_several(&start_position) {
+        return map_args(
+            [substring, text, start_position],
+            |[substring, text, start_position]| {
+                find(substring, text, start_position, value_format).map(Value::into_single_value)
+            },
+        );
+    }
     let substring = substring.string(value_format)?;
     let start_position = start_position.option_i32(value_format)?;
 
@@ -111,6 +122,14 @@ pub fn findb(
     start_position: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    if is_several(&substring) || is_several(&start_position) {
+        return map_args(
+            [substring, text, start_position],
+            |[substring, text, start_position]| {
+                findb(substring, text, start_position, value_format).map(Value::into_single_value)
+            },
+        );
+    }
     let substring = substring.string(value_format)?;
     let start_position = start_position.option_i32(value_format)?;
 
@@ -134,6 +153,14 @@ pub fn search(
     start_position: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    if is_several(&substring) || is_several(&start_position) {
+        return map_args(
+            [substring, text, start_position],
+            |[substring, text, start_position]| {
+                search(substring, text, start_position, value_format).map(Value::into_single_value)
+            },
+        );
+    }
     let substring = substring.string(value_format)?;
     let start_position = start_position.option_i32(value_format)?;
 
@@ -158,6 +185,14 @@ pub fn searchb(
     start_position: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    if is_several(&substring) || is_several(&start_position) {
+        return map_args(
+            [substring, text, start_position],
+            |[substring, text, start_position]| {
+                searchb(substring, text, start_position, value_format).map(Value::into_single_value)
+            },
+        );
+    }
     let substring = substring.string(value_format)?;
     let start_position = start_position.option_i32(value_format)?;
 
@@ -994,74 +1029,147 @@ pub fn rightb(
 }
 
 /// Excel-compatible `TEXTAFTER` function.
-/// Returns text that occurs after a specified delimiter.
-/// - `text`: the text to search within.
-/// - `delimiter`: the text that marks the end of the portion to skip.
-/// - `instance_number`: optional; which occurrence of delimiter to use (defaults to 1, negative counts from end).
-/// - `match_mode`: optional; `true` for case-insensitive matching, `false` (default) for case-sensitive.
-/// - `not_found`: optional; value to return if delimiter is not found (defaults to error).
+/// Returns the text after a delimiter.
+/// - `text`: the text to search in.
+/// - `delimiter`: the text to search for. With several (a list or an area), any of them is one.
+/// - `instance_number`: optional; which delimiter to cut at (1 by default, -1 is the last).
+/// - `match_mode`: optional; 1 to ignore case, 0 (default) not to.
+/// - `match_end`: optional; 1 to take the end of the text as a delimiter too, 0 (default) not to.
+/// - `not_found`: optional; the text to return when the delimiter is not there (`#N/A` by default).
+///   An error is only returned when it is needed.
 /// - `value_format`: locale-specific formatting settings.
 ///
-/// Returns the text after the specified delimiter occurrence.
+/// Returns a result for each cell when any argument but the delimiter is a list or an area.
 pub fn text_after(
     text: Value,
     delimiter: Value,
     instance_number: Value,
     match_mode: Value,
+    match_end: Value,
     not_found: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    // A list or area gives the result for each cell, not for its first.
-    crate::area::map_args([text, delimiter, instance_number, match_mode, not_found], |[text, delimiter, instance_number, match_mode, not_found]| {
-        let text = text.string(value_format)?;
-        let delimiter = delimiter.string(value_format)?;
-        let instance_number = instance_number.option_i32(value_format)?;
-        let match_mode = match_mode.option_bool(value_format)?;
-        let not_found = not_found.option_string(value_format)?;
-
-        Ok(Value::String(codcel_text_after(
-            text,
-            delimiter,
-            instance_number,
-            match_mode,
-            not_found,
-        )?))
-    })
+    let search = [instance_number, match_mode, match_end];
+    text_beside(text, delimiter, search, not_found, value_format, codcel_text_after)
 }
 
 /// Excel-compatible `TEXTBEFORE` function.
-/// Returns text that occurs before a specified delimiter.
-/// - `text`: the text to search within.
-/// - `delimiter`: the text that marks the beginning of the portion to skip.
-/// - `instance_number`: optional; which occurrence of delimiter to use (defaults to 1, negative counts from end).
-/// - `match_mode`: optional; `true` for case-insensitive matching, `false` (default) for case-sensitive.
-/// - `not_found`: optional; value to return if delimiter is not found (defaults to error).
+/// Returns the text before a delimiter.
+/// - `text`: the text to search in.
+/// - `delimiter`: the text to search for. With several (a list or an area), any of them is one.
+/// - `instance_number`: optional; which delimiter to cut at (1 by default, -1 is the last).
+/// - `match_mode`: optional; 1 to ignore case, 0 (default) not to.
+/// - `match_end`: optional; 1 to take the end of the text as a delimiter too, 0 (default) not to.
+/// - `not_found`: optional; the text to return when the delimiter is not there (`#N/A` by default).
+///   An error is only returned when it is needed.
 /// - `value_format`: locale-specific formatting settings.
 ///
-/// Returns the text before the specified delimiter occurrence.
+/// Returns a result for each cell when any argument but the delimiter is a list or an area.
 pub fn text_before(
     text: Value,
     delimiter: Value,
     instance_number: Value,
     match_mode: Value,
+    match_end: Value,
     not_found: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    // A list or area gives the result for each cell, not for its first.
-    crate::area::map_args([text, delimiter, instance_number, match_mode, not_found], |[text, delimiter, instance_number, match_mode, not_found]| {
-        let text = text.string(value_format)?;
-        let delimiter = delimiter.string(value_format)?;
-        let instance_number = instance_number.option_i32(value_format)?;
-        let match_mode = match_mode.option_bool(value_format)?;
-        let not_found = not_found.option_string(value_format)?;
+    let search = [instance_number, match_mode, match_end];
+    text_beside(text, delimiter, search, not_found, value_format, codcel_text_before)
+}
 
-        Ok(Value::String(codcel_text_before(
-            text,
-            delimiter,
-            instance_number,
-            match_mode,
-            not_found,
-        )?))
+/// The text on one side of a delimiter, or `None` when it is not there.
+type TextPart = fn(&str, &[String], DelimiterSearch) -> Result<Option<String>, Box<dyn Error + Send + Sync>>;
+
+/// `TEXTBEFORE` and `TEXTAFTER`: `part` gives the text on their side of the delimiter.
+fn text_beside(
+    text: Value,
+    delimiter: Value,
+    [instance_number, match_mode, match_end]: [Value; 3],
+    not_found: Value,
+    value_format: &ValueFormat,
+    part: TextPart,
+) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    let delimiters = delimiter
+        .area_of_value()?
+        .iter()
+        .flatten()
+        .map(|delimiter| match delimiter {
+            Value::Error(e) => Err(err_to_box(*e)),
+            delimiter => Ok(delimiter.option_string(value_format)?.unwrap_or_default()),
+        })
+        .collect::<Result<Vec<String>, _>>()?;
+
+    // An error in `not_found` is only given where the delimiter is missing, so its cells go
+    // through `map_args` as their positions in this list.
+    let mut replacements = Vec::new();
+    let mut position = |value: Value| {
+        replacements.push(value);
+        Value::I32(replacements.len() as i32 - 1)
+    };
+    let not_found = match not_found {
+        Value::VecValue(cells) | Value::OptionVecValue(Some(cells)) => {
+            Value::VecValue(cells.into_iter().map(position).collect())
+        }
+        Value::AreaValue(rows) | Value::OptionAreaValue(Some(rows)) => Value::AreaValue(
+            rows.into_iter()
+                .map(|cells| cells.into_iter().map(&mut position).collect())
+                .collect(),
+        ),
+        value => position(value),
+    };
+
+    let zero_or_one = |value: &Value, name: &str| match value.option_i32(value_format)? {
+        None | Some(0) => Ok(false),
+        Some(1) => Ok(true),
+        Some(other) => Err::<bool, Box<dyn Error + Send + Sync>>(
+            format!("#VALUE! {name} is 0 or 1, not {other}").into(),
+        ),
+    };
+    crate::area::map_args(
+        [text, instance_number, match_mode, match_end, not_found],
+        |[text, instance_number, match_mode, match_end, not_found]| {
+            let text = text.option_string(value_format)?.unwrap_or_default();
+            let search = DelimiterSearch {
+                instance: instance_number.option_i32(value_format)?.unwrap_or(1),
+                ignore_case: zero_or_one(&match_mode, "match_mode")?,
+                match_end: zero_or_one(&match_end, "match_end")?,
+            };
+            if let Some(part) = part(&text, &delimiters, search)? {
+                return Ok(Value::String(part));
+            }
+            let replacement = match not_found {
+                Value::I32(position) => replacements.get(position as usize),
+                _ => None,
+            };
+            match replacement {
+                Some(Value::Error(e)) => Err(err_to_box(*e)),
+                Some(value) => match value.option_string(value_format)? {
+                    Some(text) => Ok(Value::String(text)),
+                    None => Err(err_to_box(ExcelError::Na)),
+                },
+                None => Err(err_to_box(ExcelError::Na)),
+            }
+        },
+    )
+}
+
+/// Excel-compatible `ENCODEURL` function.
+/// Returns a text as part of a web address: `"a b"` is `a%20b`.
+/// - `text`: the text to encode.
+/// - `value_format`: locale-specific formatting settings.
+///
+/// Returns a result for each cell of a list or an area.
+pub fn encode_url(
+    text: Value,
+    value_format: &ValueFormat,
+) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    crate::area::map_args([text], |[text]| match text {
+        Value::Error(e) => Err(err_to_box(e)),
+        text => {
+            let text = text.option_string(value_format)?.unwrap_or_default();
+            Ok(Value::String(codcel_encode_url(&text)))
+        }
     })
 }
 
@@ -1154,6 +1262,51 @@ mod positions_in_arrays_tests {
             );
             assert!(function(text("c"), text("x"), Value::None, &format).is_err());
         }
+    }
+}
+
+#[cfg(test)]
+mod delimiter_tests {
+    use super::*;
+
+    fn text(text: &str) -> Value {
+        Value::String(text.to_string())
+    }
+
+    /// Excel: `=TEXTAFTER({"a-b","c"},"-",,,,{1,#DIV/0!})`, and so on.
+    #[test]
+    fn the_replacement_is_only_used_where_the_delimiter_is_missing() {
+        let format = ValueFormat::default();
+        let after = |given: Value, not_found: Value| {
+            let none = || Value::None;
+            text_after(given, text("-"), none(), none(), none(), not_found, &format)
+        };
+        let error = || Value::Error(ExcelError::Div0);
+        assert_eq!(after(text("a-b"), error()).unwrap(), text("b"));
+        assert!(after(text("c"), error()).is_err());
+        assert_eq!(after(text("c"), Value::I32(5)).unwrap(), text("5"));
+        let na = after(text("c"), Value::None).unwrap_err();
+        assert_eq!(ExcelError::from_err(na.as_ref()), ExcelError::Na);
+        let texts = Value::VecValue(vec![text("a-b"), text("c")]);
+        let pair = Value::VecValue(vec![error(), Value::I32(1)]);
+        assert_eq!(
+            after(texts, pair).unwrap(),
+            Value::VecValue(vec![text("b"), text("1")])
+        );
+    }
+
+    #[test]
+    fn several_delimiters_are_one_argument() {
+        let format = ValueFormat::default();
+        let marks = Value::AreaValue(vec![vec![text("RED")], vec![text("-")]]);
+        let before = |match_mode: i32| {
+            let options = (Value::I32(2), Value::I32(match_mode), Value::None);
+            let given = text("Red-Blue-red");
+            text_before(given, marks.clone(), options.0, options.1, options.2, Value::None, &format)
+        };
+        assert_eq!(before(0).unwrap(), text("Red-Blue"));
+        assert_eq!(before(1).unwrap(), text("Red"));
+        assert!(before(2).is_err());
     }
 }
 

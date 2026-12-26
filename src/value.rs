@@ -2129,7 +2129,7 @@ impl Value {
                 // TODO: PERHAPS THIS SHOULD RETURN AN EMPTY STRING
                 match value {
                     None => Ok(String::new()),
-                    Some(value) => Ok(value.to_string().to_lowercase()),
+                    Some(value) => Ok(value.to_string().to_uppercase()),
                 }
             }
             Value::VecValue(value) => {
@@ -2265,7 +2265,7 @@ impl Value {
             },
             Value::OptionBool(value) => match value {
                 None => Ok(None),
-                Some(value) => Ok(Some(value.to_string().to_lowercase())),
+                Some(value) => Ok(Some(value.to_string().to_uppercase())),
             },
             Value::VecValue(value) => {
                 if value.is_empty() {
@@ -2357,7 +2357,7 @@ impl Value {
             },
             Value::OptionBool(value) => match value {
                 None => Ok(vec![String::new()]),
-                Some(value) => Ok(vec![value.to_string().to_lowercase()]),
+                Some(value) => Ok(vec![value.to_string().to_uppercase()]),
             },
             Value::VecValue(value) => {
                 if value.is_empty() {
@@ -2453,7 +2453,7 @@ impl Value {
                 None => "NONE".to_string(),
             },
             Value::OptionBool(value) => match value {
-                Some(value) => value.to_string().to_lowercase(),
+                Some(value) => value.to_string().to_uppercase(),
                 None => "NONE".to_string(),
             },
             Value::VecValue(value) => {
@@ -2846,7 +2846,7 @@ impl Value {
             },
             Value::OptionBool(value) => match value {
                 None => Err("Cannot convert boolean none to string value area".into()),
-                Some(value) => Ok(vec![vec![value.to_string().to_lowercase()]]),
+                Some(value) => Ok(vec![vec![value.to_string().to_uppercase()]]),
             },
             Value::VecValue(value) => {
                 if value.is_empty() {

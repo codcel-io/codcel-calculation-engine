@@ -20,6 +20,18 @@ pub(crate) fn is_array(value: &Value) -> bool {
     )
 }
 
+/// A list or area of more than one cell, which gives a result for each where a function takes one
+/// value (`=LARGE(A1:A9,{1,2,3})`). One cell is its value.
+pub(crate) fn is_several(value: &Value) -> bool {
+    match value {
+        Value::VecValue(cells) | Value::OptionVecValue(Some(cells)) => cells.len() > 1,
+        Value::AreaValue(rows) | Value::OptionAreaValue(Some(rows)) => {
+            rows.iter().map(Vec::len).sum::<usize>() > 1
+        }
+        _ => false,
+    }
+}
+
 /// [`map_cells`] with the arguments by name: `map_args([number, digits], |[number, digits]| ...)`.
 pub(crate) fn map_args<const N: usize, F>(
     args: [Value; N],
@@ -3347,6 +3359,56 @@ mod map_cells_tests {
                 f(&[2.0]),
                 f(&[4.0]),
                 vec![Value::Error(ExcelError::Na)]
+            ])
+        );
+    }
+
+    /// Excel's results for `{5,3,9}` in A1:A3.
+    #[test]
+    fn an_array_where_one_value_is_taken_gives_a_result_for_each() {
+        use crate::{condition_base::*, lookup_reference_base::*, statistical_base::*};
+        let format = crate::value_format::ValueFormat::default();
+        let row = |cells: Vec<Value>| Value::AreaValue(vec![cells]);
+        let ints = |values: &[i32]| row(values.iter().map(|v| Value::I32(*v)).collect());
+        let floats = |values: &[f64]| row(values.iter().map(|v| Value::F64(*v)).collect());
+        let list = || Value::VecValue([5.0, 3.0, 9.0].map(Value::F64).to_vec());
+        let none = || Value::None;
+
+        assert_eq!(large(list(), ints(&[1, 2]), false, &format).unwrap(), floats(&[9.0, 5.0]));
+        assert_eq!(small(list(), ints(&[1, 2]), false, &format).unwrap(), floats(&[3.0, 5.0]));
+        // One cell is one value, whatever holds it.
+        assert_eq!(large(list(), ints(&[2]), false, &format).unwrap(), Value::F64(5.0));
+        assert_eq!(rank_eq(ints(&[5, 9]), list(), none(), false, &format).unwrap(), ints(&[2, 1]));
+        assert_eq!(match_array(ints(&[9, 5]), list(), Value::I32(0), &format).unwrap(), ints(&[3, 1]));
+        assert_eq!(index_array(list(), ints(&[1, 3]), none(), &format).unwrap(), floats(&[5.0, 9.0]));
+        let find = crate::text_base::find(
+            row(["b", "x"].map(|t| Value::String(t.to_string())).to_vec()),
+            Value::String("abc".to_string()),
+            none(),
+            &format,
+        );
+        assert_eq!(find.unwrap(), row(vec![Value::I32(2), Value::Error(ExcelError::Value)]));
+        // =MOD({5,6},{3;4})
+        let column = Value::AreaValue(vec![vec![Value::I32(3)], vec![Value::I32(4)]]);
+        let Value::AreaValue(left) = crate::array_base::excel_mod(ints(&[5, 6]), column, &format).unwrap() else {
+            panic!("not an area")
+        };
+        let left: Vec<f64> = left.iter().flatten().map(|v| v.f64(&format).unwrap()).collect();
+        assert_eq!(left, [2.0, 0.0, 1.0, 2.0]);
+
+        // =SUMIFS(A1:A3,A1:A3,{5,9}) and with a second condition in a column.
+        let pairs = |condition: Value| Value::VecValue(vec![list(), condition]);
+        assert_eq!(sum_ifs(list(), pairs(ints(&[5, 9])), false, &format).unwrap(), floats(&[5.0, 9.0]));
+        assert_eq!(max_ifs(list(), pairs(ints(&[5, 9])), false, &format).unwrap(), floats(&[5.0, 9.0]));
+        assert_eq!(count_ifs(pairs(ints(&[5, 7])), &format).unwrap(), ints(&[1, 0]));
+        let below = |text: &str| vec![Value::String(text.to_string())];
+        let both = vec![list(), ints(&[5, 9]), list(), Value::AreaValue(vec![below(">0"), below("<6")])];
+        let sums = sum_ifs(list(), Value::VecValue(both), false, &format).unwrap();
+        assert_eq!(
+            sums,
+            Value::AreaValue(vec![
+                vec![Value::F64(5.0), Value::F64(9.0)],
+                vec![Value::F64(5.0), Value::F64(0.0)]
             ])
         );
     }

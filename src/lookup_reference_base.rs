@@ -4,6 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
+use crate::area::{is_several, map_args};
 use crate::excel_error::{err_to_box, ExcelError};
 use crate::lookup_and_reference::codcel_choose::codcel_choose;
 use crate::lookup_and_reference::codcel_h_lookup::codcel_h_lookup;
@@ -192,6 +193,11 @@ pub fn match_array_ref(
     match_type: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    if is_several(&lookup_value) {
+        return map_args([lookup_value], |[lookup_value]| {
+            match_array_ref(lookup_value, lookup_array, match_type.clone(), value_format)
+        });
+    }
     let lookup_value = blank_as_zero(lookup_value.into_single_value());
     // Excel searches one row or one column, never a block.
     if let Value::AreaValue(rows) | Value::OptionAreaValue(Some(rows)) = lookup_array {
@@ -283,6 +289,11 @@ pub fn index_array(
     column_num: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    if is_several(&row_num) || is_several(&column_num) {
+        return map_args([row_num, column_num], |[row_num, column_num]| {
+            index_array(array.clone(), row_num, column_num, value_format).map(Value::into_single_value)
+        });
+    }
     let array = array.into_area_of_value()?;
     let row_num = row_num.i32(value_format)?;
     let column_num = column_num.option_i32(value_format)?;
@@ -453,6 +464,17 @@ pub fn x_match_array(
     search_mode: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    if is_several(&lookup_value) {
+        return map_args([lookup_value], |[lookup_value]| {
+            x_match_array(
+                lookup_value,
+                lookup_array.clone(),
+                match_mode.clone(),
+                search_mode.clone(),
+                value_format,
+            )
+        });
+    }
     let lookup_value = lookup_value.into_single_value();
     let lookup_array = lookup_array.into_flattened_vec_value()?;
     let match_mode = match_mode.option_i32(value_format)?;

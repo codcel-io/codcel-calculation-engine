@@ -5,7 +5,7 @@
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
 use crate::aggregate_args::{for_each_logical, ref_cell, ArgPolicy};
-use crate::area::{is_array, map_args};
+use crate::area::{is_array, is_several, map_args};
 use crate::compensated_sum::CompensatedSum;
 use crate::condition::Condition;
 use crate::criterion::Criterion;
@@ -274,6 +274,34 @@ pub fn sum_ifs(
     )
 }
 
+/// Whether a condition of the (range, condition) pairs is an array:
+/// `SUMIFS(A1:A9,B1:B9,{"a","b"})`.
+fn has_several_conditions<V: std::borrow::Borrow<Value>>(criteria: &[V]) -> bool {
+    let mut conditions = criteria.iter().skip(1).step_by(2);
+    conditions.any(|condition| is_several(condition.borrow()))
+}
+
+/// The result of `calculate` for each cell of the conditions, as for one condition of `COUNTIF`.
+fn for_each_condition(
+    criteria: &[&Value],
+    calculate: impl Fn(&[&Value]) -> Result<Value, Box<dyn Error + Send + Sync>>,
+) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    let conditions = criteria.iter().skip(1).step_by(2);
+    let conditions = conditions.map(|condition| (*condition).clone()).collect();
+    crate::area::map_cells(conditions, |conditions| {
+        let ranges = criteria.iter().step_by(2).copied();
+        let pairs: Vec<&Value> = ranges
+            .zip(&conditions)
+            .flat_map(|(range, condition)| [range, condition])
+            .collect();
+        calculate(&pairs)
+    })
+}
+
+fn pairs(criteria: &[&Value]) -> Value {
+    Value::VecValue(criteria.iter().copied().cloned().collect())
+}
+
 /// [`sum_ifs`] reading its ranges where they are: `criteria` is the list of (range, condition)
 /// pairs that `sum_ifs` takes as one value.
 pub fn sum_ifs_ref(
@@ -282,6 +310,11 @@ pub fn sum_ifs_ref(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    if has_several_conditions(criteria) {
+        return for_each_condition(criteria, |criteria| {
+            sum_ifs_ref(sum_range_values, criteria, strict_type_conversion, value_format)
+        });
+    }
     let sum_range_values = flatten_value_to_partial_refs(sum_range_values);
 
     // The indexes of the cells that meet every criteria pair
@@ -392,8 +425,13 @@ pub fn average_ifs(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let average_range_values = flatten_value_to_partial_vec(average_range_values);
     let criteria = criteria.into_vec_value()?;
+    if has_several_conditions(&criteria) {
+        return for_each_condition(&criteria.iter().collect::<Vec<_>>(), |criteria| {
+            average_ifs(average_range_values.clone(), pairs(criteria), strict_type_conversion, value_format)
+        });
+    }
+    let average_range_values = flatten_value_to_partial_vec(average_range_values);
 
     // The indexes of the cells that meet every criteria pair
     let common_indexes = process_criteria(
@@ -424,6 +462,11 @@ pub fn count_ifs(
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let criteria = criteria.into_vec_value()?;
+    if has_several_conditions(&criteria) {
+        return for_each_condition(&criteria.iter().collect::<Vec<_>>(), |criteria| {
+            count_ifs(pairs(criteria), value_format)
+        });
+    }
 
     // The indexes of the cells that meet every criteria pair
     let common_indexes = process_criteria(
@@ -443,8 +486,13 @@ pub fn max_ifs(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let max_range_values = flatten_value_to_partial_vec(max_range_values);
     let criteria = criteria.into_vec_value()?;
+    if has_several_conditions(&criteria) {
+        return for_each_condition(&criteria.iter().collect::<Vec<_>>(), |criteria| {
+            max_ifs(max_range_values.clone(), pairs(criteria), strict_type_conversion, value_format)
+        });
+    }
+    let max_range_values = flatten_value_to_partial_vec(max_range_values);
 
     // The indexes of the cells that meet every criteria pair
     let common_indexes = process_criteria(
@@ -471,8 +519,13 @@ pub fn min_ifs(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let min_range_values = flatten_value_to_partial_vec(min_range_values);
     let criteria = criteria.into_vec_value()?;
+    if has_several_conditions(&criteria) {
+        return for_each_condition(&criteria.iter().collect::<Vec<_>>(), |criteria| {
+            min_ifs(min_range_values.clone(), pairs(criteria), strict_type_conversion, value_format)
+        });
+    }
+    let min_range_values = flatten_value_to_partial_vec(min_range_values);
 
     // The indexes of the cells that meet every criteria pair
     let common_indexes = process_criteria(
