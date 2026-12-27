@@ -81,6 +81,7 @@ SPDX-License-Identifier: MIT OR Apache-2.0
   the first of each in the workbook's order. It compared a grid cell by cell.
 - `TEXTJOIN` joins every cell of a grid, such as the result of `FILTER`. It
   joined the first cell only.
+- `TEXTJOIN` with several delimiters uses them in turn.
 - `FIND`, `FINDB`, `SEARCH` and `SEARCHB` over a range: a cell without the text
   is `#VALUE!` on its own, so `FILTER(A:A, ISNUMBER(SEARCH("a", A:A)))` works. One
   such cell failed the whole formula.
@@ -104,6 +105,36 @@ SPDX-License-Identifier: MIT OR Apache-2.0
   stored as a decimal, text ignores case, and "next smaller" and "next larger"
   give the nearest value, not the first found. Numbers sort before text and text
   before booleans, and a blank matches only a blank, as in Excel.
+- `compare_by_type` is the comparison operators of Excel. An error in a cell stays in that cell,
+  a column with a row gives a grid, and numbers are compared to 15 digits.
+- The criteria of `COUNTIF`, `SUMIFS` and the like follow Excel. `"<>"` takes every cell that is
+  not blank, an error matches the same error (`COUNTIF(A1:A9,#N/A)`), the text `"TRUE"` is not
+  `TRUE`, and a number in text is both equal to the number and taken by `"<>7"`. An error in a
+  cell that is not taken is not the result.
+- `SUMIFS`, `COUNTIFS`, `AVERAGEIFS`, `MAXIFS` and `MINIFS` with lists of criteria of different
+  lengths: a criterion that is missing takes no cell. The result was `#N/A` as a whole.
+- `VLOOKUP` and `HLOOKUP` give a result for each lookup value and each index of an array.
+- `WORKDAY`, `WORKDAY.INTL`, `NETWORKDAYS` and `NETWORKDAYS.INTL` give a result for each date and
+  number of days of an array.
+- `replace_errors` with a replacement of several rows or columns: a single row or column with an
+  error is repeated, `IFERROR({1;#N/A},{5,6})`.
+- A number in text may have spaces around it: `" 7"+1` is 8.
+- A number as text has 15 digits, as in Excel: `(1/3)&""` is `0.333333333333333`, and
+  `(0.1+0.2)&""` is `0.3`. It had up to 17. One that takes more than 20 characters has an
+  exponent, `1E+20`. `number_text::number_to_text` is new, and `float_to_string` takes an `f64`.
+- `TEXT(x,"General")` gives at most 11 characters, and `General` can be part of a format.
+- A date or a time as text is its number, as in Excel: `"Due "&A1` is `Due 45306`. It was
+  `Due 2024-01-15T00:00:00+00:00`. `Value::option_string` still gives the ISO text.
+- `ARRAYTOTEXT` and `VALUETOTEXT` follow Excel. The separators are those of the locale, errors
+  are written as text, only text is quoted, and a format other than 0 and 1 is `#VALUE!`.
+  `codcel_array_to_text` and `codcel_value_to_text` take other arguments.
+- Criteria with `*` or `?` find only text (`COUNTIF(A:A,"1*")` counted 12), `<>` takes a pattern
+  (`"<>*b"`), and `~` makes a `*`, `?` or `~` in one an ordinary character.
+- The criteria of `DSUM`, `DCOUNT` and the others: text without an operator is the start of the text
+  to find, so `Al` finds Alice.
+- A blank cell in an array that `IF`, `IFS`, `SWITCH`, `CHOOSE`, `IFERROR` or `IFNA` gives is 0, as
+  in Excel: `MIN(IF(A1:A3>0,B1:B3))` counts it. `excel_error::chosen_cell` is new.
+- `MODE` gives the first value of those that occur most often: `MODE({1,2,2,1})` is 1.
 
 
 ### Added

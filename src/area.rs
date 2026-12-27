@@ -65,6 +65,26 @@ pub(crate) fn map_cells<F>(args: Vec<Value>, op: F) -> Result<Value, Box<dyn Err
 where
     F: Fn(Vec<Value>) -> Result<Value, Box<dyn Error + Send + Sync>>,
 {
+    if !args.iter().any(is_array) {
+        return op(args);
+    }
+    map_cells_and_errors(args, |values| {
+        match values.iter().find(|value| matches!(value, Value::Error(_))) {
+            Some(error) => Ok(error.clone()),
+            None => op(values),
+        }
+    })
+}
+
+/// [`map_cells`] for a function that takes an error as a value, as a criterion does: `op` is called
+/// for each cell, with the `#N/A` of a position past the end of a smaller argument too.
+pub(crate) fn map_cells_and_errors<F>(
+    args: Vec<Value>,
+    op: F,
+) -> Result<Value, Box<dyn Error + Send + Sync>>
+where
+    F: Fn(Vec<Value>) -> Result<Value, Box<dyn Error + Send + Sync>>,
+{
     use crate::excel_error::ExcelError;
 
     enum Arg {
@@ -123,13 +143,7 @@ where
         cell.cloned().unwrap_or(Value::Error(ExcelError::Na))
     };
     let cell = |row: usize, column: usize| -> Value {
-        let values: Vec<Value> = args.iter().map(|arg| at(arg, row, column)).collect();
-        if let Some(e) = values.iter().find_map(|value| match value {
-            Value::Error(e) => Some(*e),
-            _ => None,
-        }) {
-            return Value::Error(e);
-        }
+        let values = args.iter().map(|arg| at(arg, row, column)).collect();
         op(values).unwrap_or_else(|e| Value::Error(ExcelError::from_err(e.as_ref())))
     };
     if all_lists {
@@ -2363,63 +2377,6 @@ where
                         .unwrap_or(Value::None);
 
                     operation(val)
-                        .map(Value::String)
-                        .map_err(|e| format!("{function_name}: {e}").into())
-                })
-                .collect::<Result<Vec<_>, _>>()
-        })
-        .collect::<Result<Vec<_>, _>>();
-
-    let result = result?;
-
-    Ok(Value::AreaValue(result))
-}
-
-pub(crate) fn process_area_value_opt_bool_to_string<F>(
-    string_value: Value,
-    optional_bool: Value,
-    value_format: &ValueFormat,
-    function_name: &str,
-    operation: F,
-) -> Result<Value, Box<dyn Error + Send + Sync>>
-where
-    F: Fn(Value, Option<bool>, &ValueFormat) -> Result<String, Box<dyn Error + Send + Sync>>,
-{
-    // Convert the inputs into appropriate matrices
-    let area_value = string_value.into_area_of_value()?;
-    let area_opt_bool = optional_bool.option_area_of_bool(value_format)?;
-
-    // Determine the maximum dimensions across inputs
-    let max_rows = area_value
-        .len()
-        .max(area_opt_bool.as_ref().map_or(0, |area| area.len()));
-
-    let max_cols = area_value.first().map_or(0, |row| row.len()).max(
-        area_opt_bool
-            .as_ref()
-            .and_then(|area| area.first().map(|row| row.len()))
-            .unwrap_or(0),
-    );
-
-    // Compute the result matrix
-    let result: Result<Vec<Vec<Value>>, Box<dyn Error + Send + Sync>> = (0..max_rows)
-        .map(|i| {
-            (0..max_cols)
-                .map(|j| {
-                    let str_val = area_value
-                        .get(i % area_value.len())
-                        .and_then(|row| row.get(j % row.len()))
-                        .cloned()
-                        .unwrap_or(Value::None);
-
-                    let opt_bool = area_opt_bool.as_ref().and_then(|area| {
-                        area.get(i % area.len())
-                            .and_then(|row| row.get(j % row.len()))
-                            .copied()
-                    });
-
-                    // Apply the operation
-                    operation(str_val, opt_bool, value_format)
                         .map(Value::String)
                         .map_err(|e| format!("{function_name}: {e}").into())
                 })

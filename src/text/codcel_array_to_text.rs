@@ -4,113 +4,57 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
+use crate::text::codcel_value_to_text::codcel_value_to_text;
+use crate::value::Value;
+use crate::value_format::ValueFormat;
 use std::error::Error;
 
 /// Excel-compatible `ARRAYTOTEXT` that converts an array of values to a text string.
-/// - `array`: a 2D array of string values to convert.
-/// - `format`: optional format flag (default `false`).
-///   - `false` (compact): returns values separated by `"; "` (e.g., `"A; B; C; D"`).
-///   - `true` (strict): returns values in array literal format with rows separated by `;`
-///     and columns by `\` (e.g., `"{A\B;C\D}"`).
+/// - `array`: the rows of the array.
+/// - `strict`: `false` for the values one after another (`A, B, C, D`), and `true` for an array as a
+///   formula has it (`{"A","B";"C","D"}`).
+/// - `value_format`: locale settings. Where the comma is the decimal separator, values are parted by
+///   `; ` and the columns of a strict array by `\`.
 ///
-///   Returns the formatted text representation of the array.
+///   Returns the text representation of the array.
 pub fn codcel_array_to_text(
-    array: Vec<Vec<String>>,
-    format: Option<bool>,
+    array: &[Vec<Value>],
+    strict: bool,
+    value_format: &ValueFormat,
 ) -> Result<String, Box<dyn Error + Send + Sync>> {
-    let format = format.unwrap_or(false);
-    if format {
-        // Strict format: {1\2\3;4\5\6}
-        let mut rows = Vec::new();
-        for row in array {
-            let row_text = row.join("\\");
-            rows.push(row_text);
-        }
-        Ok(format!("{{{}}}", rows.join(";")))
+    let decimal_comma = value_format.decimal_separator == ",";
+    let rows = array
+        .iter()
+        .map(|row| row.iter().map(|cell| codcel_value_to_text(cell, strict, value_format)).collect())
+        .collect::<Result<Vec<Vec<String>>, _>>()?;
+    Ok(if strict {
+        let rows: Vec<String> = rows.iter().map(|row| row.join(if decimal_comma { "\\" } else { "," })).collect();
+        format!("{{{}}}", rows.join(";"))
     } else {
-        // Compact format: 1; 2; 3; 4; 5; 6
-        let flattened = array
-            .into_iter()
-            .flat_map(|row| row.into_iter())
-            .map(|cell| {
-                if cell.contains([';', ' ', '\n', '"']) {
-                    format!("\"{}\"", cell.replace('"', "\"\""))
-                } else {
-                    cell
-                }
-            })
-            .collect::<Vec<_>>();
-
-        Ok(flattened.join("; "))
-    }
+        rows.concat().join(if decimal_comma { "; " } else { ", " })
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::excel_error::ExcelError;
 
+    /// Excel: `=ARRAYTOTEXT(A1:C2)` and `=ARRAYTOTEXT(A1:C2,1)`.
     #[test]
-    fn test_array_to_text_compact_format() {
-        // =ARRAYTOTEXT(A1:B2, FALSE) in US format
-        // =ARRAYTOTEXT(A1:B2; FALSE) in German format
-        let array = vec![
-            vec!["A".to_string(), "B".to_string()],
-            vec!["C".to_string(), "D".to_string()],
-        ];
-        let result = codcel_array_to_text(array, Some(false)).unwrap();
-        println!("{result}");
-        assert_eq!(result, "A; B; C; D");
+    fn an_array_is_written_as_excel_does() {
+        let text = |text: &str| Value::String(text.to_string());
+        let array = [vec![Value::F64(1.5), text("a b"), Value::None], vec![Value::Error(ExcelError::Na), text(""), Value::Bool(true)]];
+        let format = ValueFormat::default();
+        assert_eq!(codcel_array_to_text(&array, false, &format).unwrap(), "1.5, a b, , #N/A, , TRUE");
+        assert_eq!(codcel_array_to_text(&array, true, &format).unwrap(), "{1.5,\"a b\",;#N/A,\"\",TRUE}");
     }
 
     #[test]
-    fn test_array_to_text_strict_format() {
-        // =ARRAYTOTEXT(A1:B2, TRUE) in US format
-        // =ARRAYTOTEXT(A1:B2; TRUE) in German format
-        let array = vec![
-            vec!["A".to_string(), "B".to_string()],
-            vec!["C".to_string(), "D".to_string()],
-        ];
-        let result = codcel_array_to_text(array, Some(true)).unwrap();
-        println!("{result}");
-        assert_eq!(result, "{A\\B;C\\D}");
-    }
-
-    #[test]
-    fn test_array_to_text_default_format() {
-        // =ARRAYTOTEXT(A1:B2) in US format
-        // =ARRAYTOTEXT(A1:B2) in German format
-        let array = vec![
-            vec!["A".to_string(), "B".to_string()],
-            vec!["C".to_string(), "D".to_string()],
-        ];
-        let result = codcel_array_to_text(array, None).unwrap();
-        println!("{result}");
-        assert_eq!(result, "A; B; C; D");
-    }
-
-    #[test]
-    fn test_array_to_text_with_spaces() {
-        // =ARRAYTOTEXT(A1:B2, FALSE) in US format
-        // =ARRAYTOTEXT(A1:B2; FALSE) in German format
-        let array = vec![
-            vec!["Hello World".to_string(), "B".to_string()],
-            vec!["C".to_string(), "D".to_string()],
-        ];
-        let result = codcel_array_to_text(array, Some(false)).unwrap();
-        println!("{result}");
-        assert_eq!(result, "\"Hello World\"; B; C; D");
-    }
-
-    #[test]
-    fn test_array_to_text_with_semicolons() {
-        // =ARRAYTOTEXT(A1:B2, FALSE) in US format
-        // =ARRAYTOTEXT(A1:B2; FALSE) in German format
-        let array = vec![
-            vec!["A;B".to_string(), "C".to_string()],
-            vec!["D".to_string(), "E".to_string()],
-        ];
-        let result = codcel_array_to_text(array, Some(false)).unwrap();
-        println!("{result}");
-        assert_eq!(result, "\"A;B\"; C; D; E");
+    fn a_decimal_comma_changes_the_separators() {
+        let format = ValueFormat { decimal_separator: ",".to_string(), ..Default::default() };
+        let array = [vec![Value::F64(1.5), Value::F64(2.0)], vec![Value::F64(3.0), Value::F64(4.0)]];
+        assert_eq!(codcel_array_to_text(&array, false, &format).unwrap(), "1,5; 2; 3; 4");
+        assert_eq!(codcel_array_to_text(&array, true, &format).unwrap(), "{1,5\\2;3\\4}");
     }
 }

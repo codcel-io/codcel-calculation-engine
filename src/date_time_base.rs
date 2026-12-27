@@ -5,7 +5,8 @@
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
 use crate::area::{
-    process_area_datetime_datetime_opt_bool_to_int, process_area_datetime_datetime_to_int,
+    is_several, map_args, process_area_datetime_datetime_opt_bool_to_int,
+    process_area_datetime_datetime_to_int,
 };
 use crate::arithmetic_base::float;
 use crate::date_and_time::{
@@ -309,7 +310,9 @@ pub fn year(
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     map_value_elementwise(date_time, |v| {
-        Ok(Value::I32(codcel_year(date_to_the_second(v.date_time(value_format)?))?))
+        Ok(Value::I32(codcel_year(date_to_the_second(
+            v.date_time(value_format)?,
+        ))?))
     })
 }
 
@@ -318,7 +321,9 @@ pub fn month(
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     map_value_elementwise(date_time, |v| {
-        Ok(Value::I32(codcel_month(date_to_the_second(v.date_time(value_format)?))?))
+        Ok(Value::I32(codcel_month(date_to_the_second(
+            v.date_time(value_format)?,
+        ))?))
     })
 }
 
@@ -327,7 +332,9 @@ pub fn day(
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     map_value_elementwise(date_time, |v| {
-        Ok(Value::I32(codcel_day(date_to_the_second(v.date_time(value_format)?))?))
+        Ok(Value::I32(codcel_day(date_to_the_second(
+            v.date_time(value_format)?,
+        ))?))
     })
 }
 
@@ -354,7 +361,9 @@ pub fn hour(
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     map_value_elementwise(time, |v| {
-        Ok(Value::I32(codcel_hour(to_the_second(v.time(value_format)?))?))
+        Ok(Value::I32(codcel_hour(to_the_second(
+            v.time(value_format)?,
+        ))?))
     })
 }
 
@@ -363,7 +372,9 @@ pub fn minute(
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     map_value_elementwise(time, |v| {
-        Ok(Value::I32(codcel_minute(to_the_second(v.time(value_format)?))?))
+        Ok(Value::I32(codcel_minute(to_the_second(
+            v.time(value_format)?,
+        ))?))
     })
 }
 
@@ -372,7 +383,9 @@ pub fn second(
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     map_value_elementwise(time, |v| {
-        Ok(Value::I32(codcel_second(to_the_second(v.time(value_format)?))?))
+        Ok(Value::I32(codcel_second(to_the_second(
+            v.time(value_format)?,
+        ))?))
     })
 }
 
@@ -413,12 +426,15 @@ pub fn date_dif(
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     // A list or area gives the result for each cell, not for its first.
-    crate::area::map_args([start_date, end_date, unit], |[start_date, end_date, unit]| {
-        let start_date = start_date.date_time(value_format)?;
-        let end_date = end_date.date_time(value_format)?;
-        let unit = unit.string(value_format)?;
-        Ok(Value::I32(codcel_date_dif(start_date, end_date, unit)?))
-    })
+    crate::area::map_args(
+        [start_date, end_date, unit],
+        |[start_date, end_date, unit]| {
+            let start_date = start_date.date_time(value_format)?;
+            let end_date = end_date.date_time(value_format)?;
+            let unit = unit.string(value_format)?;
+            Ok(Value::I32(codcel_date_dif(start_date, end_date, unit)?))
+        },
+    )
 }
 pub fn today(value_format: &ValueFormat) -> Result<Value, Box<dyn Error + Send + Sync>> {
     Ok(Value::ChronoDateTime(codcel_today(value_format)?))
@@ -726,6 +742,11 @@ pub fn networkdays(
     holidays: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    if is_several(&start_date) || is_several(&end_date) {
+        return map_args([start_date, end_date], |[start_date, end_date]| {
+            networkdays(start_date, end_date, holidays.clone(), value_format)
+        });
+    }
     let start = start_date.date_time(value_format)?;
     let end = end_date.date_time(value_format)?;
     let hols = match holidays.into_option_area_of_value()? {
@@ -756,6 +777,20 @@ pub fn networkdays_intl(
     holidays: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    if is_several(&start_date) || is_several(&end_date) || is_several(&weekend) {
+        return map_args(
+            [start_date, end_date, weekend],
+            |[start_date, end_date, weekend]| {
+                networkdays_intl(
+                    start_date,
+                    end_date,
+                    weekend,
+                    holidays.clone(),
+                    value_format,
+                )
+            },
+        );
+    }
     let start = start_date.date_time(value_format)?;
     let end = end_date.date_time(value_format)?;
 
@@ -809,6 +844,11 @@ pub fn workday(
     holidays: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    if is_several(&start_date) || is_several(&days) {
+        return map_args([start_date, days], |[start_date, days]| {
+            workday(start_date, days, holidays.clone(), value_format)
+        });
+    }
     let start = without_time(start_date.date_time(value_format)?);
     let d = days.i32(value_format)?;
     let hols = match holidays.into_option_area_of_value()? {
@@ -839,6 +879,11 @@ pub fn workday_intl(
     holidays: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    if is_several(&start_date) || is_several(&days) || is_several(&weekend) {
+        return map_args([start_date, days, weekend], |[start_date, days, weekend]| {
+            workday_intl(start_date, days, weekend, holidays.clone(), value_format)
+        });
+    }
     let start = without_time(start_date.date_time(value_format)?);
     let d = days.i32(value_format)?;
     // Excel returns the start date for 0 days without reading the weekend
@@ -901,7 +946,10 @@ pub fn e_date(
         let start_date = start_date.date_time(value_format)?;
         let months = months.i32(value_format)?;
 
-        Ok(Value::ChronoDateTime(codcel_e_date(without_time(start_date), months)?))
+        Ok(Value::ChronoDateTime(codcel_e_date(
+            without_time(start_date),
+            months,
+        )?))
     })
 }
 
@@ -915,7 +963,10 @@ pub fn eo_month(
         let start_date = start_date.date_time(value_format)?;
         let months = months.i32(value_format)?;
 
-        Ok(Value::ChronoDateTime(codcel_eo_month(without_time(start_date), months)?))
+        Ok(Value::ChronoDateTime(codcel_eo_month(
+            without_time(start_date),
+            months,
+        )?))
     })
 }
 
@@ -926,13 +977,16 @@ pub fn year_frac(
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     // A list or area gives the result for each cell, not for its first.
-    crate::area::map_args([start_date, end_date, basis], |[start_date, end_date, basis]| {
-        let start_date = start_date.date_time(value_format)?;
-        let end_date = end_date.date_time(value_format)?;
-        let basis = basis.option_i32(value_format)?;
+    crate::area::map_args(
+        [start_date, end_date, basis],
+        |[start_date, end_date, basis]| {
+            let start_date = start_date.date_time(value_format)?;
+            let end_date = end_date.date_time(value_format)?;
+            let basis = basis.option_i32(value_format)?;
 
-        Ok(Value::F64(codcel_year_frac(start_date, end_date, basis)?))
-    })
+            Ok(Value::F64(codcel_year_frac(start_date, end_date, basis)?))
+        },
+    )
 }
 
 #[cfg(test)]
@@ -1122,7 +1176,12 @@ mod tests {
             (1.0 - 0.4 / 86_400.0, [0, 0, 0]),
             (45_306.0 + 44_099.7 / 86_400.0, [12, 15, 0]),
         ] {
-            let parts = [hour, minute, second].map(|part| part(Value::F64(serial), &format).unwrap().i32(&format).unwrap());
+            let parts = [hour, minute, second].map(|part| {
+                part(Value::F64(serial), &format)
+                    .unwrap()
+                    .i32(&format)
+                    .unwrap()
+            });
             assert_eq!(parts, expected, "{serial}");
         }
     }
@@ -1162,14 +1221,27 @@ mod tests {
     fn dates_are_returned_without_the_time() {
         let format = ValueFormat::default();
         let start = || Value::F64(45_322.999_997);
-        let serial = |date: Result<Value, Box<dyn Error + Send + Sync>>| date.unwrap().f64(&format).unwrap();
+        let serial =
+            |date: Result<Value, Box<dyn Error + Send + Sync>>| date.unwrap().f64(&format).unwrap();
         let none = || Value::None;
         // Excel's results for 2024-01-31 23:59:59.7.
         assert_eq!(serial(e_date(start(), Value::I32(1), &format)), 45_351.0);
         assert_eq!(serial(e_date(start(), Value::I32(0), &format)), 45_322.0);
         assert_eq!(serial(eo_month(start(), Value::I32(0), &format)), 45_322.0);
-        assert_eq!(serial(workday(start(), Value::I32(1), none(), &format)), 45_323.0);
-        assert_eq!(serial(workday_intl(start(), Value::I32(0), none(), none(), &format)), 45_322.0);
+        assert_eq!(
+            serial(workday(start(), Value::I32(1), none(), &format)),
+            45_323.0
+        );
+        assert_eq!(
+            serial(workday_intl(
+                start(),
+                Value::I32(0),
+                none(),
+                none(),
+                &format
+            )),
+            45_322.0
+        );
         // =DAY("2024-01-31 23:59:59")
         let text = Value::String("2024-01-31 23:59:59".to_string());
         assert_eq!(day(text, &format).unwrap(), Value::I32(31));
@@ -1178,12 +1250,21 @@ mod tests {
     #[test]
     fn date_functions_give_a_result_for_each_cell() {
         let format = ValueFormat::default();
-        let list = |values: &[f64]| Value::VecValue(values.iter().map(|v| Value::F64(*v)).collect());
+        let list =
+            |values: &[f64]| Value::VecValue(values.iter().map(|v| Value::F64(*v)).collect());
         // =WEEKDAY(45306, {2,3,5}) is 1, 0 and #NUM!; =DATEDIF({45306,45350,45657},45700,"d").
         let days = week_day(Value::F64(45_306.0), list(&[2.0, 3.0]), &format).unwrap();
         assert_eq!(days, Value::VecValue(vec![Value::I32(1), Value::I32(0)]));
         let unit = Value::String("d".to_string());
-        let apart = date_dif(list(&[45_306.0, 45_350.0, 45_657.0]), Value::F64(45_700.0), unit, &format);
-        assert_eq!(apart.unwrap(), Value::VecValue(vec![Value::I32(394), Value::I32(350), Value::I32(43)]));
+        let apart = date_dif(
+            list(&[45_306.0, 45_350.0, 45_657.0]),
+            Value::F64(45_700.0),
+            unit,
+            &format,
+        );
+        assert_eq!(
+            apart.unwrap(),
+            Value::VecValue(vec![Value::I32(394), Value::I32(350), Value::I32(43)])
+        );
     }
 }

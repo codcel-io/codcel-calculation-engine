@@ -221,7 +221,8 @@ pub fn float<T: ToF64 + Debug + Clone>(
             // Formatted only here: this runs for every number converted.
             let string_value = format!("{:?}", value);
             let test_string = remove_quotes(&string_value).replace(decimal_separator, ".");
-            if let Ok(value) = test_string.to_f64() {
+            // Spaces around a number do not matter: `=" 7"+1` is 8.
+            if let Ok(value) = test_string.trim_matches(' ').to_f64() {
                 return Ok(value);
             }
 
@@ -230,30 +231,23 @@ pub fn float<T: ToF64 + Debug + Clone>(
     }
 }
 
-/// Converts a numeric value to a string with locale-specific decimal separator.
-///
-/// This function converts any displayable value to a string representation,
-/// replacing the standard dot decimal separator with the specified separator.
+/// Converts a number to text as Excel does (see [`crate::number_text::number_to_text`]), with a
+/// locale's decimal separator.
 ///
 /// # Parameters
-/// - `value`: The value to convert (must implement `Display`).
+/// - `value`: The number to convert.
 /// - `decimal_separator`: The decimal separator to use in the output string (e.g., "." or ",").
 ///
 /// # Returns
 /// Returns a string representation of the value with the specified decimal separator.
 ///
 /// # Errors
-/// Returns an error if the conversion fails (though this is unlikely for `Display` types).
-pub fn float_to_string<T: Display>(
-    value: T,
+/// None at present.
+pub fn float_to_string(
+    value: f64,
     decimal_separator: &str,
 ) -> Result<String, Box<dyn Error + Send + Sync>> {
-    let mut num = value.to_string();
-    // TODO : CHECK IF THIS NEEDS TO BE SPECIFIC FOR INTEGER?????
-    /*
-    if !num.contains('.') {
-        num = format!("{num}.0");
-    }*/
+    let mut num = crate::number_text::number_to_text(value);
     if "." != decimal_separator {
         num = num.replace('.', decimal_separator);
     }

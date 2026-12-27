@@ -74,13 +74,13 @@ pub(crate) fn format_value(
         return Ok(String::new());
     }
     if format == "General" {
-        return Ok(format_general(value));
+        return Ok(crate::number_text::general(value).replace('.', &value_format.decimal_separator));
     }
     if format == "@" {
-        return Ok(format_general(value));
+        return Ok(crate::number_text::general(value).replace('.', &value_format.decimal_separator));
     }
 
-    let parsed = parse_format(format);
+    let parsed = parse_format(&general_as_text(format));
 
     // Check for text-only section (contains @)
     // If we have 4 sections, the 4th is text
@@ -113,7 +113,7 @@ pub(crate) fn format_value(
 
     if is_text_section {
         // Replace @ with the value representation
-        let value_str = format_general(value);
+        let value_str = crate::number_text::general(fmt_value).replace('.', &value_format.decimal_separator);
         let mut result = String::new();
         for token in &section.tokens {
             match token {
@@ -133,13 +133,23 @@ pub(crate) fn format_value(
     }
 }
 
-fn format_general(value: f64) -> String {
-    if value == value.floor() && value.abs() < 1e15 {
-        format!("{}", value as i64)
-    } else {
-        let s = format!("{}", value);
-        s
-    }
+/// A format with `General` in it (`General "kg"`): the word outside quotes is the number as `@` gives it.
+fn general_as_text(format: &str) -> String {
+    let parts = format.split('"').enumerate().map(|(index, part)| {
+        let lower = part.to_ascii_lowercase();
+        if index % 2 == 1 || !lower.contains("general") {
+            return part.to_string();
+        }
+        let mut out = String::new();
+        let mut from = 0;
+        for (at, word) in lower.match_indices("general") {
+            out.push_str(&part[from..at]);
+            out.push('@');
+            from = at + word.len();
+        }
+        out + &part[from..]
+    });
+    parts.collect::<Vec<_>>().join("\"")
 }
 
 fn select_section(parsed: &ParsedFormat, value: f64) -> (&FormatSection, f64) {
@@ -579,7 +589,7 @@ fn format_number_section(
         .iter()
         .any(|t| matches!(t, FormatToken::AtSign))
     {
-        let value_str = format_general(value);
+        let value_str = crate::number_text::general(value).replace('.', &value_format.decimal_separator);
         let mut result = String::new();
         for token in &section.tokens {
             match token {
@@ -768,7 +778,7 @@ fn format_number_section(
                 result.push(' ');
             }
             FormatToken::AtSign => {
-                result.push_str(&format_general(abs_value));
+                result.push_str(&crate::number_text::general(abs_value).replace('.', &value_format.decimal_separator));
             }
             _ => {}
         }
@@ -1518,6 +1528,8 @@ mod tests {
     #[test]
     fn test_general() {
         assert_eq!(format_value(1234.0, "General", &vf()).unwrap(), "1234");
+        assert_eq!(format_value(-2.0 / 3.0, "General \"General\"", &vf()).unwrap(), "-0.666666667 General");
+        assert_eq!(format_value(-1.5, "General;(General)", &vf()).unwrap(), "(1.5)");
     }
 
     #[test]

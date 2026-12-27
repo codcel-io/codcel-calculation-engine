@@ -5,12 +5,12 @@
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
 use crate::area::{is_several, map_args};
-use crate::excel_error::{err_to_box, ExcelError};
+use crate::excel_error::{chosen_cell, err_to_box, ExcelError};
 use crate::lookup_and_reference::codcel_choose::codcel_choose;
-use crate::lookup_and_reference::codcel_h_lookup::codcel_h_lookup;
+use crate::lookup_and_reference::codcel_h_lookup::h_lookup_in;
 use crate::lookup_and_reference::codcel_index::codcel_index;
 use crate::lookup_and_reference::codcel_lookup::{codcel_lookup, codcel_lookup_array};
-use crate::lookup_and_reference::codcel_v_lookup::codcel_v_lookup;
+use crate::lookup_and_reference::codcel_v_lookup::v_lookup_in;
 use crate::lookup_and_reference::codcel_x_lookup::codcel_x_lookup;
 use crate::lookup_and_reference::codcel_x_match::codcel_x_match;
 use crate::lookup_and_reference::lookup_match::{approximate_match, LookupMatcher};
@@ -148,7 +148,7 @@ fn choose_broadcast(
                     Value::Error(error) => Value::Error(error),
                     index => match index.i32(value_format) {
                         Ok(k) if k >= 1 && (k as usize) <= grids.len() => {
-                            spread(&grids[k as usize - 1], i, j)
+                            chosen_cell(spread(&grids[k as usize - 1], i, j))
                         }
                         _ => Value::Error(ExcelError::Value),
                     },
@@ -274,12 +274,29 @@ pub fn v_lookup_array(
     range_lookup: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let lookup_value = blank_as_zero(searched_value(lookup_value)?);
     let lookup_array = lookup_array.into_area_of_value()?;
-    let col_index_num = col_index_num.i32(value_format)?;
     let range_lookup = range_lookup.option_bool(value_format)?;
-
-    codcel_v_lookup(lookup_value, lookup_array, col_index_num, range_lookup)
+    let find = |lookup_value: Value, index: Value| {
+        let lookup_value = blank_as_zero(searched_value(lookup_value)?);
+        v_lookup_in(
+            &lookup_value,
+            &lookup_array,
+            index.i32(value_format)?,
+            range_lookup,
+        )
+    };
+    // Several values looked for give a result each, all from the first of several indices.
+    if is_several(&lookup_value) {
+        let index = col_index_num.into_single_value();
+        return map_args([lookup_value], |[lookup_value]| {
+            find(lookup_value, index.clone())
+        });
+    }
+    let lookup_value = lookup_value.into_single_value();
+    if is_several(&col_index_num) {
+        return map_args([col_index_num], |[index]| find(lookup_value.clone(), index));
+    }
+    find(lookup_value, col_index_num)
 }
 
 /// Excel-compatible `INDEX` function.
@@ -300,7 +317,8 @@ pub fn index_array(
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     if is_several(&row_num) || is_several(&column_num) {
         return map_args([row_num, column_num], |[row_num, column_num]| {
-            index_array(array.clone(), row_num, column_num, value_format).map(Value::into_single_value)
+            index_array(array.clone(), row_num, column_num, value_format)
+                .map(Value::into_single_value)
         });
     }
     let array = array.into_area_of_value()?;
@@ -315,19 +333,30 @@ pub fn index_array(
 /// - `lookup_value`: the value to search for in the lookup array.
 /// - `lookup_array`: a one-row or one-column range to search (must be sorted in ascending order).
 /// - `result_vector`: a one-row or one-column range from which to return the result. If omitted, the lookup array is used.
-/// - `_value_format`: locale settings (unused in this function).
+/// - `value_format`: locale settings (unused for a single value).
 ///
 /// Returns the value from `result_vector` at the position where the match was found.
 ///
 /// The function finds the largest value less than or equal to `lookup_value`.
 ///
 /// Returns an error if no suitable match is found.
+#[allow(clippy::only_used_in_recursion)]
 pub fn lookup_array(
     lookup_value: Value,
     lookup_array: Value,
     result_vector: Value,
-    _value_format: &ValueFormat,
+    value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    if is_several(&lookup_value) {
+        return map_args([lookup_value], |[value]| {
+            self::lookup_array(
+                value,
+                lookup_array.clone(),
+                result_vector.clone(),
+                value_format,
+            )
+        });
+    }
     let lookup_value = blank_as_zero(searched_value(lookup_value)?);
     let result_vector = result_vector.option_vec_of_value()?;
     // Without results, a block is searched in its first column (or row) and gives its last one's.
@@ -363,12 +392,29 @@ pub fn h_lookup_array(
     range_lookup: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let lookup_value = blank_as_zero(searched_value(lookup_value)?);
     let lookup_array = lookup_array.into_area_of_value()?;
-    let col_index_num = col_index_num.i32(value_format)?;
     let range_lookup = range_lookup.option_bool(value_format)?;
-
-    codcel_h_lookup(lookup_value, lookup_array, col_index_num, range_lookup)
+    let find = |lookup_value: Value, index: Value| {
+        let lookup_value = blank_as_zero(searched_value(lookup_value)?);
+        h_lookup_in(
+            &lookup_value,
+            &lookup_array,
+            index.i32(value_format)?,
+            range_lookup,
+        )
+    };
+    // Several values looked for give a result each, all from the first of several indices.
+    if is_several(&lookup_value) {
+        let index = col_index_num.into_single_value();
+        return map_args([lookup_value], |[lookup_value]| {
+            find(lookup_value, index.clone())
+        });
+    }
+    let lookup_value = lookup_value.into_single_value();
+    if is_several(&col_index_num) {
+        return map_args([col_index_num], |[index]| find(lookup_value.clone(), index));
+    }
+    find(lookup_value, col_index_num)
 }
 
 /// Excel-compatible `XLOOKUP` function.
@@ -399,21 +445,33 @@ pub fn x_lookup_array(
     search_mode: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let lookup_value = searched_value(lookup_value)?;
     let return_array = x_lookup_return_entries(&lookup_array, return_array)?;
     let lookup_array = lookup_array.into_flattened_vec_value()?;
-    let if_not_found = if_not_found.option_value()?;
     let match_mode = match_mode.option_i32(value_format)?;
     let search_mode = search_mode.option_i32(value_format)?;
-
-    codcel_x_lookup(
-        lookup_value,
-        lookup_array,
-        return_array,
-        if_not_found,
-        match_mode,
-        search_mode,
-    )
+    let find = |lookup_value: Value, lookup_array, return_array, if_not_found: Value| {
+        codcel_x_lookup(
+            searched_value(lookup_value)?,
+            lookup_array,
+            return_array,
+            if_not_found.option_value()?,
+            match_mode,
+            search_mode,
+        )
+    };
+    // Several values give a result each: the first cell of the row or column found for it.
+    if is_several(&lookup_value) {
+        return map_args([lookup_value], |[value]| {
+            find(
+                value,
+                lookup_array.clone(),
+                return_array.clone(),
+                if_not_found.clone(),
+            )
+            .map(Value::into_single_value)
+        });
+    }
+    find(lookup_value, lookup_array, return_array, if_not_found)
 }
 
 /// What XLOOKUP can return for each entry of `lookup_array`: the cell of a one-row or one-column
@@ -637,10 +695,21 @@ mod filter_array_shape_tests {
             v_lookup_array(div(), list(), Value::I32(1), exact(), &format),
             h_lookup_array(div(), list(), Value::I32(1), exact(), &format),
             lookup_array(div(), list(), Value::None, &format),
-            x_lookup_array(div(), list(), list(), Value::String("none".to_string()), Value::None, Value::None, &format),
+            x_lookup_array(
+                div(),
+                list(),
+                list(),
+                Value::String("none".to_string()),
+                Value::None,
+                Value::None,
+                &format,
+            ),
         ];
         for result in results {
-            assert_eq!(ExcelError::from_err(result.unwrap_err().as_ref()), ExcelError::Div0);
+            assert_eq!(
+                ExcelError::from_err(result.unwrap_err().as_ref()),
+                ExcelError::Div0
+            );
         }
     }
 
@@ -1078,5 +1147,90 @@ mod choose_tests {
         )
         .unwrap_err();
         assert_eq!(ExcelError::from_err(e.as_ref()), ExcelError::Na);
+    }
+}
+
+#[cfg(test)]
+mod several_values_tests {
+    use super::*;
+
+    fn numbers(values: &[i32]) -> Value {
+        Value::AreaValue(values.iter().map(|v| vec![Value::I32(*v)]).collect())
+    }
+
+    fn table() -> Value {
+        // 3, 6, 9 beside 10, 20, 30
+        Value::AreaValue(
+            (1..4)
+                .map(|n| vec![Value::I32(n * 3), Value::I32(n * 10)])
+                .collect(),
+        )
+    }
+
+    fn not_found(row: i32, first: i32) -> Value {
+        Value::AreaValue(vec![
+            vec![Value::I32(first)],
+            vec![Value::I32(row)],
+            vec![Value::Error(ExcelError::Na)],
+        ])
+    }
+
+    #[test]
+    fn each_value_looked_for_gives_a_result() {
+        let f = ValueFormat::default();
+        let exact = Value::Bool(false);
+        let lookup = numbers(&[9, 6, 7]);
+        // =VLOOKUP({9;6;7},A1:B3,2,FALSE)
+        assert_eq!(
+            v_lookup_array(lookup.clone(), table(), Value::I32(2), exact.clone(), &f).unwrap(),
+            not_found(20, 30)
+        );
+        // =XLOOKUP({9;6;7},A1:A3,B1:B3), and with 0 for what is not found
+        let (keys, results) = (numbers(&[3, 6, 9]), numbers(&[10, 20, 30]));
+        let found = |default: Value| {
+            x_lookup_array(
+                lookup.clone(),
+                keys.clone(),
+                results.clone(),
+                default,
+                Value::None,
+                Value::None,
+                &f,
+            )
+            .unwrap()
+        };
+        assert_eq!(found(Value::None), not_found(20, 30));
+        assert_eq!(found(Value::I32(0)), numbers(&[30, 20, 0]));
+        // =LOOKUP({9;7},A1:A3,B1:B3)
+        assert_eq!(
+            lookup_array(numbers(&[9, 7]), keys, results, &f).unwrap(),
+            numbers(&[30, 20])
+        );
+        // =HLOOKUP({6,3},A2:B3,2,FALSE): 6 is above 9, and 3 is not there
+        let row = Value::VecValue(vec![Value::I32(6), Value::I32(3)]);
+        let rows = Value::AreaValue(vec![
+            vec![Value::I32(6), Value::I32(20)],
+            vec![Value::I32(9), Value::I32(30)],
+        ]);
+        assert_eq!(
+            h_lookup_array(row, rows, Value::I32(2), exact, &f).unwrap(),
+            Value::VecValue(vec![Value::I32(9), Value::Error(ExcelError::Na)])
+        );
+    }
+
+    #[test]
+    fn several_columns_are_returned_for_one_value_and_the_first_for_several() {
+        let f = ValueFormat::default();
+        let columns = Value::VecValue(vec![Value::I32(1), Value::I32(2)]);
+        let find = |value| {
+            v_lookup_array(value, table(), columns.clone(), Value::Bool(false), &f).unwrap()
+        };
+        // =VLOOKUP(9,A1:B3,{1,2},FALSE)
+        assert_eq!(
+            find(Value::I32(9)),
+            Value::VecValue(vec![Value::I32(9), Value::I32(30)])
+        );
+        // =VLOOKUP({9;6},A1:B3,{1,2},FALSE) is 9 and 6 in Excel
+        assert_eq!(find(numbers(&[9, 6])), numbers(&[9, 6]));
     }
 }

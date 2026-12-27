@@ -39,6 +39,16 @@ pub fn codcel_h_lookup(
     row_index_num: i32,
     range_lookup: Option<bool>,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    h_lookup_in(&lookup_value, &table_array, row_index_num, range_lookup)
+}
+
+/// [`codcel_h_lookup`] reading the table where it is, for a lookup of several values.
+pub(crate) fn h_lookup_in(
+    lookup_value: &Value,
+    table_array: &[Vec<Value>],
+    row_index_num: i32,
+    range_lookup: Option<bool>,
+) -> Result<Value, Box<dyn Error + Send + Sync>> {
     // Excel validates the row index before it looks at any data. Checked before the cast,
     // otherwise a negative index wraps to a huge `usize`.
     if row_index_num < 1 {
@@ -56,9 +66,9 @@ pub fn codcel_h_lookup(
     let result_row = &table_array[row_index_num - 1];
 
     let column = if range_lookup.unwrap_or(true) {
-        approximate_match(&lookup_value, &keys.iter().collect::<Vec<_>>(), false)
+        approximate_match(lookup_value, &keys.iter().collect::<Vec<_>>(), false)
     } else {
-        exact_h_lookup(&lookup_value, keys)?
+        exact_h_lookup(lookup_value, keys)?
     };
 
     column

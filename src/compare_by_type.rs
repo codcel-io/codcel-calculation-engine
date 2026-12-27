@@ -4,12 +4,17 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
-//! Comparisons that do not convert a value to the type of the other, for cells of different types.
+//! The comparison operators of Excel, which do not convert a value to the type of the other.
 //!
 //! The comparisons of [`condition_base`](crate::condition_base) convert, so there `TRUE=7` is true. As
 //! in Excel, these order any number before any text and any text before `FALSE` and `TRUE`, ignore the
-//! case of text, and read a blank cell as 0, `""` or `FALSE`, whichever the other value is.
+//! case of text, compare numbers to 15 digits (`0.1+0.2=0.3`), have no wildcards, and read a blank
+//! cell as 0, `""` or `FALSE`, whichever the other value is.
+//!
+//! Arrays are compared as [`map_cells`](crate::area) pairs them: `{1;2}={1,2}` is two rows of two.
+//! An error in one cell is the result of that cell only.
 
+use crate::area::{is_several, map_args};
 use crate::excel_error::{err_to_box, ExcelError};
 use crate::lookup_and_reference::codcel_x_match::{lookup_order, rank};
 use crate::value::Value;
@@ -105,35 +110,22 @@ fn compare(
     })
 }
 
-/// `compared` of two values, a range with a value cell by cell, or two ranges of one size.
-fn pairs(
-    lhs: &Value,
-    rhs: &Value,
-    compared: &dyn Fn(&Value, &Value) -> Compared,
-) -> Compared {
-    match (cells(lhs), cells(rhs)) {
-        (Some(lhs), Some(rhs)) => {
-            if lhs.len() != rhs.len() {
-                return Err(err_to_box(ExcelError::Value));
-            }
-            let rows = lhs.iter().zip(&rhs).map(|(lhs, rhs)| {
-                if lhs.len() != rhs.len() {
-                    return Err(err_to_box(ExcelError::Value));
-                }
-                let row = lhs.iter().zip(*rhs);
-                row.map(|(lhs, rhs)| compared(lhs, rhs)).collect()
-            });
-            Ok(Value::AreaValue(rows.collect::<Result<_, _>>()?))
-        }
-        (Some(lhs), None) => each(&lhs, |cell| compared(cell, rhs)),
-        (None, Some(rhs)) => each(&rhs, |cell| compared(lhs, cell)),
-        (None, None) => compared(lhs, rhs),
+/// `compared` of two values, or of each pair of cells where either is an array.
+fn pairs(lhs: &Value, rhs: &Value, compared: &dyn Fn(&Value, &Value) -> Compared) -> Compared {
+    if !is_several(lhs) && !is_several(rhs) {
+        return compared(lhs, rhs);
     }
-}
-
-fn each(rows: &[&[Value]], compared: impl Fn(&Value) -> Compared) -> Compared {
-    let rows = rows.iter().map(|row| row.iter().map(&compared).collect());
-    Ok(Value::AreaValue(rows.collect::<Result<_, _>>()?))
+    // One cell is its value, not an array of one.
+    let argument = |value: &Value| {
+        if is_several(value) {
+            value.clone()
+        } else {
+            value.to_single_value()
+        }
+    };
+    map_args([argument(lhs), argument(rhs)], |[lhs, rhs]| {
+        compared(&lhs, &rhs)
+    })
 }
 
 /// The rows of a range of more than one cell.
@@ -165,12 +157,29 @@ fn order(
         }
         (false, false) => (lhs, rhs),
     };
+    if let (Value::F64(lhs), Value::F64(rhs)) = (&lhs, &rhs) {
+        if same_to_15_digits(*lhs, *rhs) {
+            return Ok(Ordering::Equal);
+        }
+    }
     lookup_order(&lhs, &rhs).ok_or_else(|| err_to_box(ExcelError::Value))
+}
+
+/// Whether two numbers are the same to the 15 digits that Excel compares.
+fn same_to_15_digits(lhs: f64, rhs: f64) -> bool {
+    // Only near neighbours need to be written out.
+    lhs == rhs
+        || ((lhs - rhs).abs() <= lhs.abs() * 1e-14
+            && format!("{lhs:.14e}") == format!("{rhs:.14e}"))
 }
 
 /// The value of one cell, a date or a time as its number. An error in it is the result.
 fn cell(value: &Value, format: &ValueFormat) -> Compared {
     match value.to_single_value() {
+        // `NA()`
+        Value::F64(number) | Value::OptionF64(Some(number)) if number.is_nan() => {
+            Err(err_to_box(ExcelError::Na))
+        }
         Value::Error(error) => Err(err_to_box(error)),
         value if value.is_none() => Ok(Value::None),
         value if rank(&value) == Some(0) => value.f64(format).map(Value::F64),
@@ -303,7 +312,11 @@ mod tests {
             (vec![Value::Bool(true), Value::None], false),
             (vec![text("1"), text("x")], false),
         ] {
-            assert_eq!(has_mixed_column(&column(cells.clone())), is_mixed, "{cells:?}");
+            assert_eq!(
+                has_mixed_column(&column(cells.clone())),
+                is_mixed,
+                "{cells:?}"
+            );
         }
         assert!(!has_mixed_column(&seven()));
         // One type in each column
@@ -317,7 +330,21 @@ mod tests {
         let numbers = column([3.0, 6.0, 9.0, 0.0, 15.0].map(Value::F64).to_vec());
         let over = greater_than_by_type(mixed(), numbers, &f);
         assert_eq!(booleans(over), [true, true, true, false, true]);
-        assert!(equals_by_type(mixed(), column(vec![Value::None; 2]), &f).is_err());
+        // A cell with none beside it is #N/A.
+        let shorter = equals_by_type(
+            column(vec![Value::I32(1); 3]),
+            column(vec![Value::I32(1); 2]),
+            &f,
+        );
+        let missing = Value::Error(ExcelError::Na);
+        assert_eq!(
+            shorter.unwrap(),
+            column(vec![Value::Bool(true), Value::Bool(true), missing])
+        );
+        // ={1;2}={1,2}
+        let across = Value::AreaValue(vec![vec![Value::I32(1), Value::I32(2)]]);
+        let grid = equals_by_type(column(vec![Value::I32(1), Value::I32(2)]), across, &f);
+        assert_eq!(booleans(grid), [true, false, false, true]);
     }
 
     #[test]
@@ -325,5 +352,38 @@ mod tests {
         let f = ValueFormat::default();
         let error = equals_by_type(Value::Error(ExcelError::Div0), Value::I32(1), &f).unwrap_err();
         assert_eq!(ExcelError::from_err(error.as_ref()), ExcelError::Div0);
+        let missing = equals_by_type(Value::F64(f64::NAN), Value::I32(1), &f).unwrap_err();
+        assert_eq!(ExcelError::from_err(missing.as_ref()), ExcelError::Na);
+        // In an array it is the result of its cell.
+        let cells = column(vec![Value::Error(ExcelError::Div0), Value::I32(1)]);
+        let compared = equals_by_type(cells, Value::I32(1), &f).unwrap();
+        assert_eq!(
+            compared,
+            column(vec![Value::Error(ExcelError::Div0), Value::Bool(true)])
+        );
+    }
+
+    #[test]
+    fn numbers_are_compared_to_15_digits() {
+        let f = ValueFormat::default();
+        let sum = || Value::F64(0.1 + 0.2);
+        assert_eq!(booleans(equals_by_type(sum(), Value::F64(0.3), &f)), [true]);
+        assert_eq!(
+            booleans(greater_than_by_type(sum(), Value::F64(0.3), &f)),
+            [false]
+        );
+        let large = 123_456_789_012_345.0;
+        assert_eq!(
+            booleans(equals_by_type(
+                Value::F64(large + 0.6),
+                Value::F64(large),
+                &f
+            )),
+            [false]
+        );
+        assert_eq!(
+            booleans(equals_by_type(Value::F64(0.0), Value::F64(1e-300), &f)),
+            [false]
+        );
     }
 }

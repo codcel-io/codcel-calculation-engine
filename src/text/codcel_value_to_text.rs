@@ -4,106 +4,82 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
+use crate::excel_error::error_type;
+use crate::number_text::number_to_text;
 use crate::value::Value;
 use crate::value_format::ValueFormat;
 use std::error::Error;
 
 /// Excel-compatible `VALUETOTEXT` that converts a value to text.
-/// - `value`: the value to convert to text.
-/// - `format`: optional format flag (default `false`).
-///   - `false`: returns the value as plain text.
-///   - `true`: returns text values with surrounding quotes (e.g., `"Hello"`).
+/// - `value`: the value to convert to text. An error is written too: `#N/A`.
+/// - `strict`: whether text is written in quotes, with those in it doubled (`"Hello"`).
 /// - `value_format`: locale settings for formatting the value.
-///   Returns the text representation of the value. Useful for displaying values
-///   exactly as they appear in cells.
+///   Returns the text representation of the value.
 pub fn codcel_value_to_text(
-    value: Value,
-    format: Option<bool>,
+    value: &Value,
+    strict: bool,
     value_format: &ValueFormat,
 ) -> Result<String, Box<dyn Error + Send + Sync>> {
-    let format = format.unwrap_or(false);
-
-    if format && value.i32(value_format).is_err() {
-        return Ok(format!("\"{}\"", value.string(value_format)?));
+    if let Some(error) = error_type(value) {
+        return Ok(error.display().to_string());
     }
+    if value.is_none() {
+        return Ok(String::new());
+    }
+    if value.is_datetime() || value.is_time() {
+        let text = number_to_text(value.f64(value_format)?);
+        return Ok(text.replace('.', &value_format.decimal_separator));
+    }
+    let text = value.string(value_format)?;
+    Ok(if strict && value.is_string() { format!("\"{}\"", text.replace('"', "\"\"")) } else { text })
+}
 
-    value.string(value_format)
+/// The `format` argument of `VALUETOTEXT` and `ARRAYTOTEXT`: 0 or nothing for the values alone, and 1
+/// for strict.
+pub(crate) fn is_strict(
+    format: &Value,
+    value_format: &ValueFormat,
+) -> Result<bool, Box<dyn Error + Send + Sync>> {
+    if format.is_none() {
+        return Ok(false);
+    }
+    match format.f64(value_format)?.floor() {
+        0.0 => Ok(false),
+        1.0 => Ok(true),
+        _ => Err("#VALUE! The format must be 0 or 1".into()),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::value::{f64, i32, string};
+    use crate::excel_error::ExcelError;
+    use crate::value::string;
 
+    /// Excel: `=VALUETOTEXT(A1)` and `=VALUETOTEXT(A1,1)`.
     #[test]
-    fn test_value_to_text_number() {
-        // =VALUETOTEXT(123) in US format
-        // =VALUETOTEXT(123) in German format
-        let value_format = ValueFormat {
-            use_excel_rounding: true,
-            ..Default::default()
-        };
-
-        let result = codcel_value_to_text(i32(123), None, &value_format).unwrap();
-        println!("{result}");
-        assert_eq!(result, "123");
+    fn only_text_is_quoted_when_strict() {
+        let format = ValueFormat::default();
+        for (value, plain, strict) in [
+            (Value::F64(1.0 / 3.0), "0.333333333333333", "0.333333333333333"),
+            (Value::I32(123), "123", "123"),
+            (Value::Bool(true), "TRUE", "TRUE"),
+            (Value::None, "", ""),
+            (string("a\"b".to_string()), "a\"b", "\"a\"\"b\""),
+            (string("7".to_string()), "7", "\"7\""),
+            (Value::Error(ExcelError::Na), "#N/A", "#N/A"),
+        ] {
+            assert_eq!(codcel_value_to_text(&value, false, &format).unwrap(), plain);
+            assert_eq!(codcel_value_to_text(&value, true, &format).unwrap(), strict);
+        }
     }
 
     #[test]
-    fn test_value_to_text_decimal() {
-        // =VALUETOTEXT(123.45) in US format
-        // =VALUETOTEXT(123,45) in German format
-        let value_format = ValueFormat {
-            use_excel_rounding: true,
-            ..Default::default()
-        };
-
-        let result = codcel_value_to_text(f64(123.45), None, &value_format).unwrap();
-        println!("{result}");
-        assert_eq!(result, "123.45");
-    }
-
-    #[test]
-    fn test_value_to_text_string() {
-        // =VALUETOTEXT("Hello") in US format
-        // =VALUETOTEXT("Hello") in German format
-        let value_format = ValueFormat {
-            use_excel_rounding: true,
-            ..Default::default()
-        };
-
-        let result =
-            codcel_value_to_text(string("Hello".to_string()), None, &value_format).unwrap();
-        println!("{result}");
-        assert_eq!(result, "Hello");
-    }
-
-    #[test]
-    fn test_value_to_text_with_format_string() {
-        // =VALUETOTEXT("Hello", TRUE) in US format
-        // =VALUETOTEXT("Hello"; TRUE) in German format
-        let value_format = ValueFormat {
-            use_excel_rounding: true,
-            ..Default::default()
-        };
-
-        let result =
-            codcel_value_to_text(string("Hello".to_string()), Some(true), &value_format).unwrap();
-        println!("{result}");
-        assert_eq!(result, "\"Hello\"");
-    }
-
-    #[test]
-    fn test_value_to_text_with_format_number() {
-        // =VALUETOTEXT(123, TRUE) in US format
-        // =VALUETOTEXT(123; TRUE) in German format
-        let value_format = ValueFormat {
-            use_excel_rounding: true,
-            ..Default::default()
-        };
-
-        let result = codcel_value_to_text(i32(123), Some(true), &value_format).unwrap();
-        println!("{result}");
-        assert_eq!(result, "123");
+    fn the_format_is_0_or_1() {
+        let strict = |format: f64| is_strict(&Value::F64(format), &ValueFormat::default());
+        assert!(!strict(0.0).unwrap());
+        assert!(strict(1.7).unwrap());
+        assert!(strict(2.0).is_err());
+        assert!(strict(-1.0).is_err());
     }
 }

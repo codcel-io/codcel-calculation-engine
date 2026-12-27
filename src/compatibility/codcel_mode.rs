@@ -4,7 +4,6 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
-use std::collections::HashMap;
 use std::error::Error;
 
 /// Excel-compatible `MODE` function.
@@ -18,36 +17,22 @@ pub fn codcel_mode(values: Vec<f64>) -> Result<f64, Box<dyn Error + Send + Sync>
         return Err("#N/A MODE: No values provided".into());
     }
 
-    let mut frequency_map: HashMap<String, usize> = HashMap::new();
-    let mut max_frequency = 0;
-    let mut mode_value: Option<f64> = None;
-
-    // Count frequencies of each value
-    // Convert f64 to string to handle floating-point comparison issues
-    for value in &values {
-        let value_str = value.to_string();
-        let count = frequency_map.entry(value_str).or_insert(0);
-        *count += 1;
-
-        // Track the highest frequency and its value
-        if *count > max_frequency {
-            max_frequency = *count;
-            mode_value = Some(*value);
-        }
-    }
-
-    // If no value appears more than once, Excel returns #N/A
-    if max_frequency <= 1 {
-        return Err("#N/A MODE: No mode found (no value appears more than once)".into());
-    }
-
-    // `mode_value` is always set once `max_frequency` exceeds 1, which the check above enforces.
-    mode_value.ok_or_else(|| "#N/A MODE: No mode found (no value appears more than once)".into())
+    // The same as MODE.SNGL: the first value, in the order given, of those that occur most often.
+    crate::statistical::codcel_mode_mult::codcel_mode_mult(values)
+        .map_err(|_| "#N/A MODE: No mode found (no value appears more than once)".into())
+        .map(|modes| modes[0])
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Excel: `=MODE({1,2,2,1})`.
+    #[test]
+    fn the_first_of_several_modes_is_the_result() {
+        assert_eq!(codcel_mode(vec![1.0, 2.0, 2.0, 1.0]).unwrap(), 1.0);
+        assert_eq!(codcel_mode(vec![5.0, 3.0, 3.0, 5.0, 1.0, 1.0]).unwrap(), 5.0);
+    }
 
     #[test]
     fn test_mode_basic() {

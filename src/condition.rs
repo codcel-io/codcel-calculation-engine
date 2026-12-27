@@ -44,6 +44,9 @@ pub(crate) fn parse_condition(input: &str) -> (Condition, String) {
         (Condition::LessThan, stripped.trim().to_string())
     } else if let Some(stripped) = trimmed.strip_prefix(">") {
         (Condition::GreaterThan, stripped.trim().to_string())
+    } else if let Some(stripped) = trimmed.strip_prefix('=') {
+        // `"= abc"` looks for the text with the space.
+        (Condition::Equal, stripped.to_string())
     } else {
         (Condition::Equal, trimmed.to_string())
     }

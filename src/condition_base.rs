@@ -8,7 +8,7 @@ use crate::aggregate_args::{for_each_logical, ref_cell, ArgPolicy};
 use crate::area::{is_array, is_several, map_args};
 use crate::compensated_sum::CompensatedSum;
 use crate::condition::Condition;
-use crate::criterion::Criterion;
+use crate::criterion::{readable_condition, Criterion};
 use crate::excel_error::{err_to_box, ExcelError};
 use crate::logical::codcel_and::codcel_and;
 use crate::logical::codcel_or::codcel_or;
@@ -155,6 +155,7 @@ pub fn count_if(
     condition: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    let condition = readable_condition(condition);
     // Several conditions give a result for each.
     if is_array(&condition) {
         return map_args([condition], |[condition]| {
@@ -194,6 +195,7 @@ pub fn average_if(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    let condition = readable_condition(condition);
     // Several conditions give a result for each.
     if is_array(&condition) {
         return map_args([condition], |[condition]| {
@@ -288,7 +290,8 @@ fn for_each_condition(
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let conditions = criteria.iter().skip(1).step_by(2);
     let conditions = conditions.map(|condition| (*condition).clone()).collect();
-    crate::area::map_cells(conditions, |conditions| {
+    crate::area::map_cells_and_errors(conditions, |conditions| {
+        let conditions: Vec<Value> = conditions.into_iter().map(readable_condition).collect();
         let ranges = criteria.iter().step_by(2).copied();
         let pairs: Vec<&Value> = ranges
             .zip(&conditions)
@@ -312,13 +315,19 @@ pub fn sum_ifs_ref(
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     if has_several_conditions(criteria) {
         return for_each_condition(criteria, |criteria| {
-            sum_ifs_ref(sum_range_values, criteria, strict_type_conversion, value_format)
+            sum_ifs_ref(
+                sum_range_values,
+                criteria,
+                strict_type_conversion,
+                value_format,
+            )
         });
     }
     let sum_range_values = flatten_value_to_partial_refs(sum_range_values);
 
     // The indexes of the cells that meet every criteria pair
-    let common_indexes = process_criteria("SUMIFS", criteria, sum_range_values.len(), value_format)?;
+    let common_indexes =
+        process_criteria("SUMIFS", criteria, sum_range_values.len(), value_format)?;
 
     // Sum values at matching indexes, with compensation so long ranges do not drift
     let policy = ArgPolicy::new("SUMIFS", strict_type_conversion);
@@ -401,7 +410,7 @@ fn process_criteria(
         let criteria_range = flatten_value_to_partial_refs(range);
 
         // Excel conditional functions are case-insensitive
-        let condition_string = condition.string(value_format)?;
+        let condition_string = readable_condition((*condition).clone()).string(value_format)?;
         let criterion = Criterion::new(&condition_string, value_format);
         let past_the_end = criterion.matches(&Value::None, value_format);
         let meets = |index: usize| {
@@ -428,7 +437,12 @@ pub fn average_ifs(
     let criteria = criteria.into_vec_value()?;
     if has_several_conditions(&criteria) {
         return for_each_condition(&criteria.iter().collect::<Vec<_>>(), |criteria| {
-            average_ifs(average_range_values.clone(), pairs(criteria), strict_type_conversion, value_format)
+            average_ifs(
+                average_range_values.clone(),
+                pairs(criteria),
+                strict_type_conversion,
+                value_format,
+            )
         });
     }
     let average_range_values = flatten_value_to_partial_vec(average_range_values);
@@ -489,7 +503,12 @@ pub fn max_ifs(
     let criteria = criteria.into_vec_value()?;
     if has_several_conditions(&criteria) {
         return for_each_condition(&criteria.iter().collect::<Vec<_>>(), |criteria| {
-            max_ifs(max_range_values.clone(), pairs(criteria), strict_type_conversion, value_format)
+            max_ifs(
+                max_range_values.clone(),
+                pairs(criteria),
+                strict_type_conversion,
+                value_format,
+            )
         });
     }
     let max_range_values = flatten_value_to_partial_vec(max_range_values);
@@ -522,7 +541,12 @@ pub fn min_ifs(
     let criteria = criteria.into_vec_value()?;
     if has_several_conditions(&criteria) {
         return for_each_condition(&criteria.iter().collect::<Vec<_>>(), |criteria| {
-            min_ifs(min_range_values.clone(), pairs(criteria), strict_type_conversion, value_format)
+            min_ifs(
+                min_range_values.clone(),
+                pairs(criteria),
+                strict_type_conversion,
+                value_format,
+            )
         });
     }
     let min_range_values = flatten_value_to_partial_vec(min_range_values);
@@ -570,6 +594,7 @@ pub fn sum_if_ref(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    let condition = readable_condition(condition);
     // Several conditions give a result for each.
     if is_array(&condition) {
         return map_args([condition], |[condition]| {
@@ -669,7 +694,12 @@ mod tests {
     fn cells_after_the_last_value_of_a_whole_column_are_blank() {
         let value_format = create_value_format();
         // =COUNTIFS(A:A,1,B:B,"") and =SUMIFS(A:A,B:B,""), with five rows in A and three in B
-        let criteria = vec![ones_column(5), value_str("1"), ones_column(3), value_str("")];
+        let criteria = vec![
+            ones_column(5),
+            value_str("1"),
+            ones_column(3),
+            value_str(""),
+        ];
         let count = count_ifs(Value::VecValue(criteria), &value_format).unwrap();
         assert_eq!(count.i32(&value_format).unwrap(), 2);
         let criteria = Value::VecValue(vec![ones_column(3), value_str("")]);

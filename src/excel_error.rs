@@ -243,52 +243,75 @@ pub fn is_error(value: &Value) -> bool {
     error_type(value).is_some()
 }
 
+/// A cell of an array that a function chose the values of (`IF`, `CHOOSE`, `IFERROR`...): a blank
+/// one is 0, so `=MIN(IF(A1:A3>0,B1:B3))` counts it. A single value stays blank.
+pub fn chosen_cell(cell: Value) -> Value {
+    if cell.is_none() {
+        Value::F64(0.0)
+    } else {
+        cell
+    }
+}
+
 /// The array case of `IFERROR` and `IFNA`: `value` with each cell that is an error (`#N/A` only
 /// when `only_na`) replaced by `replacement`, or by the cell in the same place when that is an
-/// array too. A single value is given back unchanged.
+/// array too. A single row or column of either is repeated along the other:
+/// `=IFERROR(A1:A3/0,E1:G1)` is three rows of E1:G1. A cell with no replacement is `#N/A`, and so is
+/// one past the end of `value`: `=IFERROR(A1:A2/1,E1:E3)` ends with E3. A single
+/// value is given back unchanged.
 pub fn replace_errors(value: Value, replacement: &Value, only_na: bool) -> Value {
     let is_replaced = |cell: &Value| match error_type(cell) {
         Some(error) => !only_na || error == ExcelError::Na,
         None => false,
     };
     let replacements = replacement.area_of_value().unwrap_or_default();
-    let replace = |cell: Value, row: usize, column: usize| {
-        if !is_replaced(&cell) {
-            return cell;
-        }
-        let row = if replacements.len() == 1 { 0 } else { row };
-        let cells = replacements.get(row);
-        let column = if cells.is_some_and(|cells| cells.len() == 1) {
-            0
-        } else {
-            column
-        };
-        cells
-            .and_then(|cells| cells.get(column))
-            .cloned()
-            .unwrap_or(Value::Error(ExcelError::Na))
+    let is_list = matches!(value, Value::VecValue(_) | Value::OptionVecValue(Some(_)));
+    let mut rows = match value {
+        Value::VecValue(cells) | Value::OptionVecValue(Some(cells)) => vec![cells],
+        Value::AreaValue(rows) | Value::OptionAreaValue(Some(rows)) => rows,
+        single => return single,
     };
-    match value {
-        Value::VecValue(cells) => Value::VecValue(
-            cells
-                .into_iter()
-                .enumerate()
-                .map(|(column, cell)| replace(cell, 0, column))
-                .collect(),
-        ),
-        Value::AreaValue(rows) => Value::AreaValue(
-            rows.into_iter()
-                .enumerate()
-                .map(|(row, cells)| {
-                    cells
-                        .into_iter()
-                        .enumerate()
-                        .map(|(column, cell)| replace(cell, row, column))
-                        .collect()
-                })
-                .collect(),
-        ),
-        single => single,
+    let (height, width) = (rows.len(), rows.first().map_or(0, Vec::len));
+    let replacement_width = replacements.first().map_or(0, Vec::len);
+    if width == 1 && replacement_width > 1 {
+        for row in &mut rows {
+            let cell = row.first().cloned().unwrap_or(Value::None);
+            row.resize(replacement_width, cell);
+        }
+    }
+    if height == 1 && replacements.len() > 1 && !is_list {
+        let row = rows.first().cloned().unwrap_or_default();
+        rows.resize(replacements.len(), row);
+    }
+    // A cell past the end of `value` is `#N/A`, and replaced as such.
+    for row in &mut rows {
+        row.resize(row.len().max(replacement_width), Value::Error(ExcelError::Na));
+    }
+    let width = rows.first().map_or(0, Vec::len);
+    if !is_list && rows.len() < replacements.len() {
+        rows.resize(replacements.len(), vec![Value::Error(ExcelError::Na); width]);
+    }
+    let mut rows: Vec<Vec<Value>> = rows
+        .into_iter()
+        .enumerate()
+        .map(|(row, cells)| {
+            let from = replacements.get(if replacements.len() == 1 { 0 } else { row });
+            let replace = |(column, cell): (usize, Value)| {
+                if !is_replaced(&cell) {
+                    return chosen_cell(cell);
+                }
+                let column = if replacement_width == 1 { 0 } else { column };
+                from.and_then(|cells| cells.get(column))
+                    .cloned()
+                    .map_or(Value::Error(ExcelError::Na), chosen_cell)
+            };
+            cells.into_iter().enumerate().map(replace).collect()
+        })
+        .collect();
+    if is_list {
+        Value::VecValue(rows.pop().unwrap_or_default())
+    } else {
+        Value::AreaValue(rows)
     }
 }
 
@@ -493,6 +516,43 @@ mod replace_errors_tests {
     use super::*;
 
     #[test]
+    fn the_result_grows_to_the_size_of_the_replacement() {
+        let number = |rows: &[&[i32]]| {
+            Value::AreaValue(
+                rows.iter()
+                    .map(|row| row.iter().map(|v| Value::I32(*v)).collect())
+                    .collect(),
+            )
+        };
+        let error = Value::Error(ExcelError::Div0);
+        // =IFERROR(A1:A2/{1;0},{10,20})
+        let column = Value::AreaValue(vec![vec![Value::I32(1)], vec![error.clone()]]);
+        assert_eq!(
+            replace_errors(column, &number(&[&[10, 20]]), false),
+            number(&[&[1, 1], &[10, 20]])
+        );
+        // =IFERROR(A1:A2,9) with A2 blank
+        assert_eq!(
+            replace_errors(
+                Value::VecValue(vec![Value::I32(3), Value::None]),
+                &Value::I32(9),
+                false
+            ),
+            Value::VecValue(vec![Value::I32(3), Value::F64(0.0)]),
+        );
+        // =IFERROR(A1:A2,{10;20;30})
+        assert_eq!(
+            replace_errors(number(&[&[1], &[3]]), &number(&[&[10], &[20], &[30]]), false),
+            number(&[&[1], &[3], &[30]]),
+        );
+        // =IFERROR(5,{10;20}) is 5
+        assert_eq!(
+            replace_errors(Value::I32(5), &number(&[&[10], &[20]]), false),
+            Value::I32(5)
+        );
+    }
+
+    #[test]
     fn only_the_cells_with_an_error_are_replaced() {
         let cells = || {
             Value::VecValue(vec![
@@ -508,7 +568,11 @@ mod replace_errors_tests {
         );
         assert_eq!(
             replace_errors(cells(), &zero, true),
-            Value::VecValue(vec![Value::I32(1), zero.clone(), Value::Error(ExcelError::Value)])
+            Value::VecValue(vec![
+                Value::I32(1),
+                zero.clone(),
+                Value::Error(ExcelError::Value)
+            ])
         );
     }
 

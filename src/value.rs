@@ -406,7 +406,7 @@ impl Value {
             | Value::OptionBool(None)
             | Value::OptionString(None) => None,
             Value::String(text) | Value::OptionString(Some(text)) => {
-                if let Ok(value) = text.parse::<f64>() {
+                if let Ok(value) = text.trim_matches(' ').parse::<f64>() {
                     return Some(value);
                 }
                 // With "." as the separator `float` tries the same text again, escaped as by
@@ -2106,7 +2106,7 @@ impl Value {
                 match value {
                     None => Ok(String::new()),
                     Some(value) => Ok(float_to_string(
-                        value.to_string(),
+                        *value,
                         &value_format.decimal_separator,
                     )?),
                 }
@@ -2178,30 +2178,35 @@ impl Value {
                 Err("Cannot convert empty value area to string value".into())
             }
             Value::None => Ok(String::new()),
-            Value::ChronoDateTime(value) => Ok(date_time_to_iso(value)),
+            Value::ChronoDateTime(value) => Ok(date_as_text(value, value_format)?),
             Value::OptionChronoDateTime(value) => {
                 if let Some(value) = value {
-                    Ok(date_time_to_iso(value))
+                    Ok(date_as_text(value, value_format)?)
                 } else {
                     Err("Cannot convert emoty date time to string value".into())
                 }
             }
             Value::OptionTime(value) => {
                 if let Some(value) = value {
-                    Ok(time_to_iso(value))
+                    Ok(time_as_text(value, value_format)?)
                 } else {
                     Err("Cannot convert empty time to string value".into())
                 }
             }
-            Value::Time(value) => Ok(time_to_iso(value)),
+            Value::Time(value) => Ok(time_as_text(value, value_format)?),
             Value::Error(e) => Err(err_to_box(*e)),
         }
     }
 
+    /// What a lookup in a table looks for, as text: a date as its number, and a number with all its
+    /// digits, so that it is found where it was calculated the same way.
     pub fn string_with_excel_date(
         &self,
         value_format: &ValueFormat,
     ) -> Result<String, Box<dyn Error + Send + Sync>> {
+        if let Value::F64(number) | Value::OptionF64(Some(number)) = self {
+            return Ok(number.to_string().replace('.', &value_format.decimal_separator));
+        }
         if self.is_datetime() {
             match self {
                 Value::OptionChronoDateTime(value) => {
@@ -2251,7 +2256,7 @@ impl Value {
             Value::OptionF64(value) => match value {
                 None => Ok(None),
                 Some(value) => Ok(Some(float_to_string(
-                    value.to_string(),
+                    *value,
                     &value_format.decimal_separator,
                 )?)),
             },
@@ -2414,22 +2419,22 @@ impl Value {
                 Ok(vec![String::new()])
             }
             Value::None => Ok(vec![String::new()]),
-            Value::ChronoDateTime(value) => Ok(vec![date_time_to_iso(value)]),
+            Value::ChronoDateTime(value) => Ok(vec![date_as_text(value, value_format)?]),
             Value::OptionChronoDateTime(value) => {
                 if let Some(value) = value {
-                    Ok(vec![date_time_to_iso(value)])
+                    Ok(vec![date_as_text(value, value_format)?])
                 } else {
                     Ok(vec![String::new()])
                 }
             }
             Value::OptionTime(value) => {
                 if let Some(value) = value {
-                    Ok(vec![time_to_iso(value)])
+                    Ok(vec![time_as_text(value, value_format)?])
                 } else {
                     Ok(vec![String::new()])
                 }
             }
-            Value::Time(value) => Ok(vec![time_to_iso(value)]),
+            Value::Time(value) => Ok(vec![time_as_text(value, value_format)?]),
             Value::Error(e) => Err(err_to_box(*e)),
         }
     }
@@ -2832,7 +2837,7 @@ impl Value {
             Value::OptionF64(value) => match value {
                 None => Err("Cannot convert number none to string value area".into()),
                 Some(value) => Ok(vec![vec![float_to_string(
-                    value.to_string(),
+                    *value,
                     &value_format.decimal_separator,
                 )?]]),
             },
@@ -2890,16 +2895,16 @@ impl Value {
                 Err("Cannot convert empty value area to string value area".into())
             }
             Value::None => Err("Cannot convert none to string value area".into()),
-            Value::ChronoDateTime(value) => Ok(vec![vec![date_time_to_iso(value)]]),
+            Value::ChronoDateTime(value) => Ok(vec![vec![date_as_text(value, value_format)?]]),
             Value::OptionChronoDateTime(value) => match value {
                 None => Err("Cannot convert datetime none to string value area".into()),
-                Some(value) => Ok(vec![vec![date_time_to_iso(value)]]),
+                Some(value) => Ok(vec![vec![date_as_text(value, value_format)?]]),
             },
             Value::OptionTime(value) => match value {
                 None => Err("Cannot convert time none to string value area".into()),
-                Some(value) => Ok(vec![vec![time_to_iso(value)]]),
+                Some(value) => Ok(vec![vec![time_as_text(value, value_format)?]]),
             },
-            Value::Time(value) => Ok(vec![vec![time_to_iso(value)]]),
+            Value::Time(value) => Ok(vec![vec![time_as_text(value, value_format)?]]),
             Value::Error(e) => Err(err_to_box(*e)),
         }
     }
@@ -3493,6 +3498,22 @@ pub fn area_i32(value: Vec<Vec<i32>>) -> Value {
         .map(|inner| inner.into_iter().map(Value::I32).collect::<Vec<Value>>())
         .collect();
     Value::AreaValue(values)
+}
+
+/// A date as Excel gives it to `&` and the text functions: its number.
+fn date_as_text(
+    date: &DateTime<Utc>,
+    value_format: &ValueFormat,
+) -> Result<String, Box<dyn Error + Send + Sync>> {
+    float_to_string(date_time_to_excel(date, value_format.date_semantics())?, &value_format.decimal_separator)
+}
+
+/// A time as text: the part of a day it is, `0.25` for 06:00.
+fn time_as_text(
+    time: &NaiveTime,
+    value_format: &ValueFormat,
+) -> Result<String, Box<dyn Error + Send + Sync>> {
+    float_to_string(time_to_excel(time)?, &value_format.decimal_separator)
 }
 
 pub fn area_string(value: Vec<Vec<String>>) -> Value {
@@ -4267,7 +4288,7 @@ mod ref_view_tests {
     fn lists_and_grids_of_dates_and_times() {
         use chrono::TimeZone;
         let format = ValueFormat::default();
-        let day = |d| Utc.with_ymd_and_hms(2025, 1, d, 0, 0, 0).unwrap();
+        let day = |d| Utc.with_ymd_and_hms(2025, 1, d, 0, 0, 0).single().unwrap();
         let noon = NaiveTime::from_hms_opt(12, 0, 0).unwrap();
         let list = Value::VecValue(vec![Value::ChronoDateTime(day(1)), Value::F64(45659.0)]);
         assert_eq!(list.vec_date_time(&format).unwrap(), [day(1), day(2)]);

@@ -54,6 +54,7 @@ pub mod lookup_reference_base;
 pub mod map_helpers;
 mod match_type_and_compare_macro;
 pub mod maths;
+pub mod number_text;
 pub mod portable_math;
 pub mod profile;
 pub mod rounding;

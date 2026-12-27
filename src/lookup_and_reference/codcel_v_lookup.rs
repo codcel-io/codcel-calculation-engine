@@ -39,6 +39,16 @@ pub fn codcel_v_lookup(
     col_index_num: i32,
     range_lookup: Option<bool>,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    v_lookup_in(&lookup_value, &table_array, col_index_num, range_lookup)
+}
+
+/// [`codcel_v_lookup`] reading the table where it is, for a lookup of several values.
+pub(crate) fn v_lookup_in(
+    lookup_value: &Value,
+    table_array: &[Vec<Value>],
+    col_index_num: i32,
+    range_lookup: Option<bool>,
+) -> Result<Value, Box<dyn Error + Send + Sync>> {
     // Excel validates the column index before it looks at any data, so an out-of-range index
     // wins over a missing match. Checked before the cast, otherwise a negative index wraps to
     // a huge `usize`.
@@ -55,9 +65,9 @@ pub fn codcel_v_lookup(
     }
 
     if range_lookup.unwrap_or(true) {
-        approximate_v_lookup(&lookup_value, &table_array, col_index_num)
+        approximate_v_lookup(lookup_value, table_array, col_index_num)
     } else {
-        exact_v_lookup(&lookup_value, &table_array, col_index_num)
+        exact_v_lookup(lookup_value, table_array, col_index_num)
     }
 }
 

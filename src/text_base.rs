@@ -12,7 +12,7 @@ use crate::area::{
     process_area_string_int_to_string, process_area_string_multi_to_bool,
     process_area_string_multi_to_float, process_area_string_opt_int_to_string,
     process_area_string_string_string_opt_int_to_string, process_area_string_to_int,
-    process_area_string_to_string, process_area_value_opt_bool_to_string,
+    process_area_string_to_string,
     process_area_value_to_float, process_area_value_to_string,
 };
 use crate::excel_error::{coercion_error, err_to_box, error_type, ExcelError};
@@ -33,7 +33,7 @@ use crate::text::{
     codcel_text::codcel_text, codcel_text_after::codcel_text_after,
     codcel_text_before::codcel_text_before, codcel_text_split::codcel_text_split,
     codcel_trim::codcel_trim, codcel_uni_char::codcel_uni_char, codcel_unicode::codcel_unicode,
-    codcel_upper::codcel_upper, codcel_value_to_text::codcel_value_to_text,
+    codcel_upper::codcel_upper, codcel_value_to_text::{codcel_value_to_text, is_strict},
     delimiters::DelimiterSearch,
 };
 use crate::value::{area_string, Value};
@@ -381,7 +381,7 @@ pub fn code(
 /// Excel-compatible `ARRAYTOTEXT` function.
 /// Converts an array of values to a text representation.
 /// - `array`: the array or range of values to convert.
-/// - `format`: optional format mode (`false` or omitted for concise, `true` for strict format with quotes and braces).
+/// - `format`: optional format mode (0 or omitted for concise, 1 for strict format with quotes and braces).
 /// - `value_format`: locale-specific formatting settings.
 ///
 /// Returns a text string representing the array contents.
@@ -390,9 +390,12 @@ pub fn array_to_text(
     format: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let array = array.area_of_string(value_format)?;
-    let format = format.option_bool(value_format)?;
-    Ok(Value::String(codcel_array_to_text(array, format)?))
+    let strict = is_strict(&format, value_format)?;
+    // An error among other values is written, and one on its own is the result.
+    if let Some(error) = error_type(&array) {
+        return Err(err_to_box(error));
+    }
+    Ok(Value::String(codcel_array_to_text(&array.into_area_of_value()?, strict, value_format)?))
 }
 
 /// Excel-compatible `CLEAN` function.
@@ -634,7 +637,13 @@ pub fn text_join(
     values: Vec<Value>,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let delimiter = delimiter.string(value_format)?;
+    // Several delimiters are used in turn.
+    let delimiters = if delimiter.is_array() || delimiter.is_area() {
+        delimiter.vec_string(value_format)?
+    } else {
+        vec![delimiter.string(value_format)?]
+    };
+    let mut delimiters = delimiters.iter().cycle();
     let ignore_empty = ignore_empty.bool(value_format)?;
     let mut result_string = String::new();
     let mut first_value_added = false;
@@ -661,7 +670,7 @@ pub fn text_join(
         for s in value_strings {
             if !ignore_empty || !s.is_empty() {
                 if first_value_added {
-                    result_string.push_str(&delimiter);
+                    result_string.push_str(delimiters.next().map_or("", String::as_str));
                 }
                 result_string.push_str(&s);
                 first_value_added = true;
@@ -1129,7 +1138,7 @@ fn text_beside(
     crate::area::map_args(
         [text, instance_number, match_mode, match_end, not_found],
         |[text, instance_number, match_mode, match_end, not_found]| {
-            let text = text.option_string(value_format)?.unwrap_or_default();
+            let text = if text.is_none() { String::new() } else { text.string(value_format)? };
             let search = DelimiterSearch {
                 instance: instance_number.option_i32(value_format)?.unwrap_or(1),
                 ignore_case: zero_or_one(&match_mode, "match_mode")?,
@@ -1167,7 +1176,7 @@ pub fn encode_url(
     crate::area::map_args([text], |[text]| match text {
         Value::Error(e) => Err(err_to_box(e)),
         text => {
-            let text = text.option_string(value_format)?.unwrap_or_default();
+            let text = if text.is_none() { String::new() } else { text.string(value_format)? };
             Ok(Value::String(codcel_encode_url(&text)))
         }
     })
@@ -1213,7 +1222,7 @@ pub fn text_split(
 /// Excel-compatible `VALUETOTEXT` function.
 /// Converts a value to text in a specific format.
 /// - `value`: the value to convert to text.
-/// - `format`: optional; `false` (default) for concise format, `true` for strict format with type indicators.
+/// - `format`: optional; 0 (default) for the value alone, 1 for strict format, with text in quotes.
 /// - `value_format`: locale-specific formatting settings.
 ///
 /// Returns the value represented as text.
@@ -1222,13 +1231,10 @@ pub fn value_to_text(
     format: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_value_opt_bool_to_string(
-        value,
-        format,
-        value_format,
-        "VALUETOTEXT",
-        codcel_value_to_text,
-    )
+    crate::area::map_cells_and_errors(vec![value, format], |values| {
+        let strict = is_strict(&values[1], value_format)?;
+        Ok(Value::String(codcel_value_to_text(&values[0], strict, value_format)?))
+    })
 }
 
 /// Excel-compatible `T` function.
@@ -1332,6 +1338,14 @@ mod text_join_tests {
             );
             assert_eq!(joined.unwrap(), text(expected));
         }
+    }
+
+    #[test]
+    fn several_delimiters_are_used_in_turn() {
+        let list = |texts: &[&str]| texts.iter().map(|t| Value::String(t.to_string())).collect::<Vec<_>>();
+        let delimiters = Value::VecValue(list(&["a", "b", "c"]));
+        let joined = text_join(delimiters, Value::Bool(false), list(&["x", "", "y", "", "z"]), &ValueFormat::default());
+        assert_eq!(joined.unwrap(), Value::String("xabycaz".to_string()));
     }
 }
 

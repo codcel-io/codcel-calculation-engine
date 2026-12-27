@@ -4,7 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
-use crate::criterion::Criterion;
+use crate::criterion::{readable_condition, Criterion};
 use crate::value::Value;
 use crate::value_format::ValueFormat;
 use std::collections::HashMap;
@@ -57,6 +57,7 @@ pub(crate) fn resolve_field(
 /// - Row 0 of `criteria` is a header row whose labels match `database` headers.
 /// - Each subsequent row is an AND of all non-empty cells in that row against the same column.
 /// - Multiple criteria rows are OR-combined.
+/// - Text without an operator is the start of the text to find: `Al` finds Alice.
 /// - An empty criteria block (only the header row, or all-empty data rows) selects all records.
 pub(crate) fn match_db_criteria(
     database: &[Vec<Value>],
@@ -122,10 +123,10 @@ pub(crate) fn match_db_criteria(
         let constraints: Vec<_> = constraints
             .into_iter()
             .map(|(db_col, criterion)| {
-                let parsed = criterion
+                let parsed = readable_condition(criterion)
                     .string(value_format)
                     .ok()
-                    .map(|condition_string| Criterion::new(&condition_string, value_format));
+                    .map(|condition_string| Criterion::of_database(&condition_string, value_format));
                 (db_col, parsed)
             })
             .collect();
