@@ -5,6 +5,7 @@
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
 pub mod add_months;
+pub(crate) mod calendar_day;
 pub mod codcel_date;
 pub mod codcel_date_dif;
 pub mod codcel_date_value;

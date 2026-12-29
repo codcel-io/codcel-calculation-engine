@@ -4,7 +4,9 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
-use chrono::{DateTime, Datelike, Utc};
+use super::calendar_day::CalendarDay;
+use super::days_in_month::days_in_month;
+use chrono::{DateTime, NaiveDate, NaiveTime, Utc};
 use std::error::Error;
 
 /// Excel-compatible `DATEDIF` that calculates the difference between two dates.
@@ -17,105 +19,46 @@ pub fn codcel_date_dif<S: AsRef<str>>(
     end_date: DateTime<Utc>,
     unit: S,
 ) -> Result<i32, Box<dyn Error + Send + Sync>> {
-    if end_date < start_date {
+    date_dif_of(start_date.into(), end_date.into(), unit.as_ref())
+}
+
+pub(crate) fn date_dif_of(
+    start: CalendarDay,
+    end: CalendarDay,
+    unit: &str,
+) -> Result<i32, Box<dyn Error + Send + Sync>> {
+    if end.number < start.number {
         return Err("#NUM! DATEDIF: end_date must be greater than or equal to start_date".into());
     }
+    let years = end.year - start.year;
+    let months = years * 12 + end.month as i32 - start.month as i32;
+    // The last month isn't complete.
+    let months = months - i32::from(end.day < start.day);
 
-    let start = start_date.date_naive();
-    let end = end_date.date_naive();
-
-    let unit = unit.as_ref().to_uppercase();
-
-    match unit.as_str() {
-        "Y" => {
-            // Complete years
-            let years = end.year() - start.year();
-            let adjust = if end.ordinal() < start.ordinal() {
-                -1
-            } else {
-                0
-            };
-            Ok(years + adjust)
-        }
-        "M" => {
-            // Complete months
-            let years = end.year() - start.year();
-            let months = end.month() as i32 - start.month() as i32;
-            let total_months = years * 12 + months;
-            let adjust = if end.day() < start.day() { -1 } else { 0 };
-            Ok(total_months + adjust)
-        }
-        "D" => {
-            // Total days
-            Ok((end - start).num_days() as i32)
-        }
+    match unit.to_uppercase().as_str() {
+        "Y" => Ok(years - i32::from(end.month_and_day() < start.month_and_day())),
+        "M" => Ok(months),
+        "D" => Ok((end.number - start.number) as i32),
+        // Days since the last complete month: those of the month before `end` count as they are.
         "MD" => {
-            // Days ignoring months and years
-            let mut end_day = end.day() as i64;
-            let start_day = start.day() as i64;
-
-            if end_day < start_day {
-                // Adjust for month rollover by adding the length of the month before `end`,
-                // which is the day before the first of the month `end` falls in.
-                let (prev_year, prev_month) = if end.month() == 1 {
-                    (end.year() - 1, 12)
-                } else {
-                    (end.year(), end.month() - 1)
-                };
-                let (next_year, next_month) = if prev_month == 12 {
-                    (prev_year + 1, 1)
-                } else {
-                    (prev_year, prev_month + 1)
-                };
-
-                let days_in_prev_month = chrono::NaiveDate::from_ymd_opt(next_year, next_month, 1)
-                    .and_then(|first_of_next_month| first_of_next_month.pred_opt())
-                    .ok_or("DATEDIF: could not determine the length of the preceding month")?
-                    .day();
-
-                end_day += days_in_prev_month as i64;
+            let rest = end.day as i32 - start.day as i32;
+            if rest >= 0 {
+                return Ok(rest);
             }
-
-            Ok((end_day - start_day) as i32)
-        }
-        "YM" => {
-            // Months ignoring years
-            let start_month = start.month() as i32;
-            let end_month = end.month() as i32;
-            let mut months_diff = end_month - start_month;
-
-            if end.day() < start.day() {
-                // Adjust if end day is earlier than start day in the month
-                months_diff -= 1;
-            }
-
-            if months_diff < 0 {
-                // Adjust if months_diff is negative due to year difference
-                months_diff += 12;
-            }
-
-            Ok(months_diff)
-        }
-        "YD" => {
-            // Days ignoring years
-            // For YD, Excel calculates the difference as if the dates were in the same year
-            // If end month/day is earlier in the year than start month/day, Excel adds 1 day
-
-            // Create dates with the same year to compare month and day
-            let same_year_start = chrono::NaiveDate::from_ymd_opt(2000, start.month(), start.day())
-                .ok_or("DATEDIF: start_date is not a valid calendar date")?;
-            let same_year_end = chrono::NaiveDate::from_ymd_opt(2000, end.month(), end.day())
-                .ok_or("DATEDIF: end_date is not a valid calendar date")?;
-
-            // Calculate the difference in days
-            let days_diff = if same_year_end >= same_year_start {
-                (same_year_end - same_year_start).num_days()
-            } else {
-                // If end date is earlier in the year, add days in a leap year (366)
-                366 - (same_year_start - same_year_end).num_days()
+            let (year, month) = match end.month {
+                1 => (end.year - 1, 12),
+                month => (end.year, month - 1),
             };
-
-            Ok(days_diff as i32)
+            Ok(rest + days_in_month("DATEDIF", year, month)? as i32)
+        }
+        "YM" => Ok(months.rem_euclid(12)),
+        // The days to the day `end` is on in the year of `start`, or in the next when it is earlier.
+        "YD" => {
+            let next = i32::from(end.month_and_day() < start.month_and_day());
+            let first = NaiveDate::from_ymd_opt(start.year + next, end.month, 1)
+                .ok_or("#NUM! DATEDIF: a date is out of range")?;
+            let first = CalendarDay::from(first.and_time(NaiveTime::MIN).and_utc());
+            Ok((first.number + i64::from(end.day) - 1 - start.number) as i32)
         }
         _ => Err(
             "#NUM! DATEDIF: Invalid unit. Supported units are 'Y', 'M', 'D', 'MD', 'YM', 'YD'."

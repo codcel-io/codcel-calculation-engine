@@ -4,75 +4,55 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
-use crate::date_and_time::days_in_month::days_in_month;
-use chrono::{DateTime, NaiveDate, NaiveTime, TimeZone, Utc};
+use super::calendar_day::CalendarDay;
+use crate::date_system::DateSemantics;
+use crate::date_time_base::excel_to_date_time;
+use chrono::{DateTime, NaiveDate, NaiveTime, Utc};
 use std::error::Error;
 
 /// Excel-compatible `DATE` that constructs a date from year, month, and day components.
-/// - `year`: the year component (must be between 1 and 9999).
+/// - `year`: the year; 1900 is added to one before 1900 (24 is 1924).
 /// - `month`: the month component (values outside 1–12 roll over into adjacent years).
 /// - `day`: the day component (values outside valid range roll over into adjacent months).
-///   Returns a UTC `DateTime` at midnight or an error if the adjusted year is outside the allowed range.
+///   Returns a UTC `DateTime` at midnight or an error if the date isn't from 1900 to 9999.
 pub fn codcel_date(
     year: i32,
     month: i32,
     day: i32,
 ) -> Result<DateTime<Utc>, Box<dyn Error + Send + Sync>> {
-    let mut year = year;
-    let mut month = month;
-    let mut day = day;
-
-    // Validate year range (Excel's limitation)
-    if !(1..=9999).contains(&year) {
-        return Err("#NUM! DATE: Year must be between 1 and 9999".into());
-    }
-
-    // Adjust month if out of standard range
-    while month > 12 {
-        year += 1;
-        month -= 12;
-    }
-    while month < 1 {
-        year -= 1;
-        month += 12;
-    }
-
-    // Handle day calculation, including negative and zero days
-    while day < 1 {
-        month -= 1;
-
-        // Adjust year if month becomes 0
-        if month < 1 {
-            year -= 1;
-            month = 12;
-        }
-
-        // Get days in the previous month
-        let prev_month_days = days_in_month("DATE", year, month as u32)?;
-
-        // Add remaining days from previous month
-        day += prev_month_days as i32;
-    }
-
-    // Handle day overflow
-    while day > days_in_month("DATE", year, month as u32)? as i32 {
-        let max_days = days_in_month("DATE", year, month as u32)?;
-        day -= max_days as i32;
-        month += 1;
-
-        // Adjust year if month exceeds 12
-        if month > 12 {
-            year += 1;
-            month = 1;
-        }
-    }
-
-    // Create final date
-    match NaiveDate::from_ymd_opt(year, month as u32, day as u32) {
-        Some(final_date) => Ok(Utc.from_utc_datetime(&final_date.and_time(NaiveTime::MIN))),
-        None => Err("#NUM! DATE: Invalid date calculation".into()),
-    }
+    let number = date_number(year, month, day)?;
+    excel_to_date_time(number as f64, DateSemantics::EXCEL_1900)
 }
+
+/// The number of the day in Excel: 0 is the day before 1 January 1900, and 60 is 29 February 1900.
+pub(crate) fn date_number(
+    year: i32,
+    month: i32,
+    day: i32,
+) -> Result<i64, Box<dyn Error + Send + Sync>> {
+    let out_of_range = || "#NUM! DATE: the date must be from 1900 to 9999";
+    if year > 9999 {
+        return Err(out_of_range().into());
+    }
+    let year = i64::from(year) + if year < 1900 { 1900 } else { 0 };
+    let months = i64::from(month) - 1;
+    let year = year + months.div_euclid(12);
+    if !(1900..=9999).contains(&year) {
+        return Err(out_of_range().into());
+    }
+    let first = NaiveDate::from_ymd_opt(year as i32, months.rem_euclid(12) as u32 + 1, 1)
+        .ok_or_else(out_of_range)?;
+    let first = CalendarDay::from(first.and_time(NaiveTime::MIN).and_utc());
+    // Excel takes no more than 32,767 days.
+    let number = first.number + i64::from(day.min(32_767)) - 1;
+    if !(0..=LAST_DAY).contains(&number) {
+        return Err(out_of_range().into());
+    }
+    Ok(number)
+}
+
+/// The number of 31 December 9999.
+const LAST_DAY: i64 = 2_958_465;
 
 #[cfg(test)]
 mod tests {

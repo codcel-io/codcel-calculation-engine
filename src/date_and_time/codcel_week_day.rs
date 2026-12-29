@@ -18,62 +18,14 @@ pub fn codcel_week_day(
     let weekday = date.weekday();
     let return_type = return_type.unwrap_or(1);
 
+    let from_monday = weekday.num_days_from_monday() as i32;
     let result =
         match return_type {
             1 => weekday.number_from_sunday() as i32, // Sunday = 1, ..., Saturday = 7
-            2 => weekday.number_from_monday() as i32, // Monday = 1, ..., Sunday = 7
-            3 => weekday.num_days_from_monday() as i32, // Monday = 0, ..., Sunday = 6
-            11 => weekday.number_from_monday() as i32, // Monday = 1, ..., Sunday = 7
-            12 => {
-                (if weekday.num_days_from_monday() == 0 {
-                    7
-                } else {
-                    weekday.num_days_from_monday()
-                }) as i32
-            } // Tuesday = 1, ..., Monday = 7
-            13 => {
-                (if weekday.num_days_from_monday() == 6 {
-                    7
-                } else {
-                    (weekday.num_days_from_monday() + 1) % 7 + 1
-                }) as i32
-            } // Wednesday = 1, ..., Tuesday = 7
-            14 => {
-                (if weekday.num_days_from_monday() == 5 {
-                    7
-                } else if weekday.num_days_from_monday() == 6 {
-                    1
-                } else {
-                    (weekday.num_days_from_monday() + 2) % 7 + 1
-                }) as i32
-            } // Thursday = 1, ..., Wednesday = 7
-            15 => {
-                (if weekday.num_days_from_monday() == 4 {
-                    7
-                } else if weekday.num_days_from_monday() >= 5 {
-                    weekday.num_days_from_monday() - 4
-                } else {
-                    weekday.num_days_from_monday() + 3
-                }) as i32
-            } // Friday = 1, ..., Thursday = 7
-            16 => {
-                (if weekday.num_days_from_monday() == 3 {
-                    7
-                } else if weekday.num_days_from_monday() >= 4 {
-                    weekday.num_days_from_monday() - 3
-                } else {
-                    weekday.num_days_from_monday() + 4
-                }) as i32
-            } // Saturday = 1, ..., Friday = 7
-            17 => {
-                (if weekday.num_days_from_monday() == 2 {
-                    7
-                } else if weekday.num_days_from_monday() >= 3 {
-                    weekday.num_days_from_monday() - 2
-                } else {
-                    weekday.num_days_from_monday() + 5
-                }) as i32
-            } // Sunday = 1, ..., Saturday = 7
+            2 => from_monday + 1,                     // Monday = 1, ..., Sunday = 7
+            3 => from_monday,                         // Monday = 0, ..., Sunday = 6
+            // The week starts on Monday (11), Tuesday (12), ..., Sunday (17), which is 1.
+            11..=17 => (from_monday - (return_type - 11)).rem_euclid(7) + 1,
             _ => return Err(
                 "#NUM! WEEKDAY: Invalid return_type. Must be between 1 to 3 and between 11 to 17."
                     .into(),

@@ -17,10 +17,16 @@ pub fn codcel_time(
     minute: i32,
     second: i32,
 ) -> Result<NaiveTime, Box<dyn Error + Send + Sync>> {
-    let mut total_seconds = hour * 3600 + minute * 60 + second;
-
-    // Normalize the total seconds to fit within a single day
-    total_seconds = ((total_seconds % 86400) + 86400) % 86400; // Handle underflows (negative time)
+    let invalid = || format!("#NUM! TIME: {hour}:{minute}:{second} is not a time");
+    if [hour, minute, second].iter().any(|part| *part > 32_767) {
+        return Err(invalid().into());
+    }
+    let total = i64::from(hour) * 3600 + i64::from(minute) * 60 + i64::from(second);
+    if total < 0 {
+        return Err(invalid().into());
+    }
+    // Whole days are left out: 25:00 is 1:00.
+    let total_seconds = total % 86_400;
 
     // Extract normalized hours, minutes, and seconds
     let normalized_hour = total_seconds / 3600;
@@ -34,9 +40,7 @@ pub fn codcel_time(
         normalized_minute as u32,
         normalized_second as u32,
     )
-    .ok_or_else(|| {
-        format!("#NUM! TIME: Invalid time components after {hour}:{minute}:{second}").into()
-    })
+    .ok_or_else(|| invalid().into())
 }
 
 #[cfg(test)]
@@ -103,11 +107,7 @@ mod tests {
     fn test_time_negative_hour() {
         // =TIME(-12, 30, 45) in US format
         // =TIME(-12; 30; 45) in German format
-        let result = codcel_time(-12, 30, 45).unwrap();
-        println!("{result}");
-        assert_eq!(result.hour(), 12);
-        assert_eq!(result.minute(), 30);
-        assert_eq!(result.second(), 45);
+        assert!(codcel_time(-12, 30, 45).is_err()); // #NUM! in Excel
     }
 
     #[test]
@@ -136,10 +136,6 @@ mod tests {
     fn test_time_all_negative() {
         // =TIME(-12, -30, -45) in US format
         // =TIME(-12; -30; -45) in German format
-        let result = codcel_time(-12, -30, -45).unwrap();
-        println!("{result}");
-        assert_eq!(result.hour(), 11);
-        assert_eq!(result.minute(), 29);
-        assert_eq!(result.second(), 15);
+        assert!(codcel_time(-12, -30, -45).is_err()); // #NUM! in Excel
     }
 }

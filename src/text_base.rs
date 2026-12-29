@@ -815,16 +815,10 @@ pub fn text(
     format_string: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    // Excel: TEXT(TRUE, "@") returns "TRUE", TEXT(FALSE, "@") returns "FALSE".
-    // The generic processor converts Bool→f64 first, losing boolean identity.
-    // Handle boolean + "@" format specially.
-    if let Value::Bool(b) = &value {
-        if let Ok(fmt) = format_string.string(value_format) {
-            if fmt == "@" {
-                let text = if *b { "TRUE" } else { "FALSE" };
-                return Ok(Value::String(text.to_string()));
-            }
-        }
+    // A logical value is text in every format: =TEXT(TRUE, "0") is "TRUE".
+    if let Value::Bool(yes) = &value {
+        let text = if *yes { "TRUE" } else { "FALSE" };
+        return self::text(Value::String(text.to_string()), format_string, value_format);
     }
     // A range or array: each cell on its own, as Excel does.
     if crate::area::is_array(&value) || crate::area::is_array(&format_string) {
@@ -838,21 +832,19 @@ pub fn text(
             }
         });
     }
-    // A blank with a text format ("@") shows as nothing; with a number format it is 0.
+    // A blank cell is 0, also with only a text format: =TEXT(A1, "@") is "0".
     if matches!(value, Value::None)
         && format_string
             .string(value_format)
-            .is_ok_and(|f| f.contains('@'))
+            .is_ok_and(|f| f.contains('@') && !f.contains(';'))
     {
-        return Ok(Value::String(String::new()));
+        return Ok(Value::String("0".to_string()));
     }
-    // Text that isn't a number comes back unchanged (=TEXT("x", "0.00") is "x").
+    // Text that isn't a number: =TEXT("x", "0.00") is "x", and =TEXT("x", "0;;;""is ""@") is "is x".
     if let Value::String(text) = &value {
-        let has_text_section = format_string
-            .string(value_format)
-            .is_ok_and(|f| f.contains('@'));
-        if !has_text_section && Value::String(text.clone()).f64(value_format).is_err() {
-            return Ok(Value::String(text.clone()));
+        if text.is_empty() || value.f64(value_format).is_err() {
+            let format = format_string.string(value_format)?;
+            return Ok(Value::String(crate::text_function::format_text(text, &format)?));
         }
     }
     process_area_float_string_to_string(value, format_string, value_format, "TEXT", |v, s| {
@@ -1371,5 +1363,27 @@ mod concatenate_tests {
     fn one_cell_gives_one_value() {
         assert_eq!(joined(vec![Value::F64(1.0)]).unwrap(), Value::String("1-".to_string()));
         assert!(joined(vec![Value::F64(f64::NAN)]).is_err());
+    }
+
+    #[test]
+    fn text_of_logicals_and_blanks_is_as_in_excel() {
+        let settings = ValueFormat::default();
+        for (value, format, expected) in [
+            (Value::Bool(true), "yyyy", "TRUE"),
+            (Value::Bool(true), "0.00", "TRUE"),
+            (Value::Bool(true), "General", "TRUE"),
+            (Value::Bool(false), "\"a\"@", "aFALSE"),
+            (Value::Bool(false), "0;;;@", "FALSE"),
+            (Value::None, "yyyy", "1900"),
+            (Value::None, "0.00", "0.00"),
+            (Value::None, "@", "0"),
+            (Value::None, "0;;;@", ""),
+            (Value::None, "ddd", "Sat"),
+            (Value::None, "", ""),
+        ] {
+            let result = text(value.clone(), Value::String(format.to_string()), &settings);
+            let result = result.and_then(|text| text.string(&settings)).ok();
+            assert_eq!(result.as_deref(), Some(expected), "{value:?} {format}");
+        }
     }
 }

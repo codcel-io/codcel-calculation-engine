@@ -4,8 +4,9 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
+use super::calendar_day::CalendarDay;
 use crate::date_and_time::is_leap_year::is_leap_year;
-use chrono::{DateTime, Datelike, NaiveDate, NaiveTime, Utc};
+use chrono::{DateTime, Utc};
 use std::error::Error;
 
 /// Returns the last day of February for the given year (28 or 29).
@@ -27,10 +28,18 @@ pub fn codcel_year_frac(
     end_date: DateTime<Utc>,
     basis: Option<i32>,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
+    year_frac_of(start_date.into(), end_date.into(), basis)
+}
+
+pub(crate) fn year_frac_of(
+    start_date: CalendarDay,
+    end_date: CalendarDay,
+    basis: Option<i32>,
+) -> Result<f64, Box<dyn Error + Send + Sync>> {
     let basis = basis.unwrap_or(0);
 
     // Handle reversed dates - Excel returns the same result regardless of date order
-    let (actual_start, actual_end) = if start_date > end_date {
+    let (actual_start, actual_end) = if start_date.number > end_date.number {
         (end_date, start_date)
     } else {
         (start_date, end_date)
@@ -40,12 +49,12 @@ pub fn codcel_year_frac(
         0 => {
             // US (NASD) 30/360 with February end-of-month adjustments
             // This differs from DAYS360: YEARFRAC has special rules for last day of February
-            let sy = actual_start.year();
-            let sm = actual_start.month();
-            let mut sd = actual_start.day() as i32;
-            let ey = actual_end.year();
-            let em = actual_end.month();
-            let mut ed = actual_end.day() as i32;
+            let sy = actual_start.year;
+            let sm = actual_start.month;
+            let mut sd = actual_start.day as i32;
+            let ey = actual_end.year;
+            let em = actual_end.month;
+            let mut ed = actual_end.day as i32;
 
             let start_is_last_feb = sm == 2 && sd == last_day_of_feb(sy);
             let end_is_last_feb = em == 2 && ed == last_day_of_feb(ey);
@@ -71,13 +80,13 @@ pub fn codcel_year_frac(
         1 => {
             // Actual/Actual - Excel-compatible algorithm
             // Uses two sub-algorithms depending on whether the period is ≤ 1 year or > 1 year.
-            let sy = actual_start.year();
-            let sm = actual_start.month();
-            let sd = actual_start.day();
-            let ey = actual_end.year();
-            let em = actual_end.month();
-            let ed = actual_end.day();
-            let total_days = (actual_end - actual_start).num_days();
+            let sy = actual_start.year;
+            let sm = actual_start.month;
+            let sd = actual_start.day;
+            let ey = actual_end.year;
+            let em = actual_end.month;
+            let ed = actual_end.day;
+            let total_days = actual_end.number - actual_start.number;
 
             // Determine if the period "appears to be ≤ 1 year":
             // Same year, or adjacent years where (start_month, start_day) >= (end_month, end_day)
@@ -91,35 +100,13 @@ pub fn codcel_year_frac(
                     ylength = 366;
                 } else {
                     // Check if Feb 29 falls between the dates
-                    let feb29_between = |d1: &DateTime<Utc>, d2: &DateTime<Utc>| -> bool {
-                        let y1 = d1.year();
-                        let y2 = d2.year();
-                        if is_leap_year(y1) {
-                            if let Some(mar1) = NaiveDate::from_ymd_opt(y1, 3, 1) {
-                                let mar1_dt = DateTime::<Utc>::from_naive_utc_and_offset(
-                                    mar1.and_time(NaiveTime::MIN),
-                                    Utc,
-                                );
-                                if *d1 < mar1_dt && *d2 >= mar1_dt {
-                                    return true;
-                                }
-                            }
-                        }
-                        if is_leap_year(y2) {
-                            if let Some(mar1) = NaiveDate::from_ymd_opt(y2, 3, 1) {
-                                let mar1_dt = DateTime::<Utc>::from_naive_utc_and_offset(
-                                    mar1.and_time(NaiveTime::MIN),
-                                    Utc,
-                                );
-                                if *d1 < mar1_dt && *d2 >= mar1_dt {
-                                    return true;
-                                }
-                            }
-                        }
-                        false
+                    let has_february_29 = |year: i32| {
+                        is_leap_year(year)
+                            && (sy, sm, sd) < (year, 3, 1)
+                            && (ey, em, ed) >= (year, 3, 1)
                     };
 
-                    if feb29_between(&actual_start, &actual_end) || (em == 2 && ed == 29) {
+                    if has_february_29(sy) || has_february_29(ey) || (em == 2 && ed == 29) {
                         ylength = 366;
                     }
                 }
@@ -128,37 +115,27 @@ pub fn codcel_year_frac(
             } else {
                 // Long period (> 1 year): use average year length
                 let num_years = (ey - sy) + 1;
-                let jan1_start = NaiveDate::from_ymd_opt(sy, 1, 1)
-                    .ok_or("YEARFRAC: Invalid date")?
-                    .and_hms_opt(0, 0, 0)
-                    .ok_or("YEARFRAC: Invalid time")?;
-                let jan1_end_plus1 = NaiveDate::from_ymd_opt(ey + 1, 1, 1)
-                    .ok_or("YEARFRAC: Invalid date")?
-                    .and_hms_opt(0, 0, 0)
-                    .ok_or("YEARFRAC: Invalid time")?;
-                let jan1_start_dt = DateTime::<Utc>::from_naive_utc_and_offset(jan1_start, Utc);
-                let jan1_end_plus1_dt =
-                    DateTime::<Utc>::from_naive_utc_and_offset(jan1_end_plus1, Utc);
-                let total_year_days = (jan1_end_plus1_dt - jan1_start_dt).num_days();
+                let total_year_days: i32 = (sy..=ey)
+                    .map(|year| 365 + i32::from(is_leap_year(year)))
+                    .sum();
                 let average = total_year_days as f64 / num_years as f64;
                 Ok(total_days as f64 / average)
             }
         }
         2 => {
             // Actual/360
-            let total_days = (actual_end - actual_start).num_days();
+            let total_days = actual_end.number - actual_start.number;
             Ok(total_days as f64 / 360.0)
         }
         3 => {
             // Actual/365
-            let total_days = (actual_end - actual_start).num_days();
+            let total_days = actual_end.number - actual_start.number;
             Ok(total_days as f64 / 365.0)
         }
         4 => {
             // European 30/360
-            let days360 =
-                super::codcel_days_360::codcel_days_360(actual_start, actual_end, Some(true))?;
-            Ok(days360 as f64 / 360.0)
+            let days360 = super::codcel_days_360::days_360_between(actual_start, actual_end, true);
+            Ok(f64::from(days360) / 360.0)
         }
         _ => Err("#NUM! YEARFRAC: Invalid basis provided".into()),
     }

@@ -4,24 +4,19 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
-use crate::area::{
-    is_several, map_args, process_area_datetime_datetime_opt_bool_to_int,
-    process_area_datetime_datetime_to_int,
-};
+use crate::area::{is_several, map_args};
 use crate::arithmetic_base::float;
 use crate::date_and_time::{
-    codcel_date::codcel_date,
-    codcel_date_dif::codcel_date_dif,
+    codcel_date::{codcel_date, date_number},
+    codcel_date_dif::date_dif_of,
     codcel_date_value::codcel_date_value,
-    codcel_day::codcel_day,
-    codcel_days::codcel_days,
-    codcel_days_360::codcel_days_360,
+    calendar_day::{week_of_year, CalendarDay},
+    codcel_days_360::days_360_between,
     codcel_e_date::codcel_e_date,
     codcel_eo_month::codcel_eo_month,
     codcel_hour::codcel_hour,
     codcel_iso_week_num::codcel_iso_week_num,
     codcel_minute::codcel_minute,
-    codcel_month::codcel_month,
     codcel_networkdays::codcel_networkdays,
     codcel_networkdays_intl::{codcel_networkdays_intl, parse_weekend_mask, parse_weekend_string},
     codcel_now::codcel_now,
@@ -30,11 +25,10 @@ use crate::date_and_time::{
     codcel_time_value::codcel_time_value,
     codcel_today::codcel_today,
     codcel_week_day::codcel_week_day,
-    codcel_week_num::codcel_week_num,
+    codcel_week_num::{codcel_week_num, first_weekday},
     codcel_workday::codcel_workday,
     codcel_workday_intl::codcel_workday_intl,
-    codcel_year::codcel_year,
-    codcel_year_frac::codcel_year_frac,
+    codcel_year_frac::year_frac_of,
 };
 use crate::date_system::DateSemantics;
 use crate::value::Value;
@@ -278,41 +272,182 @@ pub fn iso_to_time(iso: &str) -> Result<NaiveTime, Box<dyn Error + Send + Sync>>
     Err(format!("Unsupported time format: {iso}").into())
 }
 
-fn map_value_elementwise<F>(value: Value, op: F) -> Result<Value, Box<dyn Error + Send + Sync>>
-where
-    F: Fn(Value) -> Result<Value, Box<dyn Error + Send + Sync>>,
-{
-    match value {
-        Value::VecValue(vec) => {
-            let mut results = Vec::with_capacity(vec.len());
-            for elem in vec {
-                results.push(op(elem)?);
-            }
-            Ok(Value::VecValue(results))
+/// The last number that is a date: 31 December 9999.
+const LAST_DAY: f64 = 2_958_465.0;
+
+/// Added to a day's number to get a day with the same weekday that the calendar has.
+const TEN_THOUSAND_WEEKS: i64 = 70_000;
+
+/// How a function takes a date.
+#[derive(Clone, Copy, PartialEq)]
+enum Takes {
+    /// `YEAR(TRUE)` is the year of day 1.
+    Logicals,
+    /// `EDATE(TRUE,1)` is `#VALUE!`.
+    Dates,
+}
+
+/// A date as a number: a blank cell is day 0, and Excel has no days below it.
+fn serial_of(
+    value: &Value,
+    takes: Takes,
+    value_format: &ValueFormat,
+) -> Result<f64, Box<dyn Error + Send + Sync>> {
+    let dates = value_format.date_semantics();
+    let serial = match value {
+        Value::None
+        | Value::OptionF64(None)
+        | Value::OptionI32(None)
+        | Value::OptionString(None)
+        | Value::OptionBool(None)
+        | Value::OptionTime(None)
+        | Value::OptionChronoDateTime(None) => 0.0,
+        Value::Bool(yes) | Value::OptionBool(Some(yes)) if takes == Takes::Logicals => {
+            f64::from(u8::from(*yes))
         }
-        Value::AreaValue(rows) => {
-            let mut result_rows = Vec::with_capacity(rows.len());
-            for row in rows {
-                let mut result_row = Vec::with_capacity(row.len());
-                for elem in row {
-                    result_row.push(op(elem)?);
-                }
-                result_rows.push(result_row);
-            }
-            Ok(Value::AreaValue(result_rows))
+        Value::F64(number) | Value::OptionF64(Some(number)) => *number,
+        Value::I32(number) | Value::OptionI32(Some(number)) => f64::from(*number),
+        Value::Time(time) | Value::OptionTime(Some(time)) => time_to_excel(time)?,
+        Value::VecValue(list) | Value::OptionVecValue(Some(list)) if !list.is_empty() => {
+            serial_of(&list[0], takes, value_format)?
         }
-        single => op(single),
+        Value::AreaValue(rows) | Value::OptionAreaValue(Some(rows))
+            if rows.first().is_some_and(|row| !row.is_empty()) =>
+        {
+            serial_of(&rows[0][0], takes, value_format)?
+        }
+        other => date_time_to_excel(&other.date_time(value_format)?, dates)?,
+    };
+    if !(0.0..LAST_DAY + 1.0).contains(&serial) {
+        return Err(format!("#NUM! {serial} is not a date").into());
     }
+    Ok(serial)
+}
+
+/// The day a serial number is on.
+fn day_of(
+    serial: f64,
+    value_format: &ValueFormat,
+) -> Result<CalendarDay, Box<dyn Error + Send + Sync>> {
+    let dates = value_format.date_semantics();
+    let date = excel_to_date_time(serial, dates)?;
+    if dates.lotus_1900_bug {
+        Ok(CalendarDay::new(serial.floor() as i64, date))
+    } else {
+        Ok(date.into())
+    }
+}
+
+/// The day of a date, to the nearest second when `YEAR`, `MONTH`, `DAY`, `WEEKDAY` and `DAYS360`
+/// read it: 23:59:59.7 is the next day. `WEEKNUM`, `EDATE` and most others leave the time out.
+fn day_to_the_second(
+    value: &Value,
+    value_format: &ValueFormat,
+) -> Result<CalendarDay, Box<dyn Error + Send + Sync>> {
+    let serial = serial_of(value, Takes::Logicals, value_format)?;
+    let seconds = (serial * 86_400.0 + 0.5).floor();
+    day_of((seconds / 86_400.0).floor(), value_format)
+}
+
+/// A date without its time. Excel's day 0 is 31 December 1899 here.
+fn date_only(
+    value: &Value,
+    value_format: &ValueFormat,
+) -> Result<DateTime<Utc>, Box<dyn Error + Send + Sync>> {
+    let serial = serial_of(value, Takes::Dates, value_format)?;
+    excel_to_date_time(serial.floor(), value_format.date_semantics())
+}
+
+/// A date with the weekday that Excel gives it, for functions that count working days: Excel's
+/// first days of 1900 are one weekday off.
+fn working_date(
+    value: &Value,
+    value_format: &ValueFormat,
+) -> Result<DateTime<Utc>, Box<dyn Error + Send + Sync>> {
+    let day = serial_of(value, Takes::Dates, value_format)?.floor() as i64;
+    excel_to_date_time(
+        (day + TEN_THOUSAND_WEEKS) as f64,
+        value_format.date_semantics(),
+    )
+}
+
+/// The date that a [`working_date`] stands for.
+fn worked_date(
+    date: DateTime<Utc>,
+    value_format: &ValueFormat,
+) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    let dates = value_format.date_semantics();
+    let serial = date_time_to_excel(&date, dates)? - TEN_THOUSAND_WEEKS as f64;
+    if !(0.0..=LAST_DAY).contains(&serial) {
+        return Err(format!("#NUM! {serial} is not a date").into());
+    }
+    // 29 February 1900, which only Excel has.
+    if serial == 60.0 && dates.lotus_1900_bug {
+        return Ok(Value::F64(serial));
+    }
+    Ok(Value::ChronoDateTime(excel_to_date_time(serial, dates)?))
+}
+
+/// The holidays, as [`working_date`]s.
+fn holiday_dates(
+    holidays: Value,
+    value_format: &ValueFormat,
+) -> Result<Option<Vec<DateTime<Utc>>>, Box<dyn Error + Send + Sync>> {
+    let Some(area) = holidays.into_option_area_of_value()? else {
+        return Ok(None);
+    };
+    let given = area
+        .iter()
+        .flatten()
+        .filter(|day| !matches!(day, Value::None));
+    let dates: Vec<_> = given
+        .map(|day| working_date(day, value_format))
+        .collect::<Result<_, _>>()?;
+    Ok((!dates.is_empty()).then_some(dates))
+}
+
+/// `EDATE`, or `EOMONTH` with `ends`.
+fn months_later(
+    start_date: &Value,
+    months: &Value,
+    ends: bool,
+    value_format: &ValueFormat,
+) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    let dates = value_format.date_semantics();
+    let start = date_only(start_date, value_format)?;
+    let months = months.i32(value_format)?;
+    // Day 0 is in January 1900, the day before its first.
+    let is_day_0 = start.year() == 1899;
+    // Day 60 is 29 February, which the calendar has as the 28th.
+    let is_day_60 = dates.lotus_1900_bug && serial_of(start_date, Takes::Dates, value_format)?.floor() == 60.0;
+    let (from, months) = if is_day_0 {
+        (start + Duration::days(1), months)
+    } else if is_day_60 {
+        (start - Duration::days(30), months.saturating_add(1))
+    } else {
+        (start, months)
+    };
+    let date = if ends {
+        codcel_eo_month(from, months)?
+    } else {
+        codcel_e_date(from, months)?
+    };
+    if date.year() < 1900 {
+        return Err("#NUM! the date is before 1900".into());
+    }
+    let serial = date_time_to_excel(&date, dates)? - f64::from(u8::from(is_day_0 && !ends));
+    if serial > LAST_DAY {
+        return Err("#NUM! the date is after 9999".into());
+    }
+    Ok(Value::ChronoDateTime(excel_to_date_time(serial, dates)?))
 }
 
 pub fn year(
     date_time: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    map_value_elementwise(date_time, |v| {
-        Ok(Value::I32(codcel_year(date_to_the_second(
-            v.date_time(value_format)?,
-        ))?))
+    map_args([date_time], |[date]| {
+        Ok(Value::I32(day_to_the_second(&date, value_format)?.year))
     })
 }
 
@@ -320,10 +455,9 @@ pub fn month(
     date_time: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    map_value_elementwise(date_time, |v| {
-        Ok(Value::I32(codcel_month(date_to_the_second(
-            v.date_time(value_format)?,
-        ))?))
+    map_args([date_time], |[date]| {
+        let day = day_to_the_second(&date, value_format)?;
+        Ok(Value::I32(day.month as i32))
     })
 }
 
@@ -331,23 +465,10 @@ pub fn day(
     date_time: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    map_value_elementwise(date_time, |v| {
-        Ok(Value::I32(codcel_day(date_to_the_second(
-            v.date_time(value_format)?,
-        ))?))
+    map_args([date_time], |[date]| {
+        let day = day_to_the_second(&date, value_format)?;
+        Ok(Value::I32(day.day as i32))
     })
-}
-
-/// The date on its own, as `EDATE`, `EOMONTH` and `WORKDAY` return it.
-fn without_time(date: DateTime<Utc>) -> DateTime<Utc> {
-    date.date_naive().and_time(NaiveTime::MIN).and_utc()
-}
-
-/// The date to the nearest second, as `YEAR`, `MONTH`, `DAY`, `WEEKDAY` and `DAYS360` read it:
-/// 23:59:59.7 is the next day. `WEEKNUM`, `EDATE` and most others leave the time out instead.
-fn date_to_the_second(date: DateTime<Utc>) -> DateTime<Utc> {
-    let rounded = date + Duration::milliseconds(500);
-    rounded.with_nanosecond(0).unwrap_or(rounded)
 }
 
 /// The time to the nearest second, as `HOUR`, `MINUTE` and `SECOND` read it: 12:14:59.7 is 12:15:00.
@@ -356,14 +477,26 @@ fn to_the_second(time: NaiveTime) -> NaiveTime {
     rounded.with_nanosecond(0).unwrap_or(rounded)
 }
 
+/// The time of a blank cell, a number, a date or a text.
+fn time_of(
+    value: &Value,
+    value_format: &ValueFormat,
+) -> Result<NaiveTime, Box<dyn Error + Send + Sync>> {
+    let time = match value {
+        Value::None | Value::Bool(_) | Value::F64(_) | Value::I32(_) => {
+            excel_to_time(serial_of(value, Takes::Logicals, value_format)?)?
+        }
+        other => other.time(value_format)?,
+    };
+    Ok(to_the_second(time))
+}
+
 pub fn hour(
     time: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    map_value_elementwise(time, |v| {
-        Ok(Value::I32(codcel_hour(to_the_second(
-            v.time(value_format)?,
-        ))?))
+    map_args([time], |[time]| {
+        Ok(Value::I32(codcel_hour(time_of(&time, value_format)?)?))
     })
 }
 
@@ -371,10 +504,8 @@ pub fn minute(
     time: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    map_value_elementwise(time, |v| {
-        Ok(Value::I32(codcel_minute(to_the_second(
-            v.time(value_format)?,
-        ))?))
+    map_args([time], |[time]| {
+        Ok(Value::I32(codcel_minute(time_of(&time, value_format)?)?))
     })
 }
 
@@ -382,11 +513,20 @@ pub fn second(
     time: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    map_value_elementwise(time, |v| {
-        Ok(Value::I32(codcel_second(to_the_second(
-            v.time(value_format)?,
-        ))?))
+    map_args([time], |[time]| {
+        Ok(Value::I32(codcel_second(time_of(&time, value_format)?)?))
     })
+}
+
+/// An argument of `DATE` or `TIME`, rounded down: -0.5 is -1, and a blank cell is 0.
+fn whole_number(
+    value: &Value,
+    value_format: &ValueFormat,
+) -> Result<i32, Box<dyn Error + Send + Sync>> {
+    match value {
+        Value::None => Ok(0),
+        other => Ok(other.f64(value_format)?.floor() as i32),
+    }
 }
 
 pub fn date(
@@ -397,9 +537,13 @@ pub fn date(
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     // A list or area gives the result for each cell, not for its first.
     crate::area::map_args([year, month, day], |[year, month, day]| {
-        let year = year.i32(value_format)?;
-        let month = month.i32(value_format)?;
-        let day = day.i32(value_format)?;
+        let year = whole_number(&year, value_format)?;
+        let month = whole_number(&month, value_format)?;
+        let day = whole_number(&day, value_format)?;
+        let dates = value_format.date_semantics();
+        if dates.lotus_1900_bug && date_number(year, month, day)? == 60 {
+            return Ok(Value::F64(60.0));
+        }
         Ok(Value::ChronoDateTime(codcel_date(year, month, day)?))
     })
 }
@@ -412,9 +556,9 @@ pub fn time(
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     // A list or area gives the result for each cell, not for its first.
     crate::area::map_args([hours, minutes, seconds], |[hours, minutes, seconds]| {
-        let hours = hours.i32(value_format)?;
-        let minutes = minutes.i32(value_format)?;
-        let seconds = seconds.i32(value_format)?;
+        let hours = whole_number(&hours, value_format)?;
+        let minutes = whole_number(&minutes, value_format)?;
+        let seconds = whole_number(&seconds, value_format)?;
         Ok(Value::Time(codcel_time(hours, minutes, seconds)?))
     })
 }
@@ -429,10 +573,11 @@ pub fn date_dif(
     crate::area::map_args(
         [start_date, end_date, unit],
         |[start_date, end_date, unit]| {
-            let start_date = start_date.date_time(value_format)?;
-            let end_date = end_date.date_time(value_format)?;
+            let start = serial_of(&start_date, Takes::Logicals, value_format)?;
+            let end = serial_of(&end_date, Takes::Logicals, value_format)?;
             let unit = unit.string(value_format)?;
-            Ok(Value::I32(codcel_date_dif(start_date, end_date, unit)?))
+            let (start, end) = (day_of(start, value_format)?, day_of(end, value_format)?);
+            Ok(Value::I32(date_dif_of(start, end, &unit)?))
         },
     )
 }
@@ -451,9 +596,13 @@ pub fn week_day(
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     // A list or area gives the result for each cell, not for its first.
     crate::area::map_args([date_time, return_type], |[date_time, return_type]| {
-        let date_time = date_to_the_second(date_time.date_time(value_format)?);
+        let day = day_to_the_second(&date_time, value_format)?;
         let return_type = return_type.option_i32(value_format)?;
-        Ok(Value::I32(codcel_week_day(date_time, return_type)?))
+        // Excel's first days of 1900 are one weekday off.
+        let dates = value_format.date_semantics();
+        let number = if dates.lotus_1900_bug { day.number } else { day.number - 1 };
+        let same = excel_to_date_time((number + TEN_THOUSAND_WEEKS) as f64, dates)?;
+        Ok(Value::I32(codcel_week_day(same, return_type)?))
     })
 }
 
@@ -464,10 +613,30 @@ pub fn week_num(
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     // A list or area gives the result for each cell, not for its first.
     crate::area::map_args([date_time, return_type], |[date_time, return_type]| {
-        let date_time = date_time.date_time(value_format)?;
+        let date = date_only(&date_time, value_format)?;
         let return_type = return_type.option_i32(value_format)?;
-        Ok(Value::I32(codcel_week_num(date_time, return_type)?))
+        let number = serial_of(&date_time, Takes::Dates, value_format)?.floor() as i64;
+        if number > 366 || !value_format.date_semantics().lotus_1900_bug {
+            return Ok(Value::I32(codcel_week_num(date, return_type)?));
+        }
+        // 1 January 1900 is a Sunday in Excel, and that year has 366 days.
+        Ok(Value::I32(match first_weekday(return_type)? {
+            Some(first) => week_of_year(number - 1, 0, first),
+            None if number > 60 => codcel_week_num(date, return_type)?,
+            None => first_iso_weeks(number),
+        }))
     })
+}
+
+/// The ISO week of one of Excel's first 60 days, in which 1 January 1900 is a Sunday.
+fn first_iso_weeks(number: i64) -> i32 {
+    // The week is that of its Thursday.
+    let thursday = number + 3 - (number + 5) % 7;
+    if thursday < 1 {
+        52
+    } else {
+        ((thursday - 1) / 7 + 1) as i32
+    }
 }
 
 pub fn iso_week_num(
@@ -476,8 +645,14 @@ pub fn iso_week_num(
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     // A list or area gives the result for each cell, not for its first.
     crate::area::map_args([date_time], |[date_time]| {
-        let date_time = date_time.date_time(value_format)?;
-        Ok(Value::I32(codcel_iso_week_num(date_time)?))
+        let serial = serial_of(&date_time, Takes::Logicals, value_format)?;
+        let dates = value_format.date_semantics();
+        if serial < 61.0 && dates.lotus_1900_bug {
+            return Ok(Value::I32(first_iso_weeks(serial.floor() as i64)));
+        }
+        Ok(Value::I32(codcel_iso_week_num(excel_to_date_time(
+            serial, dates,
+        )?)?))
     })
 }
 
@@ -715,7 +890,11 @@ pub fn days(
     start_date: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_datetime_datetime_to_int(end_date, start_date, value_format, "DAYS", codcel_days)
+    map_args([end_date, start_date], |[end_date, start_date]| {
+        let end = serial_of(&end_date, Takes::Logicals, value_format)?.floor();
+        let start = serial_of(&start_date, Takes::Logicals, value_format)?.floor();
+        Ok(Value::I32((end - start) as i32))
+    })
 }
 
 pub fn days_360(
@@ -724,14 +903,13 @@ pub fn days_360(
     use_european_method: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_datetime_datetime_opt_bool_to_int(
-        start_date,
-        end_date,
-        use_european_method,
-        value_format,
-        "DAYS360",
-        |start, end, european| {
-            codcel_days_360(date_to_the_second(start), date_to_the_second(end), european)
+    map_args(
+        [start_date, end_date, use_european_method],
+        |[start_date, end_date, european]| {
+            let start = day_to_the_second(&start_date, value_format)?;
+            let end = day_to_the_second(&end_date, value_format)?;
+            let european = european.option_bool(value_format)?.unwrap_or(false);
+            Ok(Value::I32(days_360_between(start, end, european)))
         },
     )
 }
@@ -747,26 +925,9 @@ pub fn networkdays(
             networkdays(start_date, end_date, holidays.clone(), value_format)
         });
     }
-    let start = start_date.date_time(value_format)?;
-    let end = end_date.date_time(value_format)?;
-    let hols = match holidays.into_option_area_of_value()? {
-        None => None,
-        Some(area) => {
-            let mut dates = Vec::new();
-            for row in area {
-                for val in row {
-                    if !matches!(val, Value::None) {
-                        dates.push(val.date_time(value_format)?);
-                    }
-                }
-            }
-            if dates.is_empty() {
-                None
-            } else {
-                Some(dates)
-            }
-        }
-    };
+    let start = working_date(&start_date, value_format)?;
+    let end = working_date(&end_date, value_format)?;
+    let hols = holiday_dates(holidays, value_format)?;
     Ok(Value::I32(codcel_networkdays(start, end, hols)?))
 }
 
@@ -791,8 +952,8 @@ pub fn networkdays_intl(
             },
         );
     }
-    let start = start_date.date_time(value_format)?;
-    let end = end_date.date_time(value_format)?;
+    let start = working_date(&start_date, value_format)?;
+    let end = working_date(&end_date, value_format)?;
 
     // A one-cell range holding an error is that error (a blank one stays a range: it is 0, #NUM!,
     // while an omitted weekend is 1).
@@ -812,24 +973,7 @@ pub fn networkdays_intl(
         }
     };
 
-    let hols = match holidays.into_option_area_of_value()? {
-        None => None,
-        Some(area) => {
-            let mut dates = Vec::new();
-            for row in area {
-                for val in row {
-                    if !matches!(val, Value::None) {
-                        dates.push(val.date_time(value_format)?);
-                    }
-                }
-            }
-            if dates.is_empty() {
-                None
-            } else {
-                Some(dates)
-            }
-        }
-    };
+    let hols = holiday_dates(holidays, value_format)?;
     Ok(Value::I32(codcel_networkdays_intl(
         start,
         end,
@@ -849,27 +993,10 @@ pub fn workday(
             workday(start_date, days, holidays.clone(), value_format)
         });
     }
-    let start = without_time(start_date.date_time(value_format)?);
+    let start = working_date(&start_date, value_format)?;
     let d = days.i32(value_format)?;
-    let hols = match holidays.into_option_area_of_value()? {
-        None => None,
-        Some(area) => {
-            let mut dates = Vec::new();
-            for row in area {
-                for val in row {
-                    if !matches!(val, Value::None) {
-                        dates.push(val.date_time(value_format)?);
-                    }
-                }
-            }
-            if dates.is_empty() {
-                None
-            } else {
-                Some(dates)
-            }
-        }
-    };
-    Ok(Value::ChronoDateTime(codcel_workday(start, d, hols)?))
+    let hols = holiday_dates(holidays, value_format)?;
+    worked_date(codcel_workday(start, d, hols)?, value_format)
 }
 
 pub fn workday_intl(
@@ -884,12 +1011,12 @@ pub fn workday_intl(
             workday_intl(start_date, days, weekend, holidays.clone(), value_format)
         });
     }
-    let start = without_time(start_date.date_time(value_format)?);
+    let start = working_date(&start_date, value_format)?;
     let d = days.i32(value_format)?;
     // Excel returns the start date for 0 days without reading the weekend
     // (=WORKDAY.INTL(DATE(2024,3,1), 0, 0) is 2024-03-01).
     if d == 0 {
-        return Ok(Value::ChronoDateTime(start));
+        return worked_date(start, value_format);
     }
 
     // A one-cell range holding an error is that error (a blank one stays a range: it is 0, #NUM!,
@@ -910,30 +1037,11 @@ pub fn workday_intl(
         }
     };
 
-    let hols = match holidays.into_option_area_of_value()? {
-        None => None,
-        Some(area) => {
-            let mut dates = Vec::new();
-            for row in area {
-                for val in row {
-                    if !matches!(val, Value::None) {
-                        dates.push(val.date_time(value_format)?);
-                    }
-                }
-            }
-            if dates.is_empty() {
-                None
-            } else {
-                Some(dates)
-            }
-        }
-    };
-    Ok(Value::ChronoDateTime(codcel_workday_intl(
-        start,
-        d,
-        weekend_mask,
-        hols,
-    )?))
+    let hols = holiday_dates(holidays, value_format)?;
+    worked_date(
+        codcel_workday_intl(start, d, weekend_mask, hols)?,
+        value_format,
+    )
 }
 
 pub fn e_date(
@@ -942,14 +1050,8 @@ pub fn e_date(
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     // A list or area gives the result for each cell, not for its first.
-    crate::area::map_args([start_date, months], |[start_date, months]| {
-        let start_date = start_date.date_time(value_format)?;
-        let months = months.i32(value_format)?;
-
-        Ok(Value::ChronoDateTime(codcel_e_date(
-            without_time(start_date),
-            months,
-        )?))
+    map_args([start_date, months], |[start_date, months]| {
+        months_later(&start_date, &months, false, value_format)
     })
 }
 
@@ -959,14 +1061,8 @@ pub fn eo_month(
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     // A list or area gives the result for each cell, not for its first.
-    crate::area::map_args([start_date, months], |[start_date, months]| {
-        let start_date = start_date.date_time(value_format)?;
-        let months = months.i32(value_format)?;
-
-        Ok(Value::ChronoDateTime(codcel_eo_month(
-            without_time(start_date),
-            months,
-        )?))
+    map_args([start_date, months], |[start_date, months]| {
+        months_later(&start_date, &months, true, value_format)
     })
 }
 
@@ -980,11 +1076,11 @@ pub fn year_frac(
     crate::area::map_args(
         [start_date, end_date, basis],
         |[start_date, end_date, basis]| {
-            let start_date = start_date.date_time(value_format)?;
-            let end_date = end_date.date_time(value_format)?;
+            let start = serial_of(&start_date, Takes::Dates, value_format)?;
+            let end = serial_of(&end_date, Takes::Dates, value_format)?;
+            let (start, end) = (day_of(start, value_format)?, day_of(end, value_format)?);
             let basis = basis.option_i32(value_format)?;
-
-            Ok(Value::F64(codcel_year_frac(start_date, end_date, basis)?))
+            Ok(Value::F64(year_frac_of(start, end, basis)?))
         },
     )
 }
@@ -1266,5 +1362,72 @@ mod tests {
             apart.unwrap(),
             Value::VecValue(vec![Value::I32(394), Value::I32(350), Value::I32(43)])
         );
+    }
+
+    /// Excel's own results for formulas with blanks, the first days of 1900, ends of months and
+    /// other dates: the formula, what is in the place of `?` and `#`, and the result.
+    #[test]
+    fn dates_are_as_in_excel() {
+        let grid = include_str!("date_and_time/data/dates_in_excel.tsv");
+        let f = ValueFormat::default();
+        let given = |text: &str| match text {
+            "blank" => Value::None,
+            "TRUE" | "FALSE" => Value::Bool(text == "TRUE"),
+            "\"\"" => Value::String(String::new()),
+            number => Value::F64(number.parse().expect("a number")),
+        };
+        let mut wrong = Vec::new();
+        for line in grid.lines() {
+            let parts: Vec<&str> = line.split('\t').collect();
+            let (formula, expected) = (parts[0], parts[3]);
+            let (name, rest) = formula.split_once('(').expect("a formula");
+            let args: Vec<Value> = rest
+                .trim_end_matches(')')
+                .split(',')
+                .map(|arg| match arg {
+                    "?" => given(parts[1]),
+                    "#" => given(parts[2]),
+                    text if text.starts_with('"') => Value::String(text.trim_matches('"').to_string()),
+                    other => given(other),
+                })
+                .collect();
+            let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::None);
+            let result = match name {
+                "YEAR" => year(arg(0), &f),
+                "MONTH" => month(arg(0), &f),
+                "DAY" => day(arg(0), &f),
+                "WEEKDAY" => week_day(arg(0), arg(1), &f),
+                "WEEKNUM" => week_num(arg(0), arg(1), &f),
+                "ISOWEEKNUM" => iso_week_num(arg(0), &f),
+                "HOUR" => hour(arg(0), &f),
+                "MINUTE" => minute(arg(0), &f),
+                "SECOND" => second(arg(0), &f),
+                "EDATE" => e_date(arg(0), arg(1), &f),
+                "EOMONTH" => eo_month(arg(0), arg(1), &f),
+                "WORKDAY" => workday(arg(0), arg(1), arg(2), &f),
+                "WORKDAY.INTL" => workday_intl(arg(0), arg(1), arg(2), arg(3), &f),
+                "DAYS" => days(arg(0), arg(1), &f),
+                "DAYS360" => days_360(arg(0), arg(1), arg(2), &f),
+                "DATE" => date(arg(0), arg(1), arg(2), &f),
+                "TIME" => time(arg(0), arg(1), arg(2), &f),
+                "DATEDIF" => date_dif(arg(0), arg(1), arg(2), &f),
+                "NETWORKDAYS" => networkdays(arg(0), arg(1), arg(2), &f),
+                "NETWORKDAYS.INTL" => networkdays_intl(arg(0), arg(1), arg(2), arg(3), &f),
+                "YEARFRAC" => year_frac(arg(0), arg(1), arg(2), &f),
+                other => panic!("{other}"),
+            };
+            let result = match result.and_then(|value| value.f64(&f)) {
+                Ok(number) => number.to_string(),
+                Err(e) => ExcelError::from_err(e.as_ref()).display().to_string(),
+            };
+            let is_same = match (result.parse::<f64>(), expected.parse::<f64>()) {
+                (Ok(a), Ok(b)) => (a - b).abs() < 1e-9 * b.abs().max(1.0),
+                _ => result == expected,
+            };
+            if !is_same {
+                wrong.push(format!("{formula} {} {}: {result}, Excel {expected}", parts[1], parts[2]));
+            }
+        }
+        assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));
     }
 }

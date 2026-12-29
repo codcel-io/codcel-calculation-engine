@@ -42,11 +42,14 @@ pub fn codcel_fixed(
     };
 
     // Format the number with the specified number of decimal places
-    let mut formatted_number = format!(
-        "{:.precision$}",
-        number,
-        precision = decimal_places as usize
-    );
+    let (whole, decimals) = crate::number_text::rounded(number, 0, decimal_places as usize);
+    let is_zero = whole.is_empty() && decimals.bytes().all(|digit| digit == b'0');
+    let mut formatted_number = if number < 0.0 && !is_zero { "-" } else { "" }.to_string();
+    formatted_number.push_str(if whole.is_empty() { "0" } else { &whole });
+    if !decimals.is_empty() {
+        formatted_number.push('.');
+        formatted_number.push_str(&decimals);
+    }
     if decimal_separator != "." {
         formatted_number = formatted_number.replace(".", decimal_separator);
     }

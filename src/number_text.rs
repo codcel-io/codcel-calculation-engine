@@ -82,6 +82,38 @@ fn digits_of(value: f64, count: usize) -> (String, i32) {
     )
 }
 
+/// The digits of a number before and after its point, rounded half away from zero to `decimals` as
+/// Excel does: on the 15 digits it shows. `power` times ten is taken first: 2 for a percentage. The
+/// digits before the point are none for a number below 1.
+pub(crate) fn rounded(value: f64, power: i32, decimals: usize) -> (String, String) {
+    let (digits, exponent) = digits_of(value, 15);
+    let mut digits: Vec<u8> = digits.bytes().collect();
+    let mut before = exponent + power + 1;
+    if before < 0 {
+        digits.splice(0..0, std::iter::repeat_n(b'0', before.unsigned_abs() as usize));
+        before = 0;
+    }
+    let mut before = before as usize;
+    let kept = before + decimals;
+    let up = digits.get(kept).is_some_and(|digit| *digit >= b'5');
+    digits.resize(kept, b'0');
+    if up {
+        match digits.iter().rposition(|digit| *digit != b'9') {
+            Some(at) => {
+                digits[at] += 1;
+                digits[at + 1..].fill(b'0');
+            }
+            None => {
+                digits.fill(b'0');
+                digits.insert(0, b'1');
+                before += 1;
+            }
+        }
+    }
+    let text = |part: &[u8]| part.iter().map(|digit| char::from(*digit)).collect::<String>();
+    (text(&digits[..before]).trim_start_matches('0').to_string(), text(&digits[before..]))
+}
+
 fn plain(digits: &str, exponent: i32) -> String {
     let Ok(before) = usize::try_from(exponent + 1) else {
         return format!("0.{}{digits}", "0".repeat((-exponent - 1) as usize));

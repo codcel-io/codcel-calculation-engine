@@ -30,6 +30,32 @@ SPDX-License-Identifier: MIT OR Apache-2.0
   case in `TEXTAFTER`), a negative instance was an error, ignoring case gave the text in lower
   case, and a delimiter that is not there gave an empty text instead of `#N/A`. Several
   delimiters, `{"-","/"}`, are now one argument: the text is cut at any of them.
+- `TEXT` follows Excel for numbers, checked against a grid of 3,400 results Excel calculated:
+  - Halves are rounded away from zero on 15 digits: `TEXT(2.5,"0")` is `3`, not `2`, and `TEXT(1.005,"0.00")`
+    is `1.01`. `FIXED` too.
+  - A negative number that rounds to zero has no minus sign.
+  - Conditions of sections count: `[>100]0;0.00`.
+  - Commas after the decimals scale: `0.00,,"M"`.
+  - Places that `#` leaves empty are empty in formats such as `###-##`, and `?` is a space after the point.
+  - Fractions are the ones Excel picks: 0.0625 in `# ?/?` is `0`.
+  - A date before 1900 or after 9999 is an error. A large one stopped the program.
+- The date functions follow Excel, checked against 5,000 results Excel calculated
+  (`src/date_and_time/data/dates_in_excel.tsv`):
+  - `WEEKNUM` gave the ISO week, or one more, for all types: about half of its results were wrong. Without a
+    `return_type`, weeks start on Sunday, and the week with 1 January is the first.
+  - `WEEKDAY` with a `return_type` from 13 to 17 gave another day.
+  - `DAYS360` takes the last day of February as the 30th at the start (US method).
+  - `DATEDIF` in years compared the days of the year, which are one off after February in a leap year, and `"yd"`
+    counted a 29 February that the year of the start date doesn't have.
+  - `DATE` adds 1900 to a year before 1900 (`DATE(24,1,1)` is 1924), rounds down, and gives `#NUM!` before 1900.
+  - `TIME` below 0, or with a part above 32767, is `#NUM!`. A negative time came back as one of the day before.
+  - `YEARFRAC` leaves out the time of day.
+  - A blank cell is day 0 (`YEAR` 1900, `MONTH` 1, `DAY` 0) in all date functions. It was an error. A logical value is a
+    number where Excel takes it, and a number below 0 is `#NUM!`.
+  - Days before 1 March 1900 have the weekday Excel gives them.
+  - `YEAR`, `MONTH`, `DAY`, `HOUR`, `MINUTE` and `SECOND` of a range give an error only in the cells that have one.
+- `TEXT` of a text uses the section with `@`: `TEXT("x","""is ""@")` is `is x`. It was an error, also with `"@"` alone. A
+  logical value is `TRUE` or `FALSE` in every format, and a blank cell is `0` with `"@"`.
 - `YEAR`, `MONTH`, `DAY`, `WEEKDAY`, `DAYS360` and `TEXT` round to the nearest second, as Excel
   does: half a second or less before midnight is the next day. `TEXT` gave 24:00:00 there.
 - `LARGE`, `SMALL`, `RANK`, `RANK.EQ`, `RANK.AVG`, `PERCENTILE`, `QUARTILE` (and their `.INC` and

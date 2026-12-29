@@ -4,7 +4,9 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
-use chrono::{DateTime, Datelike, Utc};
+use super::calendar_day::CalendarDay;
+use super::is_leap_year::is_leap_year;
+use chrono::{DateTime, Utc};
 use std::error::Error;
 
 /// Excel-compatible `DAYS360` that calculates days between two dates using a 30-day month basis.
@@ -17,41 +19,39 @@ pub fn codcel_days_360(
     end_date: DateTime<Utc>,
     use_european_method: Option<bool>,
 ) -> Result<i32, Box<dyn Error + Send + Sync>> {
-    let use_european_method = use_european_method.unwrap_or(false);
+    let european = use_european_method.unwrap_or(false);
+    Ok(days_360_between(
+        start_date.into(),
+        end_date.into(),
+        european,
+    ))
+}
 
-    let start_day = start_date.day();
-    let start_month = start_date.month();
-    let start_year = start_date.year();
-
-    let end_day = end_date.day();
-    let end_month = end_date.month();
-    let end_year = end_date.year();
-
-    let start_day_30 = if use_european_method {
-        start_day.min(30)
-    } else if start_day == 31 {
-        30
+pub(crate) fn days_360_between(start: CalendarDay, end: CalendarDay, european: bool) -> i32 {
+    let (mut start_day, mut end_day) = (start.day as i32, end.day as i32);
+    if european {
+        (start_day, end_day) = (start_day.min(30), end_day.min(30));
     } else {
-        start_day
-    };
-
-    let mut end_day_30 = if use_european_method {
-        end_day.min(30)
-    } else if end_day == 31 && start_day_30 == 30 {
-        30
-    } else {
-        end_day
-    };
-
-    if use_european_method && start_day_30 == 30 && end_day == 31 {
-        end_day_30 = 30;
+        // The last day of February counts as the 30th at the start.
+        let is_february = start.month == 2 && start_day == last_day_of_february(start.year);
+        if start_day == 31 || is_february {
+            start_day = 30;
+        }
+        if end_day == 31 && start_day == 30 {
+            end_day = 30;
+        }
     }
+    (end.year - start.year) * 360 + (end.month as i32 - start.month as i32) * 30 + end_day
+        - start_day
+}
 
-    let days360 = (end_year - start_year) * 360
-        + (end_month as i32 - start_month as i32) * 30
-        + (end_day_30 as i32 - start_day_30 as i32);
-
-    Ok(days360)
+/// As Excel has it, with a 29 February 1900.
+fn last_day_of_february(year: i32) -> i32 {
+    if is_leap_year(year) || year == 1900 {
+        29
+    } else {
+        28
+    }
 }
 
 #[cfg(test)]
