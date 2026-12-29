@@ -26,6 +26,8 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 
 ### Fixed
 
+- A blank cell as the criterion of `COUNTIF`, `SUMIF`, `AVERAGEIF` and the `…IFS` functions is the number 0, as in Excel.
+  It found blank cells.
 - `TEXTAFTER` and `TEXTBEFORE` follow Excel. `match_mode` was the wrong way round (0 ignored
   case in `TEXTAFTER`), a negative instance was an error, ignoring case gave the text in lower
   case, and a delimiter that is not there gave an empty text instead of `#N/A`. Several

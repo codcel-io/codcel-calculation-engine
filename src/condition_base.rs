@@ -673,6 +673,20 @@ mod tests {
     }
 
     #[test]
+    fn a_blank_cell_as_the_condition_is_zero() {
+        // Excel, with 0, 1 and a blank cell: COUNTIF(A1:A3,Z1) is 1, and so is COUNTIF(A1:A3,"").
+        let format = create_value_format();
+        let cells = || Value::VecValue(vec![Value::F64(0.0), Value::F64(1.0), Value::None, Value::None]);
+        let count = |condition: Value| count_if(cells(), condition, &format).unwrap().f64(&format).unwrap();
+        for blank in [Value::None, Value::OptionF64(None), Value::OptionString(None)] {
+            assert_eq!(count(blank.clone()), 1.0);
+            let counted = count_ifs(Value::VecValue(vec![cells(), blank]), &format).unwrap();
+            assert_eq!(counted.f64(&format).unwrap(), 1.0);
+        }
+        assert_eq!(count(Value::String(String::new())), 2.0);
+    }
+
+    #[test]
     fn same_size_compares_the_number_of_cells() {
         let column = ones_column;
         assert!(same_size(0, column(3), &[column(3), column(3)]).is_ok());

@@ -212,9 +212,11 @@ impl Criterion {
 }
 
 /// `condition` with an error in it as its text, so that `COUNTIF(A1:A9,#N/A)` counts the cells with
-/// that error, as in Excel, where another function would fail.
+/// that error, as in Excel, where another function would fail. A blank cell as the condition is the
+/// number 0: `COUNTIF(A1:A9,Z1)` counts zeros, not the blank cells that `COUNTIF(A1:A9,"")` counts.
 pub(crate) fn readable_condition(condition: Value) -> Value {
     match condition {
+        blank if blank.is_none() => Value::F64(0.0),
         Value::Error(error) => Value::String(error.display().to_string()),
         Value::F64(number) if number.is_nan() => readable_condition(Value::Error(ExcelError::Na)),
         Value::VecValue(cells) => {
