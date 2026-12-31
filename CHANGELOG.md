@@ -26,6 +26,9 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 
 ### Fixed
 
+- `FREQUENCY` takes bins in any order, as Excel does, and counts nothing in a repeated one, so
+  `SUM(--(FREQUENCY(A1:A9,A1:A9)>0))` is the number of different values. Without numbers in the data the counts are 0,
+  and without any in the bins there is one bin of 0. Both were errors.
 - `ISNUMBER` of a date or a time is TRUE, as in Excel. It was FALSE.
 - A blank cell as the criterion of `COUNTIF`, `SUMIF`, `AVERAGEIF` and the `…IFS` functions is the number 0, as in Excel.
   It found blank cells.

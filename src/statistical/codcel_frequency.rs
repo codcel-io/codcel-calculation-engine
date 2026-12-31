@@ -4,41 +4,40 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
+use std::cmp::Ordering;
 use std::error::Error;
 
 /// Excel-compatible `FREQUENCY` that calculates how often values occur within a range of values.
 /// - `data_array`: an array of values for which to count frequencies.
-/// - `bins_array`: an array of intervals (bins) into which to group the values.
+/// - `bins_array`: an array of intervals (bins) into which to group the values, in any order.
 ///
 /// Returns a vertical array of frequencies, with one more element than the bins array
-/// (the last element counts values greater than the highest bin),
-/// or an error when either array is empty.
+/// (the last element counts values greater than the highest bin).
+///
+/// A value is counted in the smallest bin that is not below it. The counts are in the order of the
+/// bins, and a bin that is there more than once has its count the first time and 0 after that, so
+/// `SUM(--(FREQUENCY(A1:A9,A1:A9)>0))` counts the different values. Without data the counts are 0,
+/// and no bins are one bin of 0.
 pub fn codcel_frequency(
     data_array: Vec<f64>,
-    bins_array: Vec<f64>,
+    mut bins_array: Vec<f64>,
 ) -> Result<Vec<i32>, Box<dyn Error + Send + Sync>> {
-    if data_array.is_empty() {
-        return Err("FREQUENCY: data_array must not be empty.".into());
-    }
     if bins_array.is_empty() {
-        return Err("FREQUENCY: bins_array must not be empty.".into());
+        bins_array.push(0.0);
     }
+
+    // The places of the bins from the lowest to the highest. The sort keeps the order of equal ones.
+    let mut sorted: Vec<usize> = (0..bins_array.len()).collect();
+    sorted.sort_by(|&a, &b| {
+        bins_array[a]
+            .partial_cmp(&bins_array[b])
+            .unwrap_or(Ordering::Equal)
+    });
 
     let mut frequency = vec![0; bins_array.len() + 1]; // +1 for values above the highest bin
-
-    for &value in &data_array {
-        let mut added = false;
-        for (i, &bin) in bins_array.iter().enumerate() {
-            if value <= bin {
-                frequency[i] += 1;
-                added = true;
-                break;
-            }
-        }
-        if !added {
-            // Value falls above the highest bin
-            frequency[bins_array.len()] += 1;
-        }
+    for value in data_array {
+        let place = sorted.partition_point(|&bin| bins_array[bin] < value);
+        frequency[sorted.get(place).copied().unwrap_or(bins_array.len())] += 1;
     }
 
     Ok(frequency)
@@ -92,22 +91,42 @@ mod tests {
         assert_eq!(result, vec![3, 3, 3, 2]); // 3 values <= -3, 3 values <= 0 but > -3, 3 values <= 3 but > 0, 2 values > 3
     }
 
+    /// Results of Excel, with bins that are not in order or are there more than once.
+    #[test]
+    fn test_frequency_with_unsorted_bins() {
+        let one_to_six = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0];
+        let values = [4.0, 7.0, 4.0, 2.0, 9.0, 7.0, 4.0, 12.0];
+        let cases: [(&[f64], &[f64], &[i32]); 6] = [
+            (&one_to_six, &[4.0, 2.0], &[2, 2, 2]),
+            (&one_to_six, &[2.0, 4.0, 2.0], &[2, 2, 0, 2]),
+            (&one_to_six, &[4.0, 2.0, 4.0, 2.0], &[2, 2, 0, 0, 2]),
+            (&[1.0, 1.0, 2.0], &[1.0, 1.0, 2.0, 2.0], &[2, 0, 1, 0, 0]),
+            (&[-1.0, 0.0, 1.0], &[0.0, -1.0], &[1, 1, 1]),
+            (&values, &values, &[3, 2, 0, 1, 1, 0, 0, 1, 0]),
+        ];
+        for (data, bins, expected) in cases {
+            assert_eq!(
+                codcel_frequency(data.to_vec(), bins.to_vec()).unwrap(),
+                expected,
+                "{data:?} in {bins:?}"
+            );
+        }
+    }
+
     #[test]
     fn test_frequency_empty_data_array() {
-        // Empty data_array should return an error
-        let data_array: Vec<f64> = vec![];
-        let bins_array = vec![5.0, 10.0];
-        let result = codcel_frequency(data_array, bins_array);
-        assert!(result.is_err());
+        assert_eq!(
+            codcel_frequency(vec![], vec![5.0, 10.0]).unwrap(),
+            vec![0, 0, 0]
+        );
     }
 
     #[test]
     fn test_frequency_empty_bins_array() {
-        // Empty bins_array should return an error
-        let data_array = vec![1.0, 2.0, 3.0, 4.0, 5.0];
-        let bins_array: Vec<f64> = vec![];
-        let result = codcel_frequency(data_array, bins_array);
-        assert!(result.is_err());
+        // As one bin of 0.
+        let data_array = vec![-2.0, -1.0, 0.0, 1.0, 5.0];
+        assert_eq!(codcel_frequency(data_array, vec![]).unwrap(), vec![3, 2]);
+        assert_eq!(codcel_frequency(vec![], vec![]).unwrap(), vec![0, 0]);
     }
 
     #[test]
