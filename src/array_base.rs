@@ -6,7 +6,7 @@
 
 use crate::area::{is_several, map_args};
 use crate::codcel_information;
-use crate::excel_error::{coercion_error, is_error};
+use crate::excel_error::{coercion_error, is_error, ExcelError};
 use crate::information::codcel_cell::codcel_cell;
 use crate::lookup_and_reference::codcel_address::codcel_address;
 use crate::lookup_and_reference::codcel_areas::codcel_areas;
@@ -553,6 +553,71 @@ pub fn v_stack(
     codcel_v_stack(stack_arguments(values)?)
 }
 
+/// The cells of a worksheet that an array formula fills: `rows` by `columns` of them, from the cell
+/// `row`, `column` (from 1) of those with the formula. One cell is a single value.
+///
+/// - `fixed`: the formula was entered over a number of cells. One value, row or column fills them
+///   all, and the cells past the end of a result are `#N/A`. A dynamic array leaves them blank.
+/// - `across`: the formula fills cells of one row, so a list is a row and not a column.
+/// - `order`: 0 gives the cells in their rows. 1 gives one row with all of them, column by column,
+///   and 2 the same row by row.
+///
+/// A blank cell that the formula gives back is 0, as Excel shows it.
+///
+/// # Errors
+/// When the place or the size is not a number.
+#[allow(clippy::too_many_arguments)]
+pub fn array_cells(
+    array: Value,
+    row: Value,
+    column: Value,
+    rows: Value,
+    columns: Value,
+    fixed: Value,
+    across: Value,
+    order: Value,
+    value_format: &ValueFormat,
+) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    let place = |value: Value| -> Result<usize, Box<dyn Error + Send + Sync>> {
+        Ok(usize::try_from(value.i32(value_format)?)?)
+    };
+    let (row, column, rows, columns) = (place(row)?, place(column)?, place(rows)?, place(columns)?);
+    let (fixed, across) = (fixed.bool(value_format)?, across.bool(value_format)?);
+    let mut result = match array {
+        Value::VecValue(cells) | Value::OptionVecValue(Some(cells)) if !across => {
+            cells.into_iter().map(|cell| vec![cell]).collect()
+        }
+        Value::VecValue(cells) | Value::OptionVecValue(Some(cells)) => vec![cells],
+        Value::AreaValue(cells) | Value::OptionAreaValue(Some(cells)) => cells,
+        value => vec![vec![value]],
+    };
+    let one_row = result.len() == 1;
+    let one_column = result.iter().all(|cells| cells.len() == 1);
+    let mut cell = |row: usize, column: usize| {
+        let row = if fixed && one_row { 0 } else { row };
+        let column = if fixed && one_column { 0 } else { column };
+        match result.get_mut(row).and_then(|cells| cells.get_mut(column)) {
+            Some(Value::None) => Value::F64(0.0),
+            // Each is read once, unless it fills several cells.
+            Some(value) if fixed && (one_row || one_column) => value.clone(),
+            Some(value) => std::mem::replace(value, Value::None),
+            None if fixed => Value::Error(ExcelError::Na),
+            None => Value::None,
+        }
+    };
+    let (top, left) = (row.saturating_sub(1), column.saturating_sub(1));
+    if rows == 1 && columns == 1 {
+        return Ok(cell(top, left));
+    }
+    let lines = top..top + rows;
+    let across_lines = left..left + columns;
+    Ok(Value::AreaValue(match order.i32(value_format)? {
+        1 => vec![across_lines.flat_map(|column| lines.clone().map(move |row| (row, column))).map(|(row, column)| cell(row, column)).collect()],
+        2 => vec![lines.flat_map(|row| across_lines.clone().map(move |column| (row, column))).map(|(row, column)| cell(row, column)).collect()],
+        _ => lines.map(|row| across_lines.clone().map(|column| cell(row, column)).collect()).collect(),
+    }))
+}
+
 /*pub fn left(area: Value, num_chars: Value, value_format: &ValueFormat) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let values = area.into_area_of_value()?;
 
@@ -1083,5 +1148,44 @@ mod unique_tests {
             &ValueFormat::default(),
         );
         assert_eq!(list.unwrap(), expected);
+    }
+
+    #[test]
+    fn an_array_formula_fills_its_cells() {
+        let format = ValueFormat::default();
+        let number = |n: i32| Value::F64(f64::from(n));
+        let get = |array: &Value, at: [i32; 4], fixed: bool, across: bool| {
+            let [row, column, rows, columns] = at.map(Value::I32);
+            array_cells(array.clone(), row, column, rows, columns, Value::Bool(fixed), Value::Bool(across), Value::I32(0), &format).unwrap()
+        };
+        let grid = Value::AreaValue(vec![vec![number(1), number(2)], vec![number(3), Value::None]]);
+        assert_eq!(get(&grid, [2, 1, 1, 1], true, false), number(3));
+        // A blank cell is 0. Past the end is #N/A, or blank for a dynamic array.
+        assert_eq!(get(&grid, [2, 2, 1, 1], true, false), number(0));
+        assert_eq!(get(&grid, [3, 1, 1, 1], true, false), Value::Error(ExcelError::Na));
+        assert_eq!(get(&grid, [3, 1, 1, 1], false, false), Value::None);
+        assert_eq!(
+            get(&grid, [1, 1, 3, 1], false, false),
+            Value::AreaValue(vec![vec![number(1)], vec![number(3)], vec![Value::None]])
+        );
+        // One value, row or column fills all the cells it was entered over.
+        assert_eq!(get(&number(7), [4, 3, 1, 1], true, false), number(7));
+        assert_eq!(get(&number(7), [2, 1, 1, 1], false, false), Value::None);
+        let row = Value::AreaValue(vec![vec![number(1), number(2)]]);
+        assert_eq!(get(&row, [3, 2, 1, 1], true, false), number(2));
+        assert_eq!(get(&row, [1, 1, 2, 2], true, false), Value::AreaValue(vec![vec![number(1), number(2)]; 2]));
+        assert_eq!(get(&row, [2, 1, 1, 1], false, false), Value::None);
+        // For a function that takes a list: by column, or by row.
+        let in_order = |order: i32| {
+            let [one, two] = [1, 2].map(Value::I32);
+            let no = Value::Bool(false);
+            array_cells(grid.clone(), one.clone(), one, two.clone(), two, no.clone(), no, Value::I32(order), &format).unwrap()
+        };
+        assert_eq!(in_order(1), Value::AreaValue(vec![vec![number(1), number(3), number(2), number(0)]]));
+        assert_eq!(in_order(2), Value::AreaValue(vec![vec![number(1), number(2), number(3), number(0)]]));
+        // A list goes the way of the cells.
+        let list = Value::VecValue(vec![number(1), number(2)]);
+        assert_eq!(get(&list, [2, 1, 1, 1], true, false), number(2));
+        assert_eq!(get(&list, [1, 2, 1, 1], true, true), number(2));
     }
 }

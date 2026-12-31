@@ -26,6 +26,7 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 
 ### Fixed
 
+- `ISNUMBER` of a date or a time is TRUE, as in Excel. It was FALSE.
 - A blank cell as the criterion of `COUNTIF`, `SUMIF`, `AVERAGEIF` and the `…IFS` functions is the number 0, as in Excel.
   It found blank cells.
 - `TEXTAFTER` and `TEXTBEFORE` follow Excel. `match_mode` was the wrong way round (0 ignored
@@ -168,6 +169,7 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 ### Added
 
 - `ENCODEURL`.
+- `array_base::array_cells`: the cells of a worksheet that an array formula fills, for formulas that read some of them.
 - `LiveCells`, `Input::set_live`, `live_cell` and `written_cell`: a calculation that reads
   the cells a converted macro changes, as they are at that moment.
 - `compare_by_type::as_columns_are`: compares without converting only while a column has

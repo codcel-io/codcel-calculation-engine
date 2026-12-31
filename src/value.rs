@@ -319,7 +319,14 @@ impl Value {
     pub fn is_excel_single_number(&self) -> bool {
         matches!(
             &self,
-            Value::F64(_) | Value::I32(_) | Value::OptionI32(Some(_)) | Value::OptionF64(Some(_))
+            Value::F64(_)
+                | Value::I32(_)
+                | Value::OptionI32(Some(_))
+                | Value::OptionF64(Some(_))
+                | Value::ChronoDateTime(_)
+                | Value::OptionChronoDateTime(Some(_))
+                | Value::Time(_)
+                | Value::OptionTime(Some(_))
         )
     }
 
