@@ -267,9 +267,15 @@ pub fn take(
     columns: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    let is_list = matches!(&area, Value::VecValue(cells) | Value::OptionVecValue(Some(cells)) if cells.len() > 1);
     let array = area.into_area_of_value()?;
     let rows = rows.option_i32(value_format)?;
     let columns = columns.option_i32(value_format)?;
+
+    // A list can also be a column, of which more than one row is not all of it.
+    if is_list && rows.is_some_and(|rows| rows.unsigned_abs() > 1) {
+        return Err("TAKE: Rows argument exceeds array dimensions".into());
+    }
 
     codcel_take(array, rows, columns)
 }

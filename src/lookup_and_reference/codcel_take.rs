@@ -19,7 +19,8 @@ use std::error::Error;
 /// Returns an error when:
 /// - The array is empty.
 /// - `rows` or `columns` is zero.
-/// - The absolute value of `rows` or `columns` exceeds the array dimensions.
+///
+/// More rows or columns than the array has are all of them.
 pub fn codcel_take(
     array: Vec<Vec<Value>>,
     rows: Option<i32>,
@@ -32,33 +33,18 @@ pub fn codcel_take(
     let total_rows = array.len();
     let total_cols = array[0].len();
 
-    // Validate rows
-    if let Some(r) = rows {
-        if r == 0 {
-            return Err("#CALC! TAKE: Rows argument must not be zero".into());
-        }
-        let abs_rows = r.unsigned_abs() as usize;
-        if abs_rows > total_rows {
-            return Err("TAKE: Rows argument exceeds array dimensions".into());
-        }
+    if rows == Some(0) {
+        return Err("#CALC! TAKE: Rows argument must not be zero".into());
     }
-
-    // Validate columns
-    if let Some(cols) = columns {
-        if cols == 0 {
-            return Err("#CALC! TAKE: Columns argument must not be zero".into());
-        }
-        let abs_cols = cols.unsigned_abs() as usize;
-        if abs_cols > total_cols {
-            return Err("TAKE: Columns argument exceeds array dimensions".into());
-        }
+    if columns == Some(0) {
+        return Err("#CALC! TAKE: Columns argument must not be zero".into());
     }
 
     // Determine row slice
     let row_slice: &[Vec<Value>] = match rows {
         None => &array[..],
         Some(r) => {
-            let abs_rows = r.unsigned_abs() as usize;
+            let abs_rows = (r.unsigned_abs() as usize).min(total_rows);
             if r > 0 {
                 &array[..abs_rows]
             } else {
@@ -71,7 +57,7 @@ pub fn codcel_take(
     let result: Vec<Vec<Value>> = match columns {
         None => row_slice.to_vec(),
         Some(cols) => {
-            let abs_cols = cols.unsigned_abs() as usize;
+            let abs_cols = (cols.unsigned_abs() as usize).min(total_cols);
             if cols > 0 {
                 row_slice
                     .iter()
@@ -239,32 +225,27 @@ mod tests {
         assert!(err.to_string().contains("must not be zero"));
     }
 
-    // --- error: rows exceeds array ---
+    // --- more than the array has: all of it, as in Excel ---
 
     #[test]
-    fn take_rows_exceeds_error() {
-        let err = codcel_take(make_3x3(), Some(4), None).unwrap_err();
-        assert!(err.to_string().contains("exceeds"));
-    }
-
-    #[test]
-    fn take_negative_rows_exceeds_error() {
-        let err = codcel_take(make_3x3(), Some(-4), None).unwrap_err();
-        assert!(err.to_string().contains("exceeds"));
-    }
-
-    // --- error: columns exceeds array ---
-
-    #[test]
-    fn take_cols_exceeds_error() {
-        let err = codcel_take(make_3x3(), Some(1), Some(4)).unwrap_err();
-        assert!(err.to_string().contains("exceeds"));
-    }
-
-    #[test]
-    fn take_negative_cols_exceeds_error() {
-        let err = codcel_take(make_3x3(), Some(1), Some(-4)).unwrap_err();
-        assert!(err.to_string().contains("exceeds"));
+    fn take_more_than_there_is() {
+        for (rows, columns, first, size) in [
+            (Some(4), None, 1, (3, 3)),
+            (Some(-4), None, 1, (3, 3)),
+            (Some(1), Some(4), 1, (1, 3)),
+            (Some(-1), Some(-4), 7, (1, 3)),
+            (None, Some(9), 1, (3, 3)),
+            (Some(i32::MIN), Some(i32::MAX), 1, (3, 3)),
+        ] {
+            let result = area(codcel_take(make_3x3(), rows, columns).unwrap());
+            assert_eq!(
+                (result.len(), result[0].len()),
+                size,
+                "{rows:?} {columns:?}"
+            );
+            assert_eq!(i(&result[0][0]), first, "{rows:?} {columns:?}");
+        }
+        assert!(codcel_take(make_3x3(), Some(9), Some(0)).is_err());
     }
 
     // --- error: empty array ---

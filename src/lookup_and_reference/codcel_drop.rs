@@ -10,16 +10,14 @@ use std::error::Error;
 /// Removes a specified number of rows and/or columns from the beginning or end of an array,
 /// like Excel's `DROP`.
 ///
-/// - `rows` is optional. When `None`, all rows are kept. When `Some`, a positive value drops from
-///   the top, a negative value drops from the bottom. Zero is invalid (unless `columns` is provided
-///   and non-zero).
-/// - `columns` is optional. When `None`, all columns are returned. When `Some`, a positive value
-///   drops from the left and a negative value drops from the right. Zero is invalid.
+/// - `rows` is optional. A positive value drops from the top, a negative value drops from the
+///   bottom. `None` and zero keep all rows.
+/// - `columns` is optional. A positive value drops from the left and a negative value drops from
+///   the right. `None` and zero keep all columns.
 ///
 /// # Errors
 /// Returns an error when:
 /// - The array is empty.
-/// - Both `rows` is zero and `columns` is `None` or zero.
 /// - The absolute value of `rows` or `columns` is greater than or equal to the array dimensions
 ///   (dropping all rows/columns would produce an empty result).
 pub fn codcel_drop(
@@ -36,22 +34,14 @@ pub fn codcel_drop(
 
     // Validate rows
     if let Some(r) = rows {
-        if r == 0 && columns.is_none() {
-            return Err(
-                "#CALC! DROP: Rows argument must not be zero when columns is not provided".into(),
-            );
-        }
         let abs_rows = r.unsigned_abs() as usize;
-        if r != 0 && abs_rows >= total_rows {
+        if abs_rows >= total_rows {
             return Err("#CALC! DROP: Rows argument would remove all rows".into());
         }
     }
 
     // Validate columns
     if let Some(cols) = columns {
-        if cols == 0 {
-            return Err("#CALC! DROP: Columns argument must not be zero".into());
-        }
         let abs_cols = cols.unsigned_abs() as usize;
         if abs_cols >= total_cols {
             return Err("#CALC! DROP: Columns argument would remove all columns".into());
@@ -61,8 +51,7 @@ pub fn codcel_drop(
     // Determine row slice (inverse of TAKE)
     let row_slice: &[Vec<Value>] = match rows {
         None => &array[..],
-        Some(0) => &array[..],
-        Some(r) if r > 0 => {
+        Some(r) if r >= 0 => {
             let abs_rows = r.unsigned_abs() as usize;
             &array[abs_rows..]
         }
@@ -77,7 +66,7 @@ pub fn codcel_drop(
         None => row_slice.to_vec(),
         Some(cols) => {
             let abs_cols = cols.unsigned_abs() as usize;
-            if cols > 0 {
+            if cols >= 0 {
                 row_slice
                     .iter()
                     .map(|row| row[abs_cols..].to_vec())
@@ -249,20 +238,24 @@ mod tests {
         assert_eq!(i(&result[2][1]), 8);
     }
 
-    // --- error: rows = 0 without columns ---
+    // --- zero drops nothing, as in Excel ---
 
     #[test]
-    fn drop_rows_zero_no_columns_error() {
-        let err = codcel_drop(make_3x3(), Some(0), None).unwrap_err();
-        assert!(err.to_string().contains("must not be zero"));
-    }
-
-    // --- error: columns = 0 ---
-
-    #[test]
-    fn drop_cols_zero_error() {
-        let err = codcel_drop(make_3x3(), Some(1), Some(0)).unwrap_err();
-        assert!(err.to_string().contains("must not be zero"));
+    fn drop_zero() {
+        for (rows, columns, first, size) in [
+            (Some(0), None, 1, (3, 3)),
+            (Some(0), Some(0), 1, (3, 3)),
+            (None, Some(0), 1, (3, 3)),
+            (Some(1), Some(0), 4, (2, 3)),
+        ] {
+            let result = area(codcel_drop(make_3x3(), rows, columns).unwrap());
+            assert_eq!(
+                (result.len(), result[0].len()),
+                size,
+                "{rows:?} {columns:?}"
+            );
+            assert_eq!(i(&result[0][0]), first, "{rows:?} {columns:?}");
+        }
     }
 
     // --- error: rows would remove all rows ---
