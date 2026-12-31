@@ -108,7 +108,7 @@ use crate::statistical::codcel_vara::codcel_vara;
 use crate::statistical::codcel_varpa::codcel_varpa;
 use crate::statistical::codcel_weibull_dist::codcel_weibull_dist;
 use crate::statistical::codcel_z_dot_test::codcel_z_dot_test;
-use crate::value::{area_f64, flatten_value_to_vec_f64, vec_f64, Value};
+use crate::value::{area_f64, flatten_value_to_vec_f64, Value};
 use crate::value_format::ValueFormat;
 use std::error::Error;
 
@@ -1075,6 +1075,7 @@ pub fn growth(
     const_b: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    let shape = size_of(&new_x).or(size_of(&known_x)).or(size_of(&known_y));
     let const_b = const_b.option_bool(value_format)?;
     let known_x = known_x.option_area_of_f64(value_format)?;
     let new_x = new_x.option_area_of_f64(value_format)?;
@@ -1099,12 +1100,8 @@ pub fn growth(
         new_x_flattened,
         const_b,
     )?;
-    let values = result
-        .iter()
-        .map(|val| Value::F64(*val))
-        .collect::<Vec<Value>>();
 
-    Ok(Value::VecValue(values))
+    Ok(shaped_as(result, shape))
 }
 
 /// Excel-compatible `INTERCEPT` function.
@@ -1321,6 +1318,7 @@ pub fn trend(
     const_flag: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    let shape = size_of(&new_x).or(size_of(&known_x)).or(size_of(&known_y));
     let known_y = known_y.to_flatterned_vec_f64(value_format)?;
 
     let known_x = known_x.option_area_of_f64(value_format)?;
@@ -1342,8 +1340,7 @@ pub fn trend(
     let const_flag = const_flag.option_bool(value_format)?;
 
     let values = codcel_trend(known_y, known_x_flattened, new_x_flattened, const_flag)?;
-    let result = values.iter().map(|value| Value::F64(*value)).collect();
-    Ok(Value::VecValue(result))
+    Ok(shaped_as(values, shape))
 }
 
 // Descriptive Statistics & Analysis (42 functions)
@@ -1616,6 +1613,32 @@ pub fn fisher_inv(
     process_area_float_multi_to_float(vec![y], value_format, "FISHERINV", codcel_fischer_inv_vec)
 }
 
+/// Cells one under the other. A list (`VecValue`) is read as one row by functions such as `TAKE`.
+fn column_of(cells: impl Iterator<Item = Value>) -> Value {
+    Value::AreaValue(cells.map(|cell| vec![cell]).collect())
+}
+
+/// The rows and columns of an array. `None` for a single value and for an argument left out.
+fn size_of(value: &Value) -> Option<(usize, usize)> {
+    match value {
+        Value::VecValue(cells) | Value::OptionVecValue(Some(cells)) => Some((1, cells.len())),
+        Value::AreaValue(rows) | Value::OptionAreaValue(Some(rows)) => {
+            Some((rows.len(), rows.first().map_or(0, Vec::len)))
+        }
+        _ => None,
+    }
+}
+
+/// The results of `TREND` and `GROWTH` with the rows and columns of the x values they are for.
+fn shaped_as(results: Vec<f64>, shape: Option<(usize, usize)>) -> Value {
+    let columns = match shape {
+        Some((rows, columns)) if rows * columns == results.len() => columns,
+        _ => results.len(),
+    };
+    let cells: Vec<Value> = results.into_iter().map(Value::F64).collect();
+    Value::AreaValue(cells.chunks(columns.max(1)).map(<[Value]>::to_vec).collect())
+}
+
 /// Excel-compatible `FREQUENCY` function.
 /// Calculates how often values occur within a range of values.
 /// - `data_array`: array of values for which to count frequencies.
@@ -1634,9 +1657,7 @@ pub fn frequency(
 
     let array = codcel_frequency(data_array, bins_array)?;
 
-    let result: Vec<Value> = array.iter().map(|array| Value::I32(*array)).collect();
-
-    Ok(Value::VecValue(result))
+    Ok(column_of(array.into_iter().map(Value::I32)))
 }
 
 /// Excel-compatible `GAUSS` function.
@@ -1792,8 +1813,9 @@ pub fn mode_mult(
         &ArgPolicy::new("MODE.MULT", strict_type_conversion),
         value_format,
     )?;
-    let result = vec_f64(codcel_mode_mult(values)?);
-    Ok(result)
+    Ok(column_of(
+        codcel_mode_mult(values)?.into_iter().map(Value::F64),
+    ))
 }
 
 /// Excel-compatible `PERCENTRANK.EXC` function.
@@ -2999,7 +3021,7 @@ mod range_skipping_tests {
         let t = || Value::VecValue((1..=5).map(|d| n(f64::from(d))).collect());
         let u = || Value::VecValue((1..=5).map(|d| n(f64::from(2 * d))).collect());
         let first = |v: Value| match v {
-            Value::VecValue(items) => items[0].f64(f).unwrap(),
+            Value::AreaValue(rows) => rows[0][0].f64(f).unwrap(),
             other => panic!("{other:?}"),
         };
         // =FREQUENCY(T2:T6, T7:T8) with T7:T8 {-1000; 300} starts 0 in Excel.
@@ -3023,5 +3045,27 @@ mod range_skipping_tests {
         // =MODE.SNGL(W2:W6, U2:U6) is #N/A in Excel.
         let none = st::mode_sngl(vec![w(), u()], false, f).unwrap_err();
         assert_eq!(ExcelError::from_err(none.as_ref()), ExcelError::Na);
+    }
+
+    #[test]
+    fn array_results_have_excels_rows_and_columns() {
+        let f = &fmt();
+        let column = || Value::AreaValue((1..=4).map(|d| vec![n(f64::from(d))]).collect());
+        let row = || Value::AreaValue(vec![(1..=4).map(|d| n(f64::from(d))).collect()]);
+        let none = || Value::None;
+        let size = |v: Value| match v {
+            Value::AreaValue(rows) => (rows.len(), rows[0].len()),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(size(st::frequency(row(), row(), false, f).unwrap()), (5, 1));
+        assert_eq!(size(st::mode_mult(vec![row(), row()], false, f).unwrap()), (4, 1));
+        for of in [st::trend, st::growth] {
+            assert_eq!(size(of(column(), none(), none(), none(), f).unwrap()), (4, 1));
+            assert_eq!(size(of(row(), none(), none(), none(), f).unwrap()), (1, 4));
+            // The new x values give the shape.
+            assert_eq!(size(of(column(), column(), row(), none(), f).unwrap()), (1, 4));
+            let block = Value::AreaValue(vec![vec![n(1.0), n(2.0), n(3.0)]; 2]);
+            assert_eq!(size(of(column(), column(), block, none(), f).unwrap()), (2, 3));
+        }
     }
 }

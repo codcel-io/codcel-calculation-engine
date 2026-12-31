@@ -57,7 +57,7 @@ where
 /// Maps an async function over multiple arrays, zipping element-by-element.
 ///
 /// Arrays are flattened to 1D for zipping (AreaValue becomes row-major order).
-/// Returns a `VecValue` with the mapped results.
+/// Returns the mapped results with the rows and columns of the first array.
 ///
 /// # Example
 /// ```ignore
@@ -75,6 +75,12 @@ where
     F: Fn(Vec<Value>) -> Fut,
     Fut: Future<Output = Result<Value, Box<dyn Error + Send + Sync>>>,
 {
+    // The result has the rows and columns of the first array.
+    let columns = match arrays.first() {
+        Some(Value::AreaValue(rows)) => rows.first().map(Vec::len),
+        _ => None,
+    };
+
     // Convert all arrays to Vec<Value> for zipping
     let vecs: Vec<Vec<Value>> = arrays
         .into_iter()
@@ -97,7 +103,12 @@ where
         results.push(f(elements).await?);
     }
 
-    Ok(Value::VecValue(results))
+    Ok(match columns {
+        Some(columns) if columns > 0 => {
+            Value::AreaValue(results.chunks(columns).map(<[Value]>::to_vec).collect())
+        }
+        _ => Value::VecValue(results),
+    })
 }
 
 /// Reduces a Value array to a single value using an async accumulator function.
@@ -334,7 +345,7 @@ where
 /// where each row is passed as a 1D VecValue, and returns a column vector (VecValue)
 /// of the results.
 ///
-/// - `AreaValue` -> iterates rows, passes each row as VecValue, returns `VecValue` with n elements
+/// - `AreaValue` -> iterates rows, passes each as an `AreaValue`, returns an `AreaValue` of n rows
 /// - `VecValue` -> treated as single row, returns `VecValue` with 1 element
 /// - Single value -> treated as 1x1 array, returns `VecValue` with 1 element
 ///
@@ -352,7 +363,7 @@ where
 ///         Ok(byrow_lambda_xxx(input, lambda_param_row).await?)
 ///     },
 /// ).await?
-/// // Result: VecValue([6, 15, 24])
+/// // Result: AreaValue([[6], [15], [24]])
 /// ```
 pub async fn byrow_value<F, Fut>(array: Value, f: F) -> Result<Value, Box<dyn Error + Send + Sync>>
 where
@@ -366,12 +377,11 @@ where
             }
             let mut results = Vec::with_capacity(rows.len());
             for row in rows {
-                // Convert each row (Vec<Value>) to a VecValue for the lambda
-                let row_as_vec = Value::VecValue(row);
-                results.push(f(row_as_vec).await?);
+                // Beside a range, a VecValue is read as a column.
+                results.push(vec![f(Value::AreaValue(vec![row])).await?]);
             }
-            // Return as a column vector (VecValue)
-            Ok(Value::VecValue(results))
+            // A column: a VecValue is read as one row by functions such as TAKE.
+            Ok(Value::AreaValue(results))
         }
         Value::VecValue(vec) => {
             // Treat a 1D array as a single row
@@ -398,10 +408,10 @@ where
 /// Applies an async function to each column of a 2D array and returns a row vector.
 ///
 /// BYCOL(array, LAMBDA(col, expr)) applies a lambda to each column of the input array,
-/// where each column is passed as a 1D VecValue, and returns a row vector (VecValue)
+/// where each column is passed with its rows, and returns a row vector
 /// of the results.
 ///
-/// - `AreaValue` -> iterates columns, passes each column as VecValue, returns `VecValue` with n elements
+/// - `AreaValue` -> iterates columns, passes each column as an `AreaValue`, returns an `AreaValue` of one row
 /// - `VecValue` -> treated as single column, returns `VecValue` with 1 element
 /// - Single value -> treated as 1x1 array, returns `VecValue` with 1 element
 ///
@@ -419,7 +429,7 @@ where
 ///         Ok(bycol_lambda_xxx(input, lambda_param_col).await?)
 ///     },
 /// ).await?
-/// // Result: VecValue([12, 15, 18])
+/// // Result: AreaValue([[12, 15, 18]])
 /// ```
 pub async fn bycol_value<F, Fut>(array: Value, f: F) -> Result<Value, Box<dyn Error + Send + Sync>>
 where
@@ -442,18 +452,16 @@ where
             // Iterate over each column index
             for col_idx in 0..num_cols {
                 // Extract all values from this column across all rows
-                let column_values: Vec<Value> = rows
+                let column_values: Vec<Vec<Value>> = rows
                     .iter()
-                    .filter_map(|row| row.get(col_idx).cloned())
+                    .filter_map(|row| row.get(col_idx).map(|cell| vec![cell.clone()]))
                     .collect();
 
-                // Convert column to VecValue for the lambda
-                let col_as_vec = Value::VecValue(column_values);
-                results.push(f(col_as_vec).await?);
+                results.push(f(Value::AreaValue(column_values)).await?);
             }
 
-            // Return as a row vector (VecValue)
-            Ok(Value::VecValue(results))
+            // A row: beside a range, a VecValue is read as a column.
+            Ok(Value::AreaValue(vec![results]))
         }
         Value::VecValue(vec) => {
             // Treat a 1D array as a single column

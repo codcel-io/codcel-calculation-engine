@@ -26,6 +26,8 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 
 ### Fixed
 
+- `FREQUENCY`, `MODE.MULT`, `BYROW`, `TREND`, `GROWTH` and `MAP` of several arrays give a column where Excel does, and
+  not a list, which `TAKE`, `ROWS` and `HSTACK` read as one row. `BYCOL` gives a row, and its LAMBDA gets a column.
 - `TAKE` of more rows or columns than there are gives all of them, and `DROP` of 0 drops nothing, as in Excel. Both
   were errors.
 - `FREQUENCY` takes bins in any order, as Excel does, and counts nothing in a repeated one, so
