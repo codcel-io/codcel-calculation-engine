@@ -4,10 +4,14 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
+use crate::excel_error::{err_to_box, ExcelError};
 use crate::value::Value;
 use crate::value_format::ValueFormat;
 use chrono::{DateTime, Utc};
 use std::error::Error;
+
+/// The result of a calculation with single values.
+type Calculated<T> = Result<T, Box<dyn Error + Send + Sync>>;
 
 /// A list or area value (the kinds [`map_cells`] applies a function to cell by cell).
 pub(crate) fn is_array(value: &Value) -> bool {
@@ -32,6 +36,29 @@ pub(crate) fn is_several(value: &Value) -> bool {
     }
 }
 
+/// Refuses an array in which a cell is no number, as Excel's matrix and regression functions do: a
+/// blank cell, a text or a logical value is `#VALUE!`. An error in a cell is the result.
+pub(crate) fn numbers_only(value: &Value) -> Result<(), Box<dyn Error + Send + Sync>> {
+    match value {
+        Value::VecValue(cells) | Value::OptionVecValue(Some(cells)) => {
+            cells.iter().try_for_each(numbers_only)
+        }
+        Value::AreaValue(rows) | Value::OptionAreaValue(Some(rows)) => {
+            rows.iter().flatten().try_for_each(numbers_only)
+        }
+        Value::Error(error) => Err(err_to_box(*error)),
+        Value::F64(_)
+        | Value::I32(_)
+        | Value::OptionF64(Some(_))
+        | Value::OptionI32(Some(_))
+        | Value::ChronoDateTime(_)
+        | Value::OptionChronoDateTime(Some(_))
+        | Value::Time(_)
+        | Value::OptionTime(Some(_)) => Ok(()),
+        _ => Err(err_to_box(ExcelError::Value)),
+    }
+}
+
 /// [`map_cells`] with the arguments by name: `map_args([number, digits], |[number, digits]| ...)`.
 pub(crate) fn map_args<const N: usize, F>(
     args: [Value; N],
@@ -48,6 +75,30 @@ where
             .try_into()
             .map_err(|_| "a function was given another number of arguments")?)
     })
+}
+
+/// A list as an area of one row, which is how the `process_area_…` functions read one.
+pub(crate) fn as_row(value: Value) -> Value {
+    match value {
+        Value::VecValue(cells) | Value::OptionVecValue(Some(cells)) => {
+            Value::AreaValue(vec![cells])
+        }
+        value => value,
+    }
+}
+
+/// The value of a function's result for one cell, which may be an area of one cell.
+///
+/// The `process_area_…` functions call themselves with [`map_args`] when an argument is an array, so
+/// each cell has its own result or error, as in Excel (`=LEFT({"ab","c"},{1,-1})` is `a` and
+/// `#VALUE!`), then read the one value of each cell with this.
+fn cell_of(result: Value) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    match result {
+        Value::AreaValue(mut rows) if rows.len() == 1 && rows[0].len() == 1 => {
+            Ok(rows.remove(0).remove(0))
+        }
+        other => Ok(other),
+    }
 }
 
 /// Applies a function written for single values to each cell of its list and area arguments,
@@ -266,27 +317,6 @@ where
 }
 
 /// Specialized function for integer operations
-pub(crate) fn process_area_int_multi_to_int<F>(
-    inputs: Vec<Value>,
-    value_format: &ValueFormat,
-    function_name: &str,
-    operation: F,
-) -> Result<Value, Box<dyn Error + Send + Sync>>
-where
-    F: Fn(Vec<i32>) -> Result<i32, Box<dyn Error + Send + Sync>>,
-{
-    process_area(
-        inputs,
-        value_format,
-        function_name,
-        Value::area_of_i32,
-        operation,
-        Value::I32,
-        0,
-    )
-}
-
-/// Specialized function for integer operations
 pub(crate) fn process_area_int_multi_to_float<F>(
     inputs: Vec<Value>,
     value_format: &ValueFormat,
@@ -339,6 +369,24 @@ pub(crate) fn process_area_float_float_int_to_float<F>(
 where
     F: Fn(f64, f64, i32) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
+    if [&values_1, &values_2, &values_3].into_iter().any(is_array) {
+        let one_by_one: &dyn Fn(f64, f64, i32) -> Calculated<f64> = &operation;
+        return map_args(
+            [as_row(values_1), as_row(values_2), as_row(values_3)],
+            |[values_1, values_2, values_3]| {
+                process_area_float_float_int_to_float(
+                    values_1,
+                    values_2,
+                    values_3,
+                    value_format,
+                    function_name,
+                    one_by_one,
+                )
+                .and_then(cell_of)
+            },
+        );
+    }
+
     // Convert the inputs into appropriate matrices
     let area_1 = values_1.area_of_f64(value_format)?;
     let area_2 = values_2.area_of_f64(value_format)?;
@@ -399,6 +447,14 @@ pub(crate) fn process_area_string_multi_to_float<F>(
 where
     F: Fn(Vec<String>) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
+    if inputs.iter().any(is_array) {
+        let one_by_one: &dyn Fn(Vec<String>) -> Calculated<f64> = &operation;
+        return map_cells(inputs.into_iter().map(as_row).collect(), |inputs| {
+            process_area_string_multi_to_float(inputs, value_format, function_name, one_by_one)
+                .and_then(cell_of)
+        });
+    }
+
     // Convert all inputs to areas of strings
     let areas: Vec<Vec<Vec<String>>> = inputs
         .into_iter()
@@ -508,6 +564,23 @@ pub(crate) fn process_area_float_string_to_string<F>(
 where
     F: Fn(f64, String) -> Result<String, Box<dyn Error + Send + Sync>>,
 {
+    if [&f64_values, &string_values].into_iter().any(is_array) {
+        let one_by_one: &dyn Fn(f64, String) -> Calculated<String> = &operation;
+        return map_args(
+            [as_row(f64_values), as_row(string_values)],
+            |[f64_values, string_values]| {
+                process_area_float_string_to_string(
+                    f64_values,
+                    string_values,
+                    value_format,
+                    function_name,
+                    one_by_one,
+                )
+                .and_then(cell_of)
+            },
+        );
+    }
+
     // Convert the inputs into appropriate matrices
     let f64_area = f64_values.area_of_f64(value_format)?;
     let string_area = string_values.area_of_string(value_format)?;
@@ -564,6 +637,31 @@ pub(crate) fn process_area_string_int_int_to_string<F>(
 where
     F: Fn(String, i32, i32) -> Result<String, Box<dyn Error + Send + Sync>>,
 {
+    if [&string_values, &int_values_1, &int_values_2]
+        .into_iter()
+        .any(is_array)
+    {
+        let one_by_one: &dyn Fn(String, i32, i32) -> Calculated<String> = &operation;
+        return map_args(
+            [
+                as_row(string_values),
+                as_row(int_values_1),
+                as_row(int_values_2),
+            ],
+            |[string_values, int_values_1, int_values_2]| {
+                process_area_string_int_int_to_string(
+                    string_values,
+                    int_values_1,
+                    int_values_2,
+                    value_format,
+                    function_name,
+                    one_by_one,
+                )
+                .and_then(cell_of)
+            },
+        );
+    }
+
     // Convert the inputs into appropriate matrices
     let string_area = string_values.area_of_string(value_format)?;
     let int_area_1 = int_values_1.area_of_i32(value_format)?;
@@ -627,6 +725,23 @@ pub(crate) fn process_area_string_int_to_string<F>(
 where
     F: Fn(String, i32) -> Result<String, Box<dyn Error + Send + Sync>>,
 {
+    if [&string_values, &int_values].into_iter().any(is_array) {
+        let one_by_one: &dyn Fn(String, i32) -> Calculated<String> = &operation;
+        return map_args(
+            [as_row(string_values), as_row(int_values)],
+            |[string_values, int_values]| {
+                process_area_string_int_to_string(
+                    string_values,
+                    int_values,
+                    value_format,
+                    function_name,
+                    one_by_one,
+                )
+                .and_then(cell_of)
+            },
+        );
+    }
+
     // Convert the inputs into appropriate matrices
     let string_area = string_values.area_of_string(value_format)?;
     let int_area = int_values.area_of_i32(value_format)?;
@@ -679,6 +794,26 @@ pub(crate) fn process_area_string_opt_int_to_string<F>(
 where
     F: Fn(String, Option<i32>) -> Result<String, Box<dyn Error + Send + Sync>>,
 {
+    if [&string_values, &optional_int_values]
+        .into_iter()
+        .any(is_array)
+    {
+        let one_by_one: &dyn Fn(String, Option<i32>) -> Calculated<String> = &operation;
+        return map_args(
+            [as_row(string_values), as_row(optional_int_values)],
+            |[string_values, optional_int_values]| {
+                process_area_string_opt_int_to_string(
+                    string_values,
+                    optional_int_values,
+                    value_format,
+                    function_name,
+                    one_by_one,
+                )
+                .and_then(cell_of)
+            },
+        );
+    }
+
     let area_strings = string_values.area_of_string(value_format)?;
     let area_opt_int = optional_int_values.option_area_of_i32(value_format)?;
 
@@ -733,6 +868,39 @@ pub(crate) fn process_area_string_string_string_opt_int_to_string<F>(
 where
     F: Fn(String, String, String, Option<i32>) -> Result<String, Box<dyn Error + Send + Sync>>,
 {
+    if [
+        &string_values_1,
+        &string_values_2,
+        &string_values_3,
+        &optional_int_values,
+    ]
+    .into_iter()
+    .any(is_array)
+    {
+        let one_by_one: &dyn Fn(String, String, String, Option<i32>) -> Calculated<String> =
+            &operation;
+        return map_args(
+            [
+                as_row(string_values_1),
+                as_row(string_values_2),
+                as_row(string_values_3),
+                as_row(optional_int_values),
+            ],
+            |[string_values_1, string_values_2, string_values_3, optional_int_values]| {
+                process_area_string_string_string_opt_int_to_string(
+                    string_values_1,
+                    string_values_2,
+                    string_values_3,
+                    optional_int_values,
+                    value_format,
+                    function_name,
+                    one_by_one,
+                )
+                .and_then(cell_of)
+            },
+        );
+    }
+
     // Convert the inputs into appropriate matrices
     let area_1 = string_values_1.area_of_string(value_format)?;
     let area_2 = string_values_2.area_of_string(value_format)?;
@@ -818,6 +986,33 @@ where
         &str,
     ) -> Result<String, Box<dyn Error + Send + Sync>>,
 {
+    if [&number_values, &optional_int_values, &optional_bool_values]
+        .into_iter()
+        .any(is_array)
+    {
+        type OneByOne<'a> =
+            dyn Fn(f64, Option<i32>, Option<bool>, &str, &str) -> Calculated<String> + 'a;
+        let one_by_one: &OneByOne<'_> = &operation;
+        return map_args(
+            [
+                as_row(number_values),
+                as_row(optional_int_values),
+                as_row(optional_bool_values),
+            ],
+            |[number_values, optional_int_values, optional_bool_values]| {
+                process_area_f64_opt_int_opt_bool_to_string(
+                    number_values,
+                    optional_int_values,
+                    optional_bool_values,
+                    value_format,
+                    function_name,
+                    one_by_one,
+                )
+                .and_then(cell_of)
+            },
+        );
+    }
+
     let area_f64 = number_values.area_of_f64(value_format)?;
     let area_opt_int = optional_int_values.option_area_of_i32(value_format)?;
     let area_opt_bool = optional_bool_values.option_area_of_bool(value_format)?;
@@ -895,6 +1090,38 @@ pub(crate) fn process_area_string_int_int_string_to_string<F>(
 where
     F: Fn(String, i32, i32, String) -> Result<String, Box<dyn Error + Send + Sync>>,
 {
+    if [
+        &string_values,
+        &int_values_1,
+        &int_values_2,
+        &additional_string_values,
+    ]
+    .into_iter()
+    .any(is_array)
+    {
+        let one_by_one: &dyn Fn(String, i32, i32, String) -> Calculated<String> = &operation;
+        return map_args(
+            [
+                as_row(string_values),
+                as_row(int_values_1),
+                as_row(int_values_2),
+                as_row(additional_string_values),
+            ],
+            |[string_values, int_values_1, int_values_2, additional_string_values]| {
+                process_area_string_int_int_string_to_string(
+                    string_values,
+                    int_values_1,
+                    int_values_2,
+                    additional_string_values,
+                    value_format,
+                    function_name,
+                    one_by_one,
+                )
+                .and_then(cell_of)
+            },
+        );
+    }
+
     // Convert the inputs into appropriate matrices
     let string_area = string_values.area_of_string(value_format)?;
     let int_area_1 = int_values_1.area_of_i32(value_format)?;
@@ -986,6 +1213,24 @@ pub(crate) fn process_area_float_op_float_to_float<F>(
 where
     F: Fn(f64, Option<f64>) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
+    if [&values, &optional_values].into_iter().any(is_array) {
+        let one_by_one: &dyn Fn(f64, Option<f64>) -> Calculated<f64> = &operation;
+        return map_args(
+            [as_row(values), as_row(optional_values)],
+            |[values, optional_values]| {
+                process_area_float_op_float_to_float(
+                    values,
+                    optional_values,
+                    value_format,
+                    default_optional_value,
+                    function_name,
+                    one_by_one,
+                )
+                .and_then(cell_of)
+            },
+        );
+    }
+
     // Extract the primary and optional values
     let values = values.area_of_f64(value_format)?;
     let optional_values = optional_values.option_area_of_f64(value_format)?;
@@ -1061,6 +1306,24 @@ pub(crate) fn process_area_int_op_int_to_string<F>(
 where
     F: Fn(i32, Option<i32>) -> Result<String, Box<dyn Error + Send + Sync>>,
 {
+    if [&values, &optional_values].into_iter().any(is_array) {
+        let one_by_one: &dyn Fn(i32, Option<i32>) -> Calculated<String> = &operation;
+        return map_args(
+            [as_row(values), as_row(optional_values)],
+            |[values, optional_values]| {
+                process_area_int_op_int_to_string(
+                    values,
+                    optional_values,
+                    value_format,
+                    default_optional_value,
+                    function_name,
+                    one_by_one,
+                )
+                .and_then(cell_of)
+            },
+        );
+    }
+
     // Extract the primary and optional values
     let values = values.area_of_i32(value_format)?;
     let optional_values = optional_values.option_area_of_i32(value_format)?;
@@ -1123,6 +1386,25 @@ pub(crate) fn process_area_float_op_int_to_string_value_format<F>(
 where
     F: Fn(f64, Option<i32>, &ValueFormat) -> Result<String, Box<dyn Error + Send + Sync>>,
 {
+    if [&values, &optional_values].into_iter().any(is_array) {
+        type OneByOne<'a> = dyn Fn(f64, Option<i32>, &ValueFormat) -> Calculated<String> + 'a;
+        let one_by_one: &OneByOne<'_> = &operation;
+        return map_args(
+            [as_row(values), as_row(optional_values)],
+            |[values, optional_values]| {
+                process_area_float_op_int_to_string_value_format(
+                    values,
+                    optional_values,
+                    value_format,
+                    default_optional_value,
+                    function_name,
+                    one_by_one,
+                )
+                .and_then(cell_of)
+            },
+        );
+    }
+
     let values = values.area_of_f64(value_format)?;
     let optional_values = optional_values.option_area_of_i32(value_format)?;
 
@@ -1180,6 +1462,35 @@ pub(crate) fn process_area_float_float_float_float_opt_float_to_float<F>(
 where
     F: Fn(f64, f64, f64, f64, Option<f64>) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
+    if [&values_1, &values_2, &values_3, &values_4, &optional_values]
+        .into_iter()
+        .any(is_array)
+    {
+        let one_by_one: &dyn Fn(f64, f64, f64, f64, Option<f64>) -> Calculated<f64> = &operation;
+        return map_args(
+            [
+                as_row(values_1),
+                as_row(values_2),
+                as_row(values_3),
+                as_row(values_4),
+                as_row(optional_values),
+            ],
+            |[values_1, values_2, values_3, values_4, optional_values]| {
+                process_area_float_float_float_float_opt_float_to_float(
+                    values_1,
+                    values_2,
+                    values_3,
+                    values_4,
+                    optional_values,
+                    value_format,
+                    function_name,
+                    one_by_one,
+                )
+                .and_then(cell_of)
+            },
+        );
+    }
+
     // Convert the inputs into appropriate matrices
     let area_1 = values_1.area_of_f64(value_format)?;
     let area_2 = values_2.area_of_f64(value_format)?;
@@ -1281,6 +1592,26 @@ where
         Option<bool>,
     ) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
+    if [
+        &values_1,
+        &values_2,
+        &values_3,
+        &values_4,
+        &values_5,
+        &optional_values_1,
+        &optional_values_2,
+    ]
+    .into_iter()
+    .any(is_array)
+    {
+        type OneByOne<'a> =
+            dyn Fn(f64, f64, f64, f64, f64, Option<f64>, Option<bool>) -> Calculated<f64> + 'a;
+        let one_by_one: &OneByOne<'_> = &operation;
+        return map_args([as_row(values_1), as_row(values_2), as_row(values_3), as_row(values_4), as_row(values_5), as_row(optional_values_1), as_row(optional_values_2)], |[values_1, values_2, values_3, values_4, values_5, optional_values_1, optional_values_2]| {
+            process_area_float_float_float_float_float_opt_float_opt_bool_to_float(values_1, values_2, values_3, values_4, values_5, optional_values_1, optional_values_2, value_format, function_name, one_by_one).and_then(cell_of)
+        });
+    }
+
     // Convert inputs into appropriate matrices
     let area_1 = values_1.area_of_f64(value_format)?;
     let area_2 = values_2.area_of_f64(value_format)?;
@@ -1403,6 +1734,25 @@ where
         Option<f64>,
     ) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
+    if [
+        &values_1,
+        &values_2,
+        &values_3,
+        &optional_values_1,
+        &optional_values_2,
+        &optional_values_3,
+    ]
+    .into_iter()
+    .any(is_array)
+    {
+        type OneByOne<'a> =
+            dyn Fn(f64, f64, f64, Option<f64>, Option<i32>, Option<f64>) -> Calculated<f64> + 'a;
+        let one_by_one: &OneByOne<'_> = &operation;
+        return map_args([as_row(values_1), as_row(values_2), as_row(values_3), as_row(optional_values_1), as_row(optional_values_2), as_row(optional_values_3)], |[values_1, values_2, values_3, optional_values_1, optional_values_2, optional_values_3]| {
+            process_area_float_float_float_opt_float_opt_int_opt_float_to_float(values_1, values_2, values_3, optional_values_1, optional_values_2, optional_values_3, value_format, function_name, one_by_one).and_then(cell_of)
+        });
+    }
+
     // Convert inputs into appropriate matrices
     let area_1 = values_1.area_of_f64(value_format)?;
     let area_2 = values_2.area_of_f64(value_format)?;
@@ -1512,6 +1862,33 @@ pub(crate) fn process_area_int_float_int_opt_int<F>(
 where
     F: Fn(i32, f64, i32, Option<i32>) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
+    if [&values_1, &values_2, &values_3, &optional_values_1]
+        .into_iter()
+        .any(is_array)
+    {
+        let one_by_one: &dyn Fn(i32, f64, i32, Option<i32>) -> Calculated<f64> = &operation;
+        return map_args(
+            [
+                as_row(values_1),
+                as_row(values_2),
+                as_row(values_3),
+                as_row(optional_values_1),
+            ],
+            |[values_1, values_2, values_3, optional_values_1]| {
+                process_area_int_float_int_opt_int(
+                    values_1,
+                    values_2,
+                    values_3,
+                    optional_values_1,
+                    value_format,
+                    function_name,
+                    one_by_one,
+                )
+                .and_then(cell_of)
+            },
+        );
+    }
+
     // Convert inputs into appropriate matrices
     let area_1 = values_1.area_of_i32(value_format)?;
     let area_2 = values_2.area_of_f64(value_format)?;
@@ -1594,6 +1971,42 @@ pub(crate) fn process_area_float_float_float_opt_float_opt_float_to_float<F>(
 where
     F: Fn(f64, f64, f64, Option<f64>, Option<f64>) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
+    if [
+        &values_1,
+        &values_2,
+        &values_3,
+        &optional_values_1,
+        &optional_values_2,
+    ]
+    .into_iter()
+    .any(is_array)
+    {
+        let one_by_one: &dyn Fn(f64, f64, f64, Option<f64>, Option<f64>) -> Calculated<f64> =
+            &operation;
+        return map_args(
+            [
+                as_row(values_1),
+                as_row(values_2),
+                as_row(values_3),
+                as_row(optional_values_1),
+                as_row(optional_values_2),
+            ],
+            |[values_1, values_2, values_3, optional_values_1, optional_values_2]| {
+                process_area_float_float_float_opt_float_opt_float_to_float(
+                    values_1,
+                    values_2,
+                    values_3,
+                    optional_values_1,
+                    optional_values_2,
+                    value_format,
+                    function_name,
+                    one_by_one,
+                )
+                .and_then(cell_of)
+            },
+        );
+    }
+
     // Convert the inputs into appropriate matrices
     let area_1 = values_1.area_of_f64(value_format)?;
     let area_2 = values_2.area_of_f64(value_format)?;
@@ -1689,6 +2102,33 @@ pub(crate) fn process_area_float_float_float_float_to_float<F>(
 where
     F: Fn(f64, f64, f64, f64) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
+    if [&values_1, &values_2, &values_3, &values_4]
+        .into_iter()
+        .any(is_array)
+    {
+        let one_by_one: &dyn Fn(f64, f64, f64, f64) -> Calculated<f64> = &operation;
+        return map_args(
+            [
+                as_row(values_1),
+                as_row(values_2),
+                as_row(values_3),
+                as_row(values_4),
+            ],
+            |[values_1, values_2, values_3, values_4]| {
+                process_area_float_float_float_float_to_float(
+                    values_1,
+                    values_2,
+                    values_3,
+                    values_4,
+                    value_format,
+                    function_name,
+                    one_by_one,
+                )
+                .and_then(cell_of)
+            },
+        );
+    }
+
     // Convert the inputs into appropriate matrices
     let area_1 = values_1.area_of_f64(value_format)?;
     let area_2 = values_2.area_of_f64(value_format)?;
@@ -1776,6 +2216,49 @@ where
         Option<i32>,
     ) -> Result<i32, Box<dyn Error + Send + Sync>>,
 {
+    if [
+        &value_1,
+        &datetime_1,
+        &datetime_2,
+        &value_2,
+        &int_value,
+        &value_3,
+        &optional_int,
+    ]
+    .into_iter()
+    .any(is_array)
+    {
+        type OneByOne<'a> = dyn Fn(f64, DateTime<Utc>, DateTime<Utc>, f64, i32, f64, Option<i32>) -> Calculated<i32>
+            + 'a;
+        let one_by_one: &OneByOne<'_> = &operation;
+        return map_args(
+            [
+                as_row(value_1),
+                as_row(datetime_1),
+                as_row(datetime_2),
+                as_row(value_2),
+                as_row(int_value),
+                as_row(value_3),
+                as_row(optional_int),
+            ],
+            |[value_1, datetime_1, datetime_2, value_2, int_value, value_3, optional_int]| {
+                process_area_float_datetime_datetime_float_int_float_opt_int_to_int(
+                    value_1,
+                    datetime_1,
+                    datetime_2,
+                    value_2,
+                    int_value,
+                    value_3,
+                    optional_int,
+                    value_format,
+                    function_name,
+                    one_by_one,
+                )
+                .and_then(cell_of)
+            },
+        );
+    }
+
     let area_1 = value_1.area_of_f64(value_format)?;
     let area_dt_1 = datetime_1.area_of_date_time(value_format)?;
     let area_dt_2 = datetime_2.area_of_date_time(value_format)?;
@@ -1891,6 +2374,43 @@ where
         Option<i32>,
     ) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
+    if [
+        &datetime_1,
+        &datetime_2,
+        &values_1,
+        &values_2,
+        &optional_int,
+    ]
+    .into_iter()
+    .any(is_array)
+    {
+        type OneByOne<'a> =
+            dyn Fn(DateTime<Utc>, DateTime<Utc>, f64, f64, Option<i32>) -> Calculated<f64> + 'a;
+        let one_by_one: &OneByOne<'_> = &operation;
+        return map_args(
+            [
+                as_row(datetime_1),
+                as_row(datetime_2),
+                as_row(values_1),
+                as_row(values_2),
+                as_row(optional_int),
+            ],
+            |[datetime_1, datetime_2, values_1, values_2, optional_int]| {
+                process_area_datetime_datetime_float_float_opt_int_to_float(
+                    datetime_1,
+                    datetime_2,
+                    values_1,
+                    values_2,
+                    optional_int,
+                    value_format,
+                    function_name,
+                    one_by_one,
+                )
+                .and_then(cell_of)
+            },
+        );
+    }
+
     let area_dt_1 = datetime_1.area_of_date_time(value_format)?;
     let area_dt_2 = datetime_2.area_of_date_time(value_format)?;
     let area_1 = values_1.area_of_f64(value_format)?;
@@ -1994,6 +2514,36 @@ where
         Option<i32>,
     ) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
+    if [
+        &datetime_1,
+        &datetime_2,
+        &datetime_3,
+        &values_1,
+        &values_2,
+        &values_3,
+        &int_value,
+        &optional_int,
+    ]
+    .into_iter()
+    .any(is_array)
+    {
+        type OneByOne<'a> = dyn Fn(
+                DateTime<Utc>,
+                DateTime<Utc>,
+                DateTime<Utc>,
+                f64,
+                f64,
+                f64,
+                i32,
+                Option<i32>,
+            ) -> Calculated<f64>
+            + 'a;
+        let one_by_one: &OneByOne<'_> = &operation;
+        return map_args([as_row(datetime_1), as_row(datetime_2), as_row(datetime_3), as_row(values_1), as_row(values_2), as_row(values_3), as_row(int_value), as_row(optional_int)], |[datetime_1, datetime_2, datetime_3, values_1, values_2, values_3, int_value, optional_int]| {
+            process_area_datetime_datetime_datetime_float_float_float_int_opt_int_to_float(datetime_1, datetime_2, datetime_3, values_1, values_2, values_3, int_value, optional_int, value_format, function_name, one_by_one).and_then(cell_of)
+        });
+    }
+
     let area_dt_1 = datetime_1.area_of_date_time(value_format)?;
     let area_dt_2 = datetime_2.area_of_date_time(value_format)?;
     let area_dt_3 = datetime_3.area_of_date_time(value_format)?;
@@ -2117,6 +2667,36 @@ where
         Option<bool>,
     ) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
+    if [
+        &datetime_1,
+        &datetime_2,
+        &datetime_3,
+        &values_1,
+        &values_2,
+        &int_value,
+        &optional_int,
+        &optional_bool,
+    ]
+    .into_iter()
+    .any(is_array)
+    {
+        type OneByOne<'a> = dyn Fn(
+                DateTime<Utc>,
+                DateTime<Utc>,
+                DateTime<Utc>,
+                f64,
+                f64,
+                i32,
+                Option<i32>,
+                Option<bool>,
+            ) -> Calculated<f64>
+            + 'a;
+        let one_by_one: &OneByOne<'_> = &operation;
+        return map_args([as_row(datetime_1), as_row(datetime_2), as_row(datetime_3), as_row(values_1), as_row(values_2), as_row(int_value), as_row(optional_int), as_row(optional_bool)], |[datetime_1, datetime_2, datetime_3, values_1, values_2, int_value, optional_int, optional_bool]| {
+            process_area_datetime_datetime_datetime_float_float_int_opt_int_opt_bool_to_float(datetime_1, datetime_2, datetime_3, values_1, values_2, int_value, optional_int, optional_bool, value_format, function_name, one_by_one).and_then(cell_of)
+        });
+    }
+
     // Convert the inputs into appropriate matrices
     let area_dt_1 = datetime_1.area_of_date_time(value_format)?;
     let area_dt_2 = datetime_2.area_of_date_time(value_format)?;
@@ -2567,6 +3147,24 @@ pub(crate) fn process_area_int_float_float_to_int<F>(
 where
     F: Fn(i32, f64, f64) -> Result<i32, Box<dyn Error + Send + Sync>>,
 {
+    if [&values_1, &values_2, &values_3].into_iter().any(is_array) {
+        let one_by_one: &dyn Fn(i32, f64, f64) -> Calculated<i32> = &operation;
+        return map_args(
+            [as_row(values_1), as_row(values_2), as_row(values_3)],
+            |[values_1, values_2, values_3]| {
+                process_area_int_float_float_to_int(
+                    values_1,
+                    values_2,
+                    values_3,
+                    value_format,
+                    function_name,
+                    one_by_one,
+                )
+                .and_then(cell_of)
+            },
+        );
+    }
+
     // Convert the inputs into appropriate matrices
     let area_1 = values_1.area_of_i32(value_format)?;
     let area_2 = values_2.area_of_f64(value_format)?;
@@ -2631,6 +3229,33 @@ pub(crate) fn process_area_float_float_float_bool_to_float<F>(
 where
     F: Fn(f64, f64, f64, bool) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
+    if [&values_1, &values_2, &values_3, &values_4]
+        .into_iter()
+        .any(is_array)
+    {
+        let one_by_one: &dyn Fn(f64, f64, f64, bool) -> Calculated<f64> = &operation;
+        return map_args(
+            [
+                as_row(values_1),
+                as_row(values_2),
+                as_row(values_3),
+                as_row(values_4),
+            ],
+            |[values_1, values_2, values_3, values_4]| {
+                process_area_float_float_float_bool_to_float(
+                    values_1,
+                    values_2,
+                    values_3,
+                    values_4,
+                    value_format,
+                    function_name,
+                    one_by_one,
+                )
+                .and_then(cell_of)
+            },
+        );
+    }
+
     // Convert the inputs into appropriate matrices
     let area_1 = values_1.area_of_f64(value_format)?;
     let area_2 = values_2.area_of_f64(value_format)?;
@@ -2705,6 +3330,24 @@ pub(crate) fn process_area_float_float_bool_to_float<F>(
 where
     F: Fn(f64, f64, bool) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
+    if [&values_1, &values_2, &values_3].into_iter().any(is_array) {
+        let one_by_one: &dyn Fn(f64, f64, bool) -> Calculated<f64> = &operation;
+        return map_args(
+            [as_row(values_1), as_row(values_2), as_row(values_3)],
+            |[values_1, values_2, values_3]| {
+                process_area_float_float_bool_to_float(
+                    values_1,
+                    values_2,
+                    values_3,
+                    value_format,
+                    function_name,
+                    one_by_one,
+                )
+                .and_then(cell_of)
+            },
+        );
+    }
+
     // Convert the inputs into appropriate matrices
     let area_1 = values_1.area_of_f64(value_format)?;
     let area_2 = values_2.area_of_f64(value_format)?;
@@ -2770,6 +3413,35 @@ pub(crate) fn process_area_float_float_float_float_bool_to_float<F>(
 where
     F: Fn(f64, f64, f64, f64, bool) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
+    if [&values_1, &values_2, &values_3, &values_4, &values_5]
+        .into_iter()
+        .any(is_array)
+    {
+        let one_by_one: &dyn Fn(f64, f64, f64, f64, bool) -> Calculated<f64> = &operation;
+        return map_args(
+            [
+                as_row(values_1),
+                as_row(values_2),
+                as_row(values_3),
+                as_row(values_4),
+                as_row(values_5),
+            ],
+            |[values_1, values_2, values_3, values_4, values_5]| {
+                process_area_float_float_float_float_bool_to_float(
+                    values_1,
+                    values_2,
+                    values_3,
+                    values_4,
+                    values_5,
+                    value_format,
+                    function_name,
+                    one_by_one,
+                )
+                .and_then(cell_of)
+            },
+        );
+    }
+
     // Convert the inputs into appropriate matrices
     let area_1 = values_1.area_of_f64(value_format)?;
     let area_2 = values_2.area_of_f64(value_format)?;
@@ -2855,6 +3527,33 @@ pub(crate) fn process_area_int_int_float_bool_to_float<F>(
 where
     F: Fn(i32, i32, f64, bool) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
+    if [&values_1, &values_2, &values_3, &values_4]
+        .into_iter()
+        .any(is_array)
+    {
+        let one_by_one: &dyn Fn(i32, i32, f64, bool) -> Calculated<f64> = &operation;
+        return map_args(
+            [
+                as_row(values_1),
+                as_row(values_2),
+                as_row(values_3),
+                as_row(values_4),
+            ],
+            |[values_1, values_2, values_3, values_4]| {
+                process_area_int_int_float_bool_to_float(
+                    values_1,
+                    values_2,
+                    values_3,
+                    values_4,
+                    value_format,
+                    function_name,
+                    one_by_one,
+                )
+                .and_then(cell_of)
+            },
+        );
+    }
+
     // Convert the inputs into appropriate matrices
     let area_1 = values_1.area_of_i32(value_format)?;
     let area_2 = values_2.area_of_i32(value_format)?;
@@ -2929,6 +3628,24 @@ pub(crate) fn process_area_int_float_bool_to_float<F>(
 where
     F: Fn(i32, f64, bool) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
+    if [&values_1, &values_2, &values_3].into_iter().any(is_array) {
+        let one_by_one: &dyn Fn(i32, f64, bool) -> Calculated<f64> = &operation;
+        return map_args(
+            [as_row(values_1), as_row(values_2), as_row(values_3)],
+            |[values_1, values_2, values_3]| {
+                process_area_int_float_bool_to_float(
+                    values_1,
+                    values_2,
+                    values_3,
+                    value_format,
+                    function_name,
+                    one_by_one,
+                )
+                .and_then(cell_of)
+            },
+        );
+    }
+
     // Convert the inputs into appropriate matrices
     let area_1 = values_1.area_of_i32(value_format)?;
     let area_2 = values_2.area_of_f64(value_format)?;
@@ -2991,6 +3708,24 @@ pub(crate) fn process_area_int_int_float_to_float<F>(
 where
     F: Fn(i32, i32, f64) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
+    if [&values_1, &values_2, &values_3].into_iter().any(is_array) {
+        let one_by_one: &dyn Fn(i32, i32, f64) -> Calculated<f64> = &operation;
+        return map_args(
+            [as_row(values_1), as_row(values_2), as_row(values_3)],
+            |[values_1, values_2, values_3]| {
+                process_area_int_int_float_to_float(
+                    values_1,
+                    values_2,
+                    values_3,
+                    value_format,
+                    function_name,
+                    one_by_one,
+                )
+                .and_then(cell_of)
+            },
+        );
+    }
+
     // Convert the inputs into appropriate matrices
     let area_1 = values_1.area_of_i32(value_format)?;
     let area_2 = values_2.area_of_i32(value_format)?;
@@ -3052,6 +3787,23 @@ pub(crate) fn process_area_float_bool_to_float<F>(
 where
     F: Fn(f64, bool) -> Result<f64, Box<dyn Error + Send + Sync>>,
 {
+    if [&values_1, &values_2].into_iter().any(is_array) {
+        let one_by_one: &dyn Fn(f64, bool) -> Calculated<f64> = &operation;
+        return map_args(
+            [as_row(values_1), as_row(values_2)],
+            |[values_1, values_2]| {
+                process_area_float_bool_to_float(
+                    values_1,
+                    values_2,
+                    value_format,
+                    function_name,
+                    one_by_one,
+                )
+                .and_then(cell_of)
+            },
+        );
+    }
+
     // Convert the inputs into appropriate matrices
     let area_1 = values_1.area_of_f64(value_format)?;
     let area_2 = values_2.area_of_bool(value_format)?;
@@ -3205,35 +3957,76 @@ mod map_cells_tests {
         let list = || Value::VecValue([5.0, 3.0, 9.0].map(Value::F64).to_vec());
         let none = || Value::None;
 
-        assert_eq!(large(list(), ints(&[1, 2]), false, &format).unwrap(), floats(&[9.0, 5.0]));
-        assert_eq!(small(list(), ints(&[1, 2]), false, &format).unwrap(), floats(&[3.0, 5.0]));
+        assert_eq!(
+            large(list(), ints(&[1, 2]), false, &format).unwrap(),
+            floats(&[9.0, 5.0])
+        );
+        assert_eq!(
+            small(list(), ints(&[1, 2]), false, &format).unwrap(),
+            floats(&[3.0, 5.0])
+        );
         // One cell is one value, whatever holds it.
-        assert_eq!(large(list(), ints(&[2]), false, &format).unwrap(), Value::F64(5.0));
-        assert_eq!(rank_eq(ints(&[5, 9]), list(), none(), false, &format).unwrap(), ints(&[2, 1]));
-        assert_eq!(match_array(ints(&[9, 5]), list(), Value::I32(0), &format).unwrap(), ints(&[3, 1]));
-        assert_eq!(index_array(list(), ints(&[1, 3]), none(), &format).unwrap(), floats(&[5.0, 9.0]));
+        assert_eq!(
+            large(list(), ints(&[2]), false, &format).unwrap(),
+            Value::F64(5.0)
+        );
+        assert_eq!(
+            rank_eq(ints(&[5, 9]), list(), none(), false, &format).unwrap(),
+            ints(&[2, 1])
+        );
+        assert_eq!(
+            match_array(ints(&[9, 5]), list(), Value::I32(0), &format).unwrap(),
+            ints(&[3, 1])
+        );
+        assert_eq!(
+            index_array(list(), ints(&[1, 3]), none(), &format).unwrap(),
+            floats(&[5.0, 9.0])
+        );
         let find = crate::text_base::find(
             row(["b", "x"].map(|t| Value::String(t.to_string())).to_vec()),
             Value::String("abc".to_string()),
             none(),
             &format,
         );
-        assert_eq!(find.unwrap(), row(vec![Value::I32(2), Value::Error(ExcelError::Value)]));
+        assert_eq!(
+            find.unwrap(),
+            row(vec![Value::I32(2), Value::Error(ExcelError::Value)])
+        );
         // =MOD({5,6},{3;4})
         let column = Value::AreaValue(vec![vec![Value::I32(3)], vec![Value::I32(4)]]);
-        let Value::AreaValue(left) = crate::array_base::excel_mod(ints(&[5, 6]), column, &format).unwrap() else {
+        let Value::AreaValue(left) =
+            crate::array_base::excel_mod(ints(&[5, 6]), column, &format).unwrap()
+        else {
             panic!("not an area")
         };
-        let left: Vec<f64> = left.iter().flatten().map(|v| v.f64(&format).unwrap()).collect();
+        let left: Vec<f64> = left
+            .iter()
+            .flatten()
+            .map(|v| v.f64(&format).unwrap())
+            .collect();
         assert_eq!(left, [2.0, 0.0, 1.0, 2.0]);
 
         // =SUMIFS(A1:A3,A1:A3,{5,9}) and with a second condition in a column.
         let pairs = |condition: Value| Value::VecValue(vec![list(), condition]);
-        assert_eq!(sum_ifs(list(), pairs(ints(&[5, 9])), false, &format).unwrap(), floats(&[5.0, 9.0]));
-        assert_eq!(max_ifs(list(), pairs(ints(&[5, 9])), false, &format).unwrap(), floats(&[5.0, 9.0]));
-        assert_eq!(count_ifs(pairs(ints(&[5, 7])), &format).unwrap(), ints(&[1, 0]));
+        assert_eq!(
+            sum_ifs(list(), pairs(ints(&[5, 9])), false, &format).unwrap(),
+            floats(&[5.0, 9.0])
+        );
+        assert_eq!(
+            max_ifs(list(), pairs(ints(&[5, 9])), false, &format).unwrap(),
+            floats(&[5.0, 9.0])
+        );
+        assert_eq!(
+            count_ifs(pairs(ints(&[5, 7])), &format).unwrap(),
+            ints(&[1, 0])
+        );
         let below = |text: &str| vec![Value::String(text.to_string())];
-        let both = vec![list(), ints(&[5, 9]), list(), Value::AreaValue(vec![below(">0"), below("<6")])];
+        let both = vec![
+            list(),
+            ints(&[5, 9]),
+            list(),
+            Value::AreaValue(vec![below(">0"), below("<6")]),
+        ];
         let sums = sum_ifs(list(), Value::VecValue(both), false, &format).unwrap();
         assert_eq!(
             sums,
@@ -3247,21 +4040,31 @@ mod map_cells_tests {
     #[test]
     fn map_args_gives_a_result_for_each_cell_and_keeps_errors_in_their_cells() {
         let format = crate::value_format::ValueFormat::default();
-        let list = |values: &[f64]| Value::VecValue(values.iter().map(|v| Value::F64(*v)).collect());
+        let list =
+            |values: &[f64]| Value::VecValue(values.iter().map(|v| Value::F64(*v)).collect());
         // =CEILING({2,3,5},2)
         let up = crate::arithmetic_base::ceiling(list(&[2.0, 3.0, 5.0]), Value::I32(2), &format);
         assert_eq!(up.unwrap(), list(&[2.0, 4.0, 6.0]));
         // =COMBIN(6,{2,7}): the second is #NUM!, the first is not lost.
-        let Value::VecValue(ways) = crate::arithmetic_base::combin(Value::I32(6), list(&[2.0, 7.0]), &format).unwrap() else {
+        let Value::VecValue(ways) =
+            crate::arithmetic_base::combin(Value::I32(6), list(&[2.0, 7.0]), &format).unwrap()
+        else {
             panic!("not a list")
         };
         assert_eq!(ways[0], Value::F64(15.0));
         assert!(matches!(ways[1], Value::Error(_)));
         // =COUNTIF({2,3,5},{2,4}) counts for each condition, over the whole range.
-        let counts = crate::condition_base::count_if(list(&[2.0, 3.0, 5.0]), list(&[2.0, 4.0]), &format);
-        assert_eq!(counts.unwrap(), Value::VecValue(vec![Value::I32(1), Value::I32(0)]));
+        let counts =
+            crate::condition_base::count_if(list(&[2.0, 3.0, 5.0]), list(&[2.0, 4.0]), &format);
+        assert_eq!(
+            counts.unwrap(),
+            Value::VecValue(vec![Value::I32(1), Value::I32(0)])
+        );
         // One value is one result, and its error is the call's.
-        assert_eq!(crate::arithmetic_base::combin(Value::I32(6), Value::I32(2), &format).unwrap(), Value::F64(15.0));
+        assert_eq!(
+            crate::arithmetic_base::combin(Value::I32(6), Value::I32(2), &format).unwrap(),
+            Value::F64(15.0)
+        );
         assert!(crate::arithmetic_base::combin(Value::I32(6), Value::I32(7), &format).is_err());
     }
 }

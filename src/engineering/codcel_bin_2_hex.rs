@@ -4,6 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
+use crate::engineering::places::with_places;
 use std::error::Error;
 
 /// Excel-compatible `BIN2HEX` that converts a binary number to hexadecimal.
@@ -26,12 +27,6 @@ pub fn codcel_bin_2_hex<S: AsRef<str>>(
         return Err("#NUM! BIN2HEX: Invalid binary number".into());
     }
 
-    if let Some(p) = places {
-        if !(1..=10).contains(&p) {
-            return Err("#NUM! BIN2HEX: Places must be between 1 and 10".into());
-        }
-    }
-
     // Parse binary and apply 10-bit two's complement
     let raw_value = u64::from_str_radix(binary_str, 2)
         .map_err(|_| "#NUM! BIN2HEX: Failed to convert binary to decimal")?;
@@ -50,13 +45,7 @@ pub fn codcel_bin_2_hex<S: AsRef<str>>(
         format!("{:X}", signed_value)
     };
 
-    // Apply padding
-    if let Some(p) = places {
-        let p = p as usize;
-        Ok(format!("{:0>width$}", hex, width = p.max(hex.len())))
-    } else {
-        Ok(hex)
-    }
+    with_places(hex, signed_value < 0, places, "BIN2HEX")
 }
 
 #[cfg(test)]

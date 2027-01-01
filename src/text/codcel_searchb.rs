@@ -27,6 +27,9 @@ pub fn codcel_searchb(
     start_position: Option<i32>,
 ) -> Result<i32, Box<dyn Error + Send + Sync>> {
     let start_position = start_position.unwrap_or(1);
+    if start_position < 1 {
+        return Err("#VALUE! SEARCHB: The start position must be at least 1.".into());
+    }
     let dbcs_start = start_position as usize;
     let total_dbcs_len = dbcs_byte_len(text);
 

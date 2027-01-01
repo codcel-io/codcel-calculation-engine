@@ -121,12 +121,25 @@ mod tests {
     fn s(v: &Value) -> &str {
         match v {
             Value::String(s) => s.as_str(),
+            Value::None => "",
             _ => panic!("expected String"),
         }
     }
 
     fn e() -> Value {
-        Value::String("".to_string())
+        Value::None
+    }
+
+    #[test]
+    fn a_cell_with_empty_text_is_not_blank() {
+        // A formula that gives "" is a value, so its row and column stay.
+        let array = vec![
+            vec![e(), Value::String(String::new())],
+            vec![e(), Value::I32(1)],
+        ];
+        let result = area(codcel_trimrange(array, None, None).unwrap());
+        assert_eq!(result.len(), 2);
+        assert_eq!(result[0].len(), 1);
     }
 
     // Default: trim_rows=3, trim_columns=3 (trim both leading and trailing for rows and cols)

@@ -4,7 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
-use crate::financial::helpers::get_previous_coupon_date;
+use crate::financial::helpers::coupon_period;
 use chrono::{DateTime, Utc};
 use std::error::Error;
 
@@ -44,8 +44,7 @@ pub fn codcel_coup_pcd(
         return Err("#NUM! COUPPCD: Basis must be between 0 and 4".into());
     }
 
-    // Find the previous coupon date
-    let prev_coupon = get_previous_coupon_date(settlement_date, maturity_date, frequency)?;
+    let prev_coupon = coupon_period(settlement_date, maturity_date, frequency)?.previous;
 
     // Convert back to DateTime<Utc>
     let prev_coupon_time = prev_coupon

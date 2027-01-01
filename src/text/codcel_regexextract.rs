@@ -29,6 +29,9 @@ pub fn codcel_regexextract(
 ) -> Result<Vec<String>, Box<dyn Error + Send + Sync>> {
     let return_mode = return_mode.unwrap_or(0);
     let case_sensitivity = case_sensitivity.unwrap_or(0);
+    if !matches!(case_sensitivity, 0 | 1) {
+        return Err("#VALUE! REGEXEXTRACT: case_sensitivity must be 0 or 1".into());
+    }
 
     if !(0..=2).contains(&return_mode) {
         return Err("#VALUE! REGEXEXTRACT: return_mode must be 0, 1, or 2.".into());

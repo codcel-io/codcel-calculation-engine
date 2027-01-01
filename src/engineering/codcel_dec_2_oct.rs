@@ -4,6 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
+use crate::engineering::places::with_places;
 use std::error::Error;
 
 /// Excel-compatible `DEC2OCT` that converts a decimal number to octal.
@@ -34,17 +35,7 @@ pub fn codcel_dec_2_oct(
         format!("{number:o}")
     };
 
-    // Apply zero-padding if 'places' is specified
-    let result = if let Some(p) = places {
-        if oct.len() > p as usize {
-            return Err("#NUM! DEC2OCT: Number exceeds specified places length".into());
-        }
-        format!("{:0>width$}", oct, width = p as usize)
-    } else {
-        oct
-    };
-
-    Ok(result)
+    with_places(oct, number < 0, places, "DEC2OCT")
 }
 
 #[cfg(test)]

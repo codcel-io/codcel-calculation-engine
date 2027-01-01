@@ -4,7 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
-use crate::maths::check_values::check_value_f64;
+use crate::maths::check_values::check_angle;
 use std::error::Error;
 
 /// Excel-compatible `COS` that returns the cosine of an angle.
@@ -14,7 +14,7 @@ use std::error::Error;
 pub fn codcel_cos(value: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // TODO: PERHAPS WE NEED THIS CHECK ON ALL FUNCTIONS
     // PERHAPS IF IT HAPPENS WE SHOULD RETURN 0.0?????
-    check_value_f64("COS", value)?;
+    check_angle("COS", value)?;
 
     Ok(crate::portable_math::cos(value))
 }

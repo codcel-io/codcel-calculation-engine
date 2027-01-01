@@ -407,14 +407,12 @@ pub(crate) fn sum_product_operand(
 }
 
 /// The number one cell contributes to an "A" function (AVERAGEA, MAXA, STDEVA, ...), as Excel
-/// reads it: text is 0, `TRUE` 1 and `FALSE` 0; blanks and empty text are skipped; errors are
-/// the result. Strict does not apply: counting text as 0 is what these functions are for.
+/// reads it: text is 0, empty text too, `TRUE` 1 and `FALSE` 0; blanks are skipped; errors are the
+/// result. Strict does not apply: counting text as 0 is what these functions are for.
 fn a_cell(cell: &Value, value_format: &ValueFormat) -> Result<Option<f64>> {
     match cell {
         Value::Bool(b) | Value::OptionBool(Some(b)) => Ok(Some(if *b { 1.0 } else { 0.0 })),
-        Value::String(text) | Value::OptionString(Some(text)) => {
-            Ok((!text.is_empty()).then_some(0.0))
-        }
+        Value::String(_) | Value::OptionString(Some(_)) => Ok(Some(0.0)),
         _ => ref_cell(cell, &ArgPolicy::new("", false), 0, 0, value_format),
     }
 }
@@ -469,6 +467,10 @@ fn ref_logical(
             ref_cell(cell, policy, argument, position, value_format).map(|n| n.map(|n| n != 0.0))
         }
         Value::I32(v) | Value::OptionI32(Some(v)) => Ok(Some(*v != 0)),
+        Value::ChronoDateTime(_)
+        | Value::Time(_)
+        | Value::OptionChronoDateTime(Some(_))
+        | Value::OptionTime(Some(_)) => cell.bool(value_format).map(Some),
         _ => Ok(None),
     }
 }
@@ -662,7 +664,7 @@ mod tests {
     #[test]
     fn a_functions_count_text_as_zero_and_logicals_as_numbers() {
         let numbers = collect_numbers_a(&[mixed()], "AVERAGEA", &fmt()).unwrap();
-        assert_eq!(numbers, vec![1.0, 0.0, 1.0, 0.0, 2.0]);
+        assert_eq!(numbers, vec![1.0, 0.0, 1.0, 0.0, 0.0, 2.0]);
         let error = collect_numbers_a(
             &[range(vec![Value::Error(ExcelError::Ref)])],
             "AVERAGEA",

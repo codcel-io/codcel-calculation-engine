@@ -4,6 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
+use crate::to_f64::number_in;
 use std::error::Error;
 
 /// Excel-compatible `IMAGINARY` that returns the imaginary coefficient of a complex number.
@@ -15,7 +16,7 @@ pub fn codcel_imaginary(complex: String) -> Result<f64, Box<dyn Error + Send + S
 
     // For a purely real number, return 0
     if !complex.contains('i') && !complex.contains('j') {
-        if complex.parse::<f64>().is_ok() {
+        if number_in(&complex).is_ok() {
             return Ok(0.0);
         }
         return Err("#NUM! IMAGINARY: Invalid real number format".into());
@@ -32,14 +33,14 @@ pub fn codcel_imaginary(complex: String) -> Result<f64, Box<dyn Error + Send + S
     if !complex.contains('+') && !complex.contains('-') {
         // If it's just a number followed by i/j (e.g., "4i")
         let num_part = complex.replace("i", "").replace("j", "");
-        if let Ok(num) = num_part.parse::<f64>() {
+        if let Ok(num) = number_in(&num_part) {
             return Ok(num);
         }
     } else if complex.starts_with('-') && !complex[1..].contains('+') && !complex[1..].contains('-')
     {
         // If it's a negative number followed by i/j (e.g., "-4i")
         let num_part = complex.replace("i", "").replace("j", "");
-        if let Ok(num) = num_part.parse::<f64>() {
+        if let Ok(num) = number_in(&num_part) {
             return Ok(num);
         }
     }

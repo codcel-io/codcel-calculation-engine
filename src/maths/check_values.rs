@@ -22,6 +22,26 @@ pub(crate) fn check_value_f64(
     Ok(())
 }
 
+/// A result, which is `#NUM!` when it is too large for a number (`1E200*1E200`), as in Excel.
+pub(crate) fn not_too_large(
+    function: &str,
+    result: f64,
+) -> Result<f64, Box<dyn Error + Send + Sync>> {
+    if result.is_infinite() {
+        return Err(format!("#NUM! {function}: The result is too large.").into());
+    }
+    Ok(result)
+}
+
+/// Checks the angle of SIN, COS and the others, which Excel takes up to 2^27.
+pub(crate) fn check_angle(function: &str, angle: f64) -> Result<(), Box<dyn Error + Send + Sync>> {
+    check_value_f64(function, angle)?;
+    if angle.abs() >= 134_217_728.0 {
+        return Err(format!("#NUM! {function}: The angle is too large.").into());
+    }
+    Ok(())
+}
+
 /// Excel's limit on a distribution's degrees of freedom (CHISQ.INV, F.INV: "> 10^10 returns
 /// #NUM!"), also applied to the T, gamma and beta parameters: past it the inverse searches never
 /// converge (`CHISQ.INV(0.5, 1E+300)` ran for ever).

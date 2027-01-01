@@ -4,7 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
-use crate::financial::helpers::get_next_coupon_date_eom;
+use crate::financial::helpers::coupon_period;
 use chrono::{DateTime, Utc};
 use std::error::Error;
 
@@ -44,8 +44,7 @@ pub fn codcel_coup_ncd(
         return Err("#NUM! COUPNCD: Basis must be between 0 and 4".into());
     }
 
-    // Find the next coupon date after settlement using EOM-aware helper
-    let next_coupon = get_next_coupon_date_eom(settlement_date, maturity_date, frequency)?;
+    let next_coupon = coupon_period(settlement_date, maturity_date, frequency)?.next;
 
     // Convert back to UTC DateTime
     let next_coupon_time = next_coupon

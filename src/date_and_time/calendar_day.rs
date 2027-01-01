@@ -80,7 +80,10 @@ mod tests {
             ((1900, 3, 1), 61),
             ((2024, 1, 1), 45292),
         ] {
-            let date = Utc.with_ymd_and_hms(year, month, day, 12, 0, 0).single().unwrap();
+            let date = Utc
+                .with_ymd_and_hms(year, month, day, 12, 0, 0)
+                .single()
+                .unwrap();
             assert_eq!(CalendarDay::from(date).number, number);
         }
     }

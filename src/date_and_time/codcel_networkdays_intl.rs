@@ -42,24 +42,16 @@ pub fn parse_weekend_string(
         return Err("#VALUE! NETWORKDAYS.INTL: Weekend string must be exactly 7 characters".into());
     }
     let mut mask = [false; 7];
-    let mut all_ones = true;
     for (i, ch) in weekend_str.chars().enumerate() {
         match ch {
             '1' => mask[i] = true,
-            '0' => {
-                all_ones = false;
-            }
+            '0' => {}
             _ => {
                 return Err(
                     "#VALUE! NETWORKDAYS.INTL: Weekend string must contain only 0 and 1".into(),
                 )
             }
         }
-    }
-    if all_ones {
-        return Err(
-            "#VALUE! NETWORKDAYS.INTL: Weekend string cannot be all 1s (no workdays)".into(),
-        );
     }
     Ok(mask)
 }
@@ -316,8 +308,9 @@ mod tests {
     }
 
     #[test]
-    fn test_invalid_weekend_string_all_ones() {
-        assert!(parse_weekend_string("1111111").is_err());
+    fn test_weekend_string_all_ones() {
+        // =NETWORKDAYS.INTL(...,"1111111") is 0
+        assert_eq!(parse_weekend_string("1111111").unwrap(), [true; 7]);
     }
 
     #[test]

@@ -4,12 +4,10 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
-use std::error::Error;
-
-use chrono::{DateTime, Datelike, Utc};
+use chrono::{DateTime, Utc};
 
 use crate::compensated_sum::CompensatedSum;
-use crate::date_and_time::add_months::add_months;
+use crate::financial::helpers::{accrued_and_period_days, coupon_period};
 
 /// Calculates the price per $100 face value for a security that pays periodic interest.
 ///
@@ -74,63 +72,10 @@ pub(crate) fn price_any_yield(
     let coupon = 100.0 * rate / frequency as f64;
     let yld_per_period = yld / frequency as f64;
 
-    let (pcd, ncd) = get_coupon_dates(settlement, maturity, frequency)?;
-
-    // Calculate day counts based on the specific basis method.
-    // Excel's PRICE uses these semantics (matching ExcelFinancialFunctions library):
-    //   A = days from previous coupon date to settlement (COUPDAYBS)
-    //   E = days in the coupon period (COUPDAYS)
-    //   DSC = E - A (always computed as the difference, not independently)
-    // The definitions of A and E vary by basis:
-    //   Basis 0 (US 30/360):       E = 360/frequency, A = dateDiff360Us(pcd, settlement)
-    //   Basis 1 (Actual/Actual):    E = actual days (ncd - pcd), A = actual days (settlement - pcd)
-    //   Basis 2 (Actual/360):       E = 360/frequency, A = actual days (settlement - pcd)
-    //   Basis 3 (Actual/365):       E = 365/frequency, A = actual days (settlement - pcd)
-    //   Basis 4 (European 30/360):  E = 360/frequency, A = dateDiff360Eu(pcd, settlement)
-    let (a, e) = match basis {
-        0 => {
-            // US (NASD) 30/360
-            (
-                get_days_30_360_us(pcd, settlement),
-                360.0 / frequency as f64,
-            )
-        }
-        1 => {
-            // Actual/Actual ICMA
-            (
-                (settlement - pcd).num_days() as f64,
-                (ncd - pcd).num_days() as f64,
-            )
-        }
-        2 => {
-            // Actual/360
-            (
-                (settlement - pcd).num_days() as f64,
-                360.0 / frequency as f64,
-            )
-        }
-        3 => {
-            // Actual/365
-            (
-                (settlement - pcd).num_days() as f64,
-                365.0 / frequency as f64,
-            )
-        }
-        4 => {
-            // European 30/360
-            (
-                get_days_30_360_eu(pcd, settlement),
-                360.0 / frequency as f64,
-            )
-        }
-        _ => {
-            // Fallback to basis 0
-            (
-                get_days_30_360_us(pcd, settlement),
-                360.0 / frequency as f64,
-            )
-        }
-    };
+    let period = coupon_period(settlement.date_naive(), maturity.date_naive(), frequency)?;
+    // A is the days from the previous coupon date to the settlement and E those of the coupon period. The
+    // days to the next coupon date are always E - A.
+    let (a, e) = accrued_and_period_days(&period, settlement.date_naive(), frequency, basis);
     let dsc = e - a;
     let a_over_e = a / e;
     let dsc_over_e = dsc / e;
@@ -138,8 +83,7 @@ pub(crate) fn price_any_yield(
     // Accrued interest = coupon * A/E
     let accrued_interest = coupon * a_over_e;
 
-    // Count number of coupon periods from next coupon date to maturity
-    let n = count_coupon_periods(ncd, maturity, frequency)?;
+    let n = period.coupons;
 
     if n == 1 {
         // N=1 (one coupon period or less): Excel uses simple interest discounting
@@ -166,63 +110,6 @@ pub(crate) fn price_any_yield(
 
         Ok(price.total() - accrued_interest)
     }
-}
-
-fn count_coupon_periods(
-    start_date: DateTime<Utc>,
-    maturity: DateTime<Utc>,
-    frequency: i32,
-) -> Result<i32, Box<dyn Error + Send + Sync>> {
-    let months_per_period = 12 / frequency;
-    let mut count = 0;
-    let mut current = start_date;
-
-    while current <= maturity {
-        count += 1;
-        current = add_months(current, months_per_period)?;
-    }
-
-    Ok(count)
-}
-
-fn get_coupon_dates(
-    settlement: DateTime<Utc>,
-    maturity: DateTime<Utc>,
-    frequency: i32,
-) -> Result<(DateTime<Utc>, DateTime<Utc>), Box<dyn Error + Send + Sync>> {
-    let months = 12 / frequency;
-    let mut current = maturity;
-
-    // Work backwards from maturity to find coupon dates around settlement
-    loop {
-        let prev = add_months(current, -months)?;
-        if prev <= settlement {
-            // prev is the previous coupon date (on or before settlement)
-            // current is the next coupon date (after settlement)
-            return Ok((prev, current));
-        }
-        current = prev;
-    }
-}
-
-fn get_days_30_360_us(start: DateTime<Utc>, end: DateTime<Utc>) -> f64 {
-    let d1 = if start.day() == 31 { 30 } else { start.day() };
-    let d2 = if end.day() == 31 && d1 == 30 {
-        30
-    } else {
-        end.day()
-    };
-    ((end.year() - start.year()) * 360
-        + (end.month() as i32 - start.month() as i32) * 30
-        + (d2 as i32 - d1 as i32)) as f64
-}
-
-fn get_days_30_360_eu(start: DateTime<Utc>, end: DateTime<Utc>) -> f64 {
-    let d1 = if start.day() == 31 { 30 } else { start.day() };
-    let d2 = if end.day() == 31 { 30 } else { end.day() };
-    ((end.year() - start.year()) * 360
-        + (end.month() as i32 - start.month() as i32) * 30
-        + (d2 as i32 - d1 as i32)) as f64
 }
 
 #[cfg(test)]

@@ -24,6 +24,10 @@ pub fn codcel_multinomial(numbers: Vec<i32>) -> Result<f64, Box<dyn Error + Send
     // The product of binomial coefficients C(n1 + ... + nk, nk), built one factor at a time:
     // every partial product is a whole number, so in u128 it is exact (Excel returns
     // 6.845116392948165E+35 for MULTINOMIAL(1..5, 2..10), far past i32). Past u128, in f64.
+    // Excel calculates it from the factorials, the largest of which is 170!
+    if numbers.iter().map(|&n| i64::from(n)).sum::<i64>() > 170 {
+        return Err("#NUM! MULTINOMIAL: The factorial of the sum is too large".into());
+    }
     let mut exact: Option<u128> = Some(1);
     let mut approximate = 1.0_f64;
     let mut total: u32 = 0;

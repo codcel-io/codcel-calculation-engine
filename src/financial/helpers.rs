@@ -4,8 +4,9 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
-use crate::date_time_base::{get_days_in_month, is_last_day_of_month};
-use chrono::{DateTime, Datelike, NaiveDate, Utc};
+use crate::date_and_time::add_months::add_months;
+use crate::date_time_base::{calculate_30e_360_days, is_last_day_of_month};
+use chrono::{DateTime, Datelike, NaiveDate, NaiveTime, Utc};
 use std::error::Error;
 
 // Helper function for 30/360 US (NASD) day count
@@ -71,168 +72,84 @@ pub(crate) fn calculate_days_between(
     }
 }
 
-pub(crate) fn get_previous_coupon_date(
-    settlement: NaiveDate,
-    maturity: NaiveDate,
-    frequency: i32,
-) -> Result<NaiveDate, Box<dyn Error + Send + Sync>> {
-    get_previous_coupon_date_eom(
-        settlement,
-        maturity,
-        frequency,
-        is_last_day_of_month(maturity),
-    )
+/// The coupon period of a security that the settlement date is in. Coupons are paid on the day of the
+/// month of the maturity, or on the last day of a shorter month; on the last day of each month when the
+/// maturity is one.
+pub(crate) struct CouponPeriod {
+    /// The coupon date on or before the settlement.
+    pub(crate) previous: NaiveDate,
+    /// The coupon date after the settlement.
+    pub(crate) next: NaiveDate,
+    /// The coupons still to be paid, with the one at the maturity.
+    pub(crate) coupons: i32,
 }
 
-pub(crate) fn get_previous_coupon_date_eom(
+/// The coupon period that `settlement`, before `maturity`, is in. Each date is counted back from the
+/// maturity: from the coupon date after it, one on the 30th would stay on the 28th after a February.
+pub(crate) fn coupon_period(
     settlement: NaiveDate,
     maturity: NaiveDate,
     frequency: i32,
-    eom: bool,
-) -> Result<NaiveDate, Box<dyn Error + Send + Sync>> {
-    let months_between = 12 / frequency;
-    let mut current_date = maturity;
-
-    while current_date > settlement {
-        // Move back by the coupon period
-        let year = current_date.year()
-            - (if current_date.month() <= months_between as u32 {
-                1
-            } else {
-                0
+) -> Result<CouponPeriod, Box<dyn Error + Send + Sync>> {
+    let maturity = maturity.and_time(NaiveTime::MIN).and_utc();
+    let months = 12 / frequency;
+    let mut next = maturity.date_naive();
+    let mut coupons = 1;
+    loop {
+        let previous = add_months(maturity, -months * coupons)?.date_naive();
+        if previous <= settlement {
+            return Ok(CouponPeriod {
+                previous,
+                next,
+                coupons,
             });
-        let month = if current_date.month() <= months_between as u32 {
-            12 - (months_between as u32 - current_date.month())
-        } else {
-            current_date.month() - months_between as u32
-        };
-
-        let day = if eom {
-            get_days_in_month(year, month)
-        } else {
-            std::cmp::min(current_date.day(), get_days_in_month(year, month))
-        };
-
-        current_date =
-            NaiveDate::from_ymd_opt(year, month, day).ok_or("Invalid date calculation")?;
-    }
-
-    Ok(current_date)
-}
-
-pub(crate) fn get_next_coupon_date_coup_num(
-    settlement: NaiveDate,
-    maturity: NaiveDate,
-    frequency: i32,
-) -> Result<NaiveDate, Box<dyn Error + Send + Sync>> {
-    let months_between = 12 / frequency;
-    let mut current = maturity;
-    let mut previous = None;
-
-    while current > settlement {
-        previous = Some(current);
-
-        // Move back by one period
-        let new_month = if current.month() <= months_between as u32 {
-            12 - (months_between - current.month() as i32) as u32
-        } else {
-            current.month() - months_between as u32
-        };
-
-        let new_year = current.year()
-            - if current.month() <= months_between as u32 {
-                1
-            } else {
-                0
-            };
-
-        if let Some(new_date) = NaiveDate::from_ymd_opt(
-            new_year,
-            new_month,
-            std::cmp::min(current.day(), get_days_in_month(new_year, new_month)),
-        ) {
-            current = new_date;
-        } else {
-            return Err("COUPNUM: Invalid date calculation".into());
         }
+        next = previous;
+        coupons += 1;
     }
-
-    previous.ok_or_else(|| "COUPNUM: Could not find next coupon date".into())
 }
 
-pub(crate) fn get_next_coupon_date(
-    settlement: NaiveDate,
-    maturity: NaiveDate,
-    frequency: i32,
-) -> Result<NaiveDate, Box<dyn Error + Send + Sync>> {
-    let months_between = 12 / frequency;
-    let mut current_date = maturity;
-    let mut next_date = maturity;
-
-    // Walk backward from maturity, tracking the last position that was > settlement
-    while current_date > settlement {
-        next_date = current_date;
-
-        // Move back by the coupon period
-        let year = current_date.year()
-            - (if current_date.month() <= months_between as u32 {
-                1
-            } else {
-                0
-            });
-        let month = if current_date.month() <= months_between as u32 {
-            12 - (months_between as u32 - current_date.month())
-        } else {
-            current_date.month() - months_between as u32
-        };
-
-        let day = std::cmp::min(current_date.day(), get_days_in_month(year, month));
-
-        current_date =
-            NaiveDate::from_ymd_opt(year, month, day).ok_or("Invalid date calculation")?;
+/// The days between two dates in months of 30 days, as Excel counts them (US, NASD) from a coupon date.
+/// The last day of February is a day 30 at the start, and at the end when both are one. `is_coupon_end`
+/// is for the next coupon date, where the last day of a month is always a day 30.
+pub(crate) fn coupon_days_30_360(start: NaiveDate, end: NaiveDate, is_coupon_end: bool) -> i32 {
+    let ends_february = |date: NaiveDate| date.month() == 2 && is_last_day_of_month(date);
+    let (mut d1, mut d2) = (start.day() as i32, end.day() as i32);
+    if ends_february(end) && (ends_february(start) || is_coupon_end) {
+        d2 = 30;
     }
-
-    Ok(next_date)
+    if d2 == 31 && (d1 >= 30 || is_coupon_end) {
+        d2 = 30;
+    }
+    if d1 == 31 || ends_february(start) {
+        d1 = 30;
+    }
+    (end.year() - start.year()) * 360 + (end.month() as i32 - start.month() as i32) * 30 + d2 - d1
 }
 
-/// EOM-aware version of get_next_coupon_date.
-/// When maturity falls on end-of-month, all coupon dates snap to their month-end.
-pub(crate) fn get_next_coupon_date_eom(
+/// The days from the previous coupon date to the settlement and those of the coupon period, as `PRICE`
+/// and `DURATION` use them.
+pub(crate) fn accrued_and_period_days(
+    period: &CouponPeriod,
     settlement: NaiveDate,
-    maturity: NaiveDate,
     frequency: i32,
-) -> Result<NaiveDate, Box<dyn Error + Send + Sync>> {
-    let months_between = 12 / frequency;
-    let eom = is_last_day_of_month(maturity);
-    let mut current_date = maturity;
-    let mut next_date = maturity;
-
-    while current_date > settlement {
-        next_date = current_date;
-
-        let year = current_date.year()
-            - (if current_date.month() <= months_between as u32 {
-                1
-            } else {
-                0
-            });
-        let month = if current_date.month() <= months_between as u32 {
-            12 - (months_between as u32 - current_date.month())
-        } else {
-            current_date.month() - months_between as u32
-        };
-
-        let day = if eom {
-            get_days_in_month(year, month)
-        } else {
-            std::cmp::min(current_date.day(), get_days_in_month(year, month))
-        };
-
-        current_date =
-            NaiveDate::from_ymd_opt(year, month, day).ok_or("Invalid date calculation")?;
+    basis: i32,
+) -> (f64, f64) {
+    let actual = (settlement - period.previous).num_days() as f64;
+    let year = f64::from(frequency);
+    match basis {
+        1 => (actual, (period.next - period.previous).num_days() as f64),
+        2 => (actual, 360.0 / year),
+        3 => (actual, 365.0 / year),
+        4 => (
+            f64::from(calculate_30e_360_days(period.previous, settlement)),
+            360.0 / year,
+        ),
+        _ => (
+            f64::from(coupon_days_30_360(period.previous, settlement, false)),
+            360.0 / year,
+        ),
     }
-
-    Ok(next_date)
 }
 
 /// (1 + rate)^n and (1 + rate)^n − 1, calculated as Excel does: through ln(1 + rate), so a

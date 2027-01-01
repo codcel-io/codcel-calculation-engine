@@ -17,7 +17,7 @@ pub fn codcel_percent_rank(
     significance: Option<i32>,
 ) -> Result<f64, Box<dyn std::error::Error + Send + Sync>> {
     if array.is_empty() {
-        return Err("#NUM! PERCENTRANK: Array cannot be empty".into());
+        return Err("#N/A PERCENTRANK: The array has no numbers".into());
     }
 
     let mut sorted_array = array.clone();
@@ -25,6 +25,11 @@ pub fn codcel_percent_rank(
 
     if value < sorted_array[0] || value > sorted_array[sorted_array.len() - 1] {
         return Err("#N/A PERCENTRANK: Value is outside the bounds of the array".into());
+    }
+
+    // One number is all of its set.
+    if sorted_array.len() == 1 {
+        return Ok(1.0);
     }
 
     let mut rank = None;
@@ -124,6 +129,6 @@ mod tests {
         let err = codcel_percent_rank(vec![1.0, 2.0, 3.0], 4.0, None).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Na, "{err}");
         let err = codcel_percent_rank(vec![], 1.0, None).unwrap_err();
-        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Na, "{err}");
     }
 }

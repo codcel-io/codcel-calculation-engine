@@ -34,6 +34,7 @@ Both scripts are plain Node with no dependencies.
 | Currency symbol per locale | CLDR `cldr-numbers-full/main/<locale>/currencies.json` |
 | Region → currency | CLDR `cldr-core/supplemental/currencyData.json` |
 | Month names, weekday names, AM/PM, date and time patterns | CLDR `cldr-dates-full/main/<locale>/ca-gregorian.json` |
+| Month and weekday names where Excel's differ | `excel/date-names.json`, from Excel 365 |
 | Locale id collapsing (`de-DE` → `de`, `zh-TW` → `zh-Hant`) | CLDR `cldr-core/supplemental/likelySubtags.json` |
 | Excel date-code letters (`jjjj` → `yyyy`) | `excel/excel-locale.json`, hand-maintained |
 | Excel error values (`#WERT!`) | `excel/excel-locale.json`, hand-maintained |

@@ -5,7 +5,6 @@
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
 use std::error::Error;
-use unicode_segmentation::UnicodeSegmentation;
 
 /// Excel-compatible `TRIM` that removes extra spaces from text.
 /// - `text`: the text from which to remove extra spaces.
@@ -13,23 +12,9 @@ use unicode_segmentation::UnicodeSegmentation;
 ///   spaces between words reduced to single spaces. Handles tabs and newlines as spaces.
 ///   Uses Unicode grapheme cluster awareness for proper text handling.
 pub fn codcel_trim<S: AsRef<str>>(text: S) -> Result<String, Box<dyn Error + Send + Sync>> {
-    let text = text.as_ref().trim();
-    let mut result = String::new();
-    let mut in_space = false;
-
-    for c in text.graphemes(true) {
-        if c.trim().is_empty() {
-            if !in_space {
-                result.push(' ');
-                in_space = true;
-            }
-        } else {
-            result.push_str(c);
-            in_space = false;
-        }
-    }
-
-    Ok(result)
+    // Only the space character: a tab, line break or non-breaking space stays, as in Excel.
+    let words = text.as_ref().split(' ').filter(|word| !word.is_empty());
+    Ok(words.collect::<Vec<_>>().join(" "))
 }
 
 #[cfg(test)]
@@ -69,7 +54,8 @@ mod tests {
         // =TRIM("Hello\t\tWorld\n") in German format
         let result = codcel_trim("Hello\t\tWorld\n").unwrap();
         println!("{result}");
-        assert_eq!(result, "Hello World");
+        // Only spaces are trimmed
+        assert_eq!(result, "Hello\t\tWorld\n");
     }
 
     #[test]

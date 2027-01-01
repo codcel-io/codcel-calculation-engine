@@ -14,7 +14,11 @@ use std::error::Error;
 pub fn codcel_cosh(value: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
     check_value_f64("COSH", value)?;
 
-    Ok(crate::portable_math::cosh(value))
+    let result = crate::portable_math::cosh(value);
+    if result.is_infinite() {
+        return Err("#NUM! COSH: The result is too large".into());
+    }
+    Ok(result)
 }
 
 #[cfg(test)]

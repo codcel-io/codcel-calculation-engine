@@ -4,71 +4,85 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
+use crate::text::delimiters::fold;
 use std::error::Error;
 
-/// Excel-compatible `TEXTSPLIT` that splits text into a 2D array based on delimiters.
+/// Excel-compatible `TEXTSPLIT` that splits a text into rows and columns.
 /// - `text`: the text to split.
-/// - `col_delimiter`: the delimiter for splitting into columns.
-/// - `row_delimiter`: optional delimiter for splitting into rows.
-/// - `ignore_empty`: optional flag to ignore empty values (default `false`).
-/// - `match_mode`: optional matching mode: 0 = trim whitespace (default), 1 = exact match.
-/// - `pad_with`: optional value to use for padding uneven rows.
-///   Returns a 2D vector of strings representing the split text.
-///   Useful for parsing structured text data into a table format.
+/// - `col_delimiters`: any of these starts a new column. Where a column delimiter and a row
+///   delimiter start at the same place, it is the column delimiter.
+/// - `row_delimiters`: any of these starts a new row.
+/// - `ignore_empty`: whether empty parts, and rows of nothing else, are left out.
+/// - `ignore_case`: whether `"X"` is found in `"x"`.
+///   Returns the parts of each row, which can have different lengths (Excel fills them with `#N/A`).
+///   Returns `#VALUE!` for an empty text, an empty delimiter or no delimiter at all, and `#CALC!`
+///   when nothing is left.
 pub fn codcel_text_split<S: AsRef<str>>(
-    text: S,
-    col_delimiter: S,
-    row_delimiter: Option<S>,
-    ignore_empty: Option<bool>,
-    match_mode: Option<i32>,
-    pad_with: Option<S>,
+    text: &str,
+    col_delimiters: &[S],
+    row_delimiters: &[S],
+    ignore_empty: bool,
+    ignore_case: bool,
 ) -> Result<Vec<Vec<String>>, Box<dyn Error + Send + Sync>> {
-    let text = text.as_ref();
-    let col_delimiter = col_delimiter.as_ref();
-    let row_delimiter = row_delimiter.as_ref().map(|s| s.as_ref());
-    let ignore_empty = ignore_empty.unwrap_or(false);
-    let match_mode = match_mode.unwrap_or(0);
-    let pad_with = pad_with.as_ref().map(|s| s.as_ref().to_string());
-
-    let mut result: Vec<Vec<String>> = vec![];
-
-    // Step 1: Split into rows if a row delimiter is specified
-    let rows: Vec<&str> = if let Some(row_delimiter) = row_delimiter {
-        if match_mode == 1 {
-            text.split(row_delimiter).collect()
-        } else {
-            text.split(row_delimiter).map(|s| s.trim()).collect()
-        }
-    } else {
-        vec![text]
-    };
-
-    // Step 2: Process each row and split into columns
-    for row in rows {
-        let columns: Vec<String> = row
-            .split(col_delimiter)
-            .filter(|s| !ignore_empty || !s.is_empty())
-            .map(|s| {
-                if match_mode == 1 {
-                    s.to_string()
-                } else {
-                    s.trim().to_string()
-                }
-            })
+    // The longest of several that start at the same place is the one that is there.
+    let folded = |delimiters: &[S]| {
+        let mut delimiters: Vec<Vec<char>> = delimiters
+            .iter()
+            .map(|delimiter| fold(delimiter.as_ref(), ignore_case))
             .collect();
-        result.push(columns);
+        delimiters.sort_by_key(|delimiter| std::cmp::Reverse(delimiter.len()));
+        delimiters
+    };
+    let (columns, rows) = (folded(col_delimiters), folded(row_delimiters));
+    if columns.is_empty() && rows.is_empty() {
+        return Err("#VALUE! TEXTSPLIT needs a delimiter".into());
+    }
+    if columns.iter().chain(&rows).any(Vec::is_empty) {
+        return Err("#VALUE! TEXTSPLIT cannot split at an empty delimiter".into());
+    }
+    if text.is_empty() {
+        return Err("#VALUE! TEXTSPLIT has no text to split".into());
     }
 
-    // Step 3: Pad uneven rows if `pad_with` is specified
-    if let Some(pad_value) = pad_with {
-        let max_cols = result.iter().map(|row| row.len()).max().unwrap_or(0);
-        for row in result.iter_mut() {
-            while row.len() < max_cols {
-                row.push(pad_value.clone());
+    let characters: Vec<char> = text.chars().collect();
+    let searched = fold(text, ignore_case);
+    let size_at = |delimiters: &[Vec<char>], at: usize| {
+        let mut here = delimiters
+            .iter()
+            .filter(|delimiter| searched[at..].starts_with(delimiter));
+        here.next().map(Vec::len)
+    };
+    let mut result: Vec<Vec<String>> = vec![vec![]];
+    let mut part = String::new();
+    let mut at = 0;
+    while at < characters.len() {
+        let column = size_at(&columns, at);
+        if let Some(size) = column.or_else(|| size_at(&rows, at)) {
+            if let Some(row) = result.last_mut() {
+                row.push(std::mem::take(&mut part));
             }
+            if column.is_none() {
+                result.push(vec![]);
+            }
+            at += size;
+        } else {
+            part.push(characters[at]);
+            at += 1;
         }
     }
+    if let Some(row) = result.last_mut() {
+        row.push(part);
+    }
 
+    if ignore_empty {
+        for row in &mut result {
+            row.retain(|part| !part.is_empty());
+        }
+        result.retain(|row| !row.is_empty());
+        if result.is_empty() {
+            return Err("#CALC! TEXTSPLIT has nothing left without the empty parts".into());
+        }
+    }
     Ok(result)
 }
 
@@ -76,128 +90,62 @@ pub fn codcel_text_split<S: AsRef<str>>(
 mod tests {
     use super::*;
 
+    fn split(text: &str, columns: &[&str], rows: &[&str]) -> Vec<Vec<String>> {
+        codcel_text_split(text, columns, rows, false, false).unwrap()
+    }
+
+    /// Excel's results of `TEXTSPLIT`.
     #[test]
-    fn test_text_split_column_only() {
-        // =TEXTSPLIT("apple,banana,cherry", ",") in US format
-        // =TEXTSPLIT("apple;banana;cherry"; ";") in German format
-        let result = codcel_text_split("apple,banana,cherry", ",", None, None, None, None).unwrap();
-        println!("{result:?}");
+    fn splits_into_rows_and_columns() {
+        assert_eq!(split("a,b;c", &[","], &[";"]), [vec!["a", "b"], vec!["c"]]);
+        assert_eq!(split("4;3;9", &[], &[";"]), [["4"], ["3"], ["9"]]);
+        // Spaces stay, and case matters.
+        assert_eq!(split(" a , b ", &[","], &[]), [[" a ", " b "]]);
+        assert_eq!(split("aXbxc", &["x"], &[]), [["aXb", "c"]]);
+        assert_eq!(split("a,,b", &[","], &[]), [["a", "", "b"]]);
+        assert_eq!(split("a,b;", &[","], &[";"]), [vec!["a", "b"], vec![""]]);
+        assert_eq!(split("aaab", &["aa"], &[]), [["", "ab"]]);
+    }
+
+    #[test]
+    fn any_of_several_delimiters_is_one() {
+        assert_eq!(split("a,b-c", &[",", "-"], &[]), [["a", "b", "c"]]);
+        assert_eq!(split("a--b-c", &["-", "--"], &[]), [["a", "b", "c"]]);
+        // A column delimiter goes before a row delimiter, even a longer one.
+        assert_eq!(split("a,b", &[","], &[","]), [["a", "b"]]);
+        assert_eq!(split("a,,b;c", &[","], &[",,"]), [["a", "", "b;c"]]);
+        assert_eq!(split("a,,,b", &[",,"], &[","]), [vec!["a", ""], vec!["b"]]);
         assert_eq!(
-            result,
-            vec![vec![
-                "apple".to_string(),
-                "banana".to_string(),
-                "cherry".to_string()
-            ]]
+            split("a;-b-;c", &["-;"], &["-"]),
+            [vec!["a;"], vec!["b", "c"]]
         );
     }
 
     #[test]
-    fn test_text_split_row_and_column() {
-        // =TEXTSPLIT("apple,banana,cherry;grape,orange,lemon", ",", ";") in US format
-        // =TEXTSPLIT("apple;banana;cherry|grape;orange;lemon"; ";"; "|") in German format
-        let result = codcel_text_split(
-            "apple,banana,cherry;grape,orange,lemon",
-            ",",
-            Some(";"),
-            None,
-            None,
-            None,
-        )
-        .unwrap();
-        println!("{result:?}");
-        assert_eq!(
-            result,
-            vec![
-                vec![
-                    "apple".to_string(),
-                    "banana".to_string(),
-                    "cherry".to_string()
-                ],
-                vec![
-                    "grape".to_string(),
-                    "orange".to_string(),
-                    "lemon".to_string()
-                ]
-            ]
-        );
+    fn empty_parts_can_be_left_out() {
+        let split = |text| codcel_text_split(text, &[","], &[";"], true, false);
+        assert_eq!(split("a,,b").unwrap(), [["a", "b"]]);
+        assert_eq!(split("a,b;,;c,d").unwrap(), [["a", "b"], ["c", "d"]]);
+        assert_eq!(split(",a,").unwrap(), [["a"]]);
+        assert!(split(",,").unwrap_err().to_string().starts_with("#CALC!"));
     }
 
     #[test]
-    fn test_text_split_ignore_empty() {
-        // =TEXTSPLIT("apple,,cherry", ",", , TRUE) in US format
-        // =TEXTSPLIT("apple;;cherry"; ";"; ; TRUE) in German format
-        let result = codcel_text_split("apple,,cherry", ",", None, Some(true), None, None).unwrap();
-        println!("{result:?}");
-        assert_eq!(
-            result,
-            vec![vec!["apple".to_string(), "cherry".to_string()]]
-        );
+    fn case_can_be_ignored() {
+        let parts = codcel_text_split("aXbxc", &["x"], &[], false, true).unwrap();
+        assert_eq!(parts, [["a", "b", "c"]]);
     }
 
     #[test]
-    fn test_text_split_keep_empty() {
-        // =TEXTSPLIT("apple,,cherry", ",", , FALSE) in US format
-        // =TEXTSPLIT("apple;;cherry"; ";"; ; FALSE) in German format
-        let result =
-            codcel_text_split("apple,,cherry", ",", None, Some(false), None, None).unwrap();
-        println!("{result:?}");
-        assert_eq!(
-            result,
-            vec![vec![
-                "apple".to_string(),
-                "".to_string(),
-                "cherry".to_string()
-            ]]
-        );
-    }
-
-    #[test]
-    fn test_text_split_match_mode_exact() {
-        // =TEXTSPLIT(" apple , banana , cherry ", ",", , , 1) in US format
-        // =TEXTSPLIT(" apple ; banana ; cherry "; ";"; ; ; 1) in German format
-        let result =
-            codcel_text_split(" apple , banana , cherry ", ",", None, None, Some(1), None).unwrap();
-        println!("{result:?}");
-        assert_eq!(
-            result,
-            vec![vec![
-                " apple ".to_string(),
-                " banana ".to_string(),
-                " cherry ".to_string()
-            ]]
-        );
-    }
-
-    #[test]
-    fn test_text_split_pad_with() {
-        // =TEXTSPLIT("apple,banana;grape", ",", ";", , , "N/A") in US format
-        // =TEXTSPLIT("apple;banana|grape"; ";"; "|"; ; ; "N/A") in German format
-        let result = codcel_text_split(
-            "apple,banana;grape",
-            ",",
-            Some(";"),
-            None,
-            None,
-            Some("N/A"),
-        )
-        .unwrap();
-        println!("{result:?}");
-        assert_eq!(
-            result,
-            vec![
-                vec!["apple".to_string(), "banana".to_string()],
-                vec!["grape".to_string(), "N/A".to_string()]
-            ]
-        );
-    }
-
-    #[test]
-    fn test_text_split_empty_text() {
-        // =TEXTSPLIT("", ",") in US format
-        // =TEXTSPLIT(""; ";") in German format
-        let result = codcel_text_split("", ",", None, None, None, None).unwrap();
-        println!("{result:?}");
-        assert_eq!(result, vec![vec!["".to_string()]]);
+    fn without_a_text_or_a_delimiter_it_is_an_error() {
+        for (text, columns, rows) in [
+            ("", vec![","], vec![]),
+            ("a", vec![], vec![]),
+            ("a", vec![""], vec![]),
+            ("a", vec![","], vec![""]),
+        ] {
+            let error = codcel_text_split(text, &columns, &rows, false, false).unwrap_err();
+            assert!(error.to_string().starts_with("#VALUE!"));
+        }
     }
 }

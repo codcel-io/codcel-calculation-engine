@@ -123,10 +123,9 @@ pub(crate) fn match_db_criteria(
         let constraints: Vec<_> = constraints
             .into_iter()
             .map(|(db_col, criterion)| {
-                let parsed = readable_condition(criterion)
-                    .string(value_format)
-                    .ok()
-                    .map(|condition_string| Criterion::of_database(&condition_string, value_format));
+                let parsed = readable_condition(criterion).string(value_format).ok().map(
+                    |condition_string| Criterion::of_database(&condition_string, value_format),
+                );
                 (db_col, parsed)
             })
             .collect();

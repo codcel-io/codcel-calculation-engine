@@ -13,11 +13,14 @@ use std::error::Error;
 /// - `value_format`: formatting options used for parsing (decimal separator, etc.).
 ///
 /// Returns the numeric representation of the value, or `0.0` for non-numeric inputs
-/// (text that cannot be parsed, errors, etc.).
+/// (errors, etc.). Text is `0.0` too, also when it holds a number: `N("5")` is 0 in Excel.
 pub fn codcel_n(
     value: &Value,
     value_format: &ValueFormat,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
+    if matches!(value, Value::String(_) | Value::OptionString(Some(_))) {
+        return Ok(0.0);
+    }
     match value.f64(value_format) {
         Ok(value) => Ok(value),
         Err(_) => Ok(0.0),
@@ -91,13 +94,13 @@ mod tests {
     }
 
     #[test]
-    fn test_n_string_convertible_to_number() {
+    fn test_n_text_with_a_number() {
         // =N("123.45") in Excel
         let value = Value::String("123.45".to_string());
         let format = default_value_format();
         let result = codcel_n(&value, &format).unwrap();
-        // In this implementation, strings that can be converted to numbers are converted to their numeric value
-        assert_eq!(result, 123.45);
+        // Text is 0 in Excel, whatever it holds
+        assert_eq!(result, 0.0);
     }
 
     #[test]

@@ -60,3 +60,4 @@ pub mod codcel_oct_2_dec;
 pub mod codcel_oct_2_hex;
 pub(crate) mod complex;
 pub(crate) mod factorial;
+pub(crate) mod places;

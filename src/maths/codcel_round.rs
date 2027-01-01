@@ -4,6 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
+use super::significant::rounded_with;
 use std::error::Error;
 
 /// Excel-compatible `ROUND` that rounds a number to a specified number of digits.
@@ -16,18 +17,7 @@ use std::error::Error;
 /// below a midpoint still rounds up: `ROUND(2.675, 2)` is 2.68 and `ROUND(934489.4999999999, 0)`
 /// is 934490.
 pub fn codcel_round(value: f64, decimal_places: i32) -> Result<f64, Box<dyn Error + Send + Sync>> {
-    let multiplier = 10_f64.powi(decimal_places);
-    let scaled = significant_15(significant_15(value) * multiplier);
-    let rounded = scaled.round() / multiplier;
-    Ok(rounded)
-}
-
-/// `value` rounded to the 15 significant digits Excel works with.
-fn significant_15(value: f64) -> f64 {
-    if !value.is_finite() || value == 0.0 {
-        return value;
-    }
-    format!("{value:.14e}").parse().unwrap_or(value)
+    Ok(rounded_with(value, decimal_places, f64::round))
 }
 
 #[cfg(test)]

@@ -4,6 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
+use super::significant::times;
 use std::error::Error;
 
 /// Excel-compatible `FLOOR` that rounds a number down to the nearest multiple of significance.
@@ -25,7 +26,7 @@ pub fn codcel_floor(number: f64, significance: f64) -> Result<f64, Box<dyn Error
         return Err("#NUM! FLOOR: Significance must be positive if number is positive".into());
     }
 
-    Ok((number / significance).floor() * significance)
+    Ok(times(number, significance).floor() * significance)
 }
 
 #[cfg(test)]

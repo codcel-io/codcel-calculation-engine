@@ -103,6 +103,11 @@ pub fn codcel_t_test(
         _ => unreachable!(),
     };
 
+    // The differences or the values of both arrays are all the same, or there are too few.
+    if !t_stat.is_finite() || !degrees_freedom.is_finite() || degrees_freedom <= 0.0 {
+        return Err("#DIV/0! TTEST: The values have no variance.".into());
+    }
+
     let t_distribution = StudentsT::new(0.0, 1.0, degrees_freedom)?;
     let p_value = match tails {
         1 => 1.0 - t_distribution.cdf(t_stat.abs()),

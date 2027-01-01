@@ -31,7 +31,10 @@ mod tests {
     #[test]
     fn the_first_of_several_modes_is_the_result() {
         assert_eq!(codcel_mode(vec![1.0, 2.0, 2.0, 1.0]).unwrap(), 1.0);
-        assert_eq!(codcel_mode(vec![5.0, 3.0, 3.0, 5.0, 1.0, 1.0]).unwrap(), 5.0);
+        assert_eq!(
+            codcel_mode(vec![5.0, 3.0, 3.0, 5.0, 1.0, 1.0]).unwrap(),
+            5.0
+        );
     }
 
     #[test]

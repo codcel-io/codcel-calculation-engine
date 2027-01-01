@@ -5,7 +5,7 @@
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
 use crate::compensated_sum::CompensatedSum;
-use crate::date_and_time::add_months::add_months;
+use crate::date_and_time::add_months::{add_months, days_in_month};
 use chrono::{DateTime, Datelike, Utc};
 use std::error::Error;
 
@@ -56,6 +56,21 @@ pub fn codcel_odd_f_price(
     )
 }
 
+/// Whether `date` is a whole number of coupon periods before `maturity`, which Excel requires of the
+/// first coupon. When the maturity is the last day of its month, so is every coupon.
+fn is_a_coupon_date(date: DateTime<Utc>, maturity: DateTime<Utc>, months_per_period: i32) -> bool {
+    let months =
+        (maturity.year() - date.year()) * 12 + maturity.month() as i32 - date.month() as i32;
+    let last = days_in_month(date.year(), date.month());
+    let maturity_is_last = maturity.day() == days_in_month(maturity.year(), maturity.month());
+    let day = if maturity_is_last {
+        last
+    } else {
+        maturity.day().min(last)
+    };
+    months % months_per_period == 0 && date.day() == day
+}
+
 /// ODDFPRICE without the checks of the yield and redemption, for ODDFYIELD's solver, which
 /// tries negative yields.
 #[allow(clippy::too_many_arguments)]
@@ -92,6 +107,12 @@ pub(crate) fn odd_f_price_any_yield(
     let yld = yield_rate / freq;
 
     let months_per_period = 12 / frequency;
+    if !is_a_coupon_date(first_coupon, maturity, months_per_period) {
+        return Err(
+            "#NUM! ODDFPRICE: The first coupon must be a whole number of periods before maturity"
+                .into(),
+        );
+    }
 
     // Find the previous quasi-coupon date before first_coupon
     let prev_quasi = add_months(first_coupon, -months_per_period)?;
@@ -334,13 +355,10 @@ fn count_coupon_periods(
     frequency: i32,
 ) -> Result<i32, Box<dyn Error + Send + Sync>> {
     let months_per_period = 12 / frequency;
-    let mut count = 0;
-    let mut current = start;
-    while current <= maturity {
-        count += 1;
-        current = add_months(current, months_per_period)?;
-    }
-    Ok(count)
+    // In months, so that a coupon on Feb 29 counts for a maturity on Aug 30.
+    let months =
+        (maturity.year() - start.year()) * 12 + maturity.month() as i32 - start.month() as i32;
+    Ok(months / months_per_period + 1)
 }
 
 /// Calculate day count between two dates based on the specified basis (numerator).

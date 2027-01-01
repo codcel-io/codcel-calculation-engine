@@ -20,13 +20,13 @@ pub fn codcel_sequence(
     start: Option<f64>,
     step: Option<f64>,
 ) -> Result<Vec<Vec<f64>>, Box<dyn Error + Send + Sync>> {
-    if rows <= 0 {
-        return Err("SEQUENCE: Rows must be greater than 0".into());
-    }
-
     let columns = columns.unwrap_or(1);
-    if columns <= 0 {
-        return Err("SEQUENCE: Columns must be greater than 0".into());
+    if rows < 0 || columns < 0 {
+        return Err("#VALUE! SEQUENCE: Rows and columns must be greater than 0".into());
+    }
+    // An array without cells
+    if rows == 0 || columns == 0 {
+        return Err("#CALC! SEQUENCE: Rows and columns must be greater than 0".into());
     }
 
     let mut current = start.unwrap_or(1.0);

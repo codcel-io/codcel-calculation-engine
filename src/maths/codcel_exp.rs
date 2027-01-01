@@ -11,7 +11,11 @@ use std::error::Error;
 ///
 /// Returns e^x.
 pub fn codcel_exp(x: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
-    Ok(crate::portable_math::exp(x))
+    let result = crate::portable_math::exp(x);
+    if result.is_infinite() {
+        return Err("#NUM! EXP: The result is too large".into());
+    }
+    Ok(result)
 }
 
 #[cfg(test)]

@@ -4,54 +4,72 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
-use std::collections::HashMap;
 use std::error::Error;
 
 /// Excel-compatible `ARABIC` that converts a Roman numeral text to an Arabic numeral.
 /// - `input`: a text string representing a Roman numeral (e.g., "MCMXCIV").
 ///
-/// Returns the numeric value or an error for invalid Roman numeral characters.
+/// Returns the numeric value: 0 for an empty text, and a negative one for a numeral after `-`.
+/// A numeral before a larger one, not only next to it, is taken away: `IIX` is 8.
+/// Returns `#VALUE!` for a text with other characters and `#NUM!` for `-` alone.
 pub fn codcel_arabic(input: &str) -> Result<f64, Box<dyn Error + Send + Sync>> {
-    let roman_to_arabic: HashMap<char, i32> = HashMap::from([
-        ('I', 1),
-        ('V', 5),
-        ('X', 10),
-        ('L', 50),
-        ('C', 100),
-        ('D', 500),
-        ('M', 1000),
-    ]);
-
-    let input = input.to_uppercase(); // Ensure case-insensitivity
-
-    // Validate input
-    if input.is_empty() || !input.chars().all(|c| roman_to_arabic.contains_key(&c)) {
-        return Err(format!("ARABIC: Invalid Roman numeral: {input}").into());
-    }
+    let input = input.trim();
+    let (sign, numeral) = match input.strip_prefix('-') {
+        Some("") => return Err("#NUM! ARABIC: There is no Roman numeral after -".into()),
+        Some(numeral) => (-1.0, numeral),
+        None => (1.0, input),
+    };
 
     let mut total = 0;
-    let mut previous_value = 0;
-
-    for c in input.chars().rev() {
-        let value = *roman_to_arabic.get(&c).ok_or("Invalid Roman numeral")?;
-        if value < previous_value {
-            total -= value; // Subtract if a smaller numeral precedes a larger numeral
-        } else {
-            total += value;
-        }
-        previous_value = value;
+    let mut largest = 0;
+    for c in numeral.chars().rev() {
+        let value = match c.to_ascii_uppercase() {
+            'I' => 1,
+            'V' => 5,
+            'X' => 10,
+            'L' => 50,
+            'C' => 100,
+            'D' => 500,
+            'M' => 1000,
+            _ => return Err(format!("#VALUE! ARABIC: Invalid Roman numeral: {input}").into()),
+        };
+        total += if value < largest { -value } else { value };
+        largest = largest.max(value);
     }
-
-    if total <= 0 {
-        return Err(format!("ARABIC: Invalid Roman numeral value: {input}").into());
+    if total == 0 {
+        return Ok(0.0);
     }
-
-    Ok(total as f64)
+    Ok(sign * f64::from(total))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Excel's `ARABIC` of each.
+    #[test]
+    fn a_numeral_before_any_larger_one_is_taken_away() {
+        for (roman, number) in [
+            ("", 0.0),
+            (" X ", 10.0),
+            ("-X", -10.0),
+            ("IIX", 8.0),
+            ("IVX", 4.0),
+            ("VIX", 4.0),
+            ("IC", 99.0),
+            ("mcmxcix", 1999.0),
+        ] {
+            assert_eq!(codcel_arabic(roman).unwrap(), number, "{roman}");
+        }
+        assert!(codcel_arabic("-")
+            .unwrap_err()
+            .to_string()
+            .starts_with("#NUM!"));
+        assert!(codcel_arabic("I V")
+            .unwrap_err()
+            .to_string()
+            .starts_with("#VALUE!"));
+    }
 
     #[test]
     fn test_arabic_single_numeral() {
@@ -175,11 +193,6 @@ mod tests {
 
     #[test]
     fn test_arabic_invalid_input() {
-        // =ARABIC("") in US format - should return an error
-        // =ARABIC("") in German format - should return an error
-        let result = codcel_arabic("");
-        assert!(result.is_err());
-
         // =ARABIC("ABC") in US format - should return an error
         // =ARABIC("ABC") in German format - should return an error
         let result = codcel_arabic("ABC");

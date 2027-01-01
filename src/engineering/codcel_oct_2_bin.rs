@@ -4,6 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
+use crate::engineering::places::with_places;
 use std::error::Error;
 
 /// Excel-compatible `OCT2BIN` that converts an octal number to binary.
@@ -45,17 +46,7 @@ pub fn codcel_oct_2_bin(
         format!("{:b}", signed_value)
     };
 
-    // Handle optional digit padding
-    if let Some(digits) = places {
-        if digits <= 0 || digits > 10 {
-            return Err("#NUM! OCT2BIN: Places must be between 1 and 10".into());
-        }
-        let digits = digits as usize;
-        let padded = format!("{binary:0>digits$}");
-        return Ok(padded);
-    }
-
-    Ok(binary)
+    with_places(binary, signed_value < 0, places, "OCT2BIN")
 }
 
 #[cfg(test)]

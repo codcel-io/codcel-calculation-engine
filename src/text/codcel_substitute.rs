@@ -12,7 +12,7 @@ use std::error::Error;
 /// - `new_text`: the text to replace `old_text` with.
 /// - `instance_num`: optional instance number to replace. If omitted, all instances are replaced.
 ///   Returns the text with the specified substitutions made.
-///   Returns an error if `old_text` is empty. The search is case-sensitive.
+///   Returns the text as it is if `old_text` is empty. The search is case-sensitive.
 pub fn codcel_substitute<S: AsRef<str>>(
     text: S,
     old_text: S,
@@ -23,8 +23,11 @@ pub fn codcel_substitute<S: AsRef<str>>(
     let old_text = old_text.as_ref();
     let new_text = new_text.as_ref();
 
+    if instance_num.is_some_and(|instance| instance < 1) {
+        return Err("#VALUE! SUBSTITUTE: The instance number must be at least 1.".into());
+    }
     if old_text.is_empty() {
-        return Err("SUBSTITUTE: The `old_text` argument cannot be empty.".into());
+        return Ok(text.to_string());
     }
 
     if let Some(instance) = instance_num {
@@ -117,9 +120,9 @@ mod tests {
 
     #[test]
     fn test_substitute_empty_old_text() {
-        // =SUBSTITUTE("Hello World", "", "Hi") in US format - this should error
-        // =SUBSTITUTE("Hello World"; ""; "Hi") in German format - this should error
-        let result = codcel_substitute("Hello World", "", "Hi", None);
-        assert!(result.is_err());
+        // =SUBSTITUTE("Hello World", "", "Hi") in US format
+        // =SUBSTITUTE("Hello World"; ""; "Hi") in German format
+        let result = codcel_substitute("Hello World", "", "Hi", None).unwrap();
+        assert_eq!(result, "Hello World");
     }
 }

@@ -5,6 +5,7 @@
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
 use crate::engineering::complex::{format_complex, number_to_string, parse_complex};
+use crate::to_f64::number_in;
 use std::error::Error;
 
 /// Excel-compatible `IMCONJUGATE` that returns the complex conjugate of a complex number.
@@ -20,8 +21,8 @@ pub fn codcel_im_conjugate(
 
     // For a purely real number, return the same number
     if !complex.contains('i') && !complex.contains('j') {
-        if complex.parse::<f64>().is_ok() {
-            let complex = complex.parse::<f64>()?;
+        if number_in(&complex).is_ok() {
+            let complex = number_in(&complex)?;
             return Ok(number_to_string(
                 complex,
                 decimal_separator,

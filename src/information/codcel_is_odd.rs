@@ -21,10 +21,10 @@ pub fn codcel_is_odd(value: f64) -> Result<bool, Box<dyn Error + Send + Sync>> {
     }
 
     // Convert to integer and check if it's odd
-    let int_value = value.trunc() as i64;
+    let int_value = value.trunc();
 
     // A number is odd if it has a remainder of 1 or -1 when divided by 2
-    Ok(int_value % 2 != 0)
+    Ok(int_value % 2.0 != 0.0)
 }
 
 #[cfg(test)]

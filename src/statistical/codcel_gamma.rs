@@ -16,7 +16,7 @@ pub fn codcel_gamma(x: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
         return Err("#NUM! GAMMA: x must not be a non-positive integer.".into());
     }
 
-    Ok(libm::tgamma(x))
+    crate::maths::check_values::not_too_large("GAMMA", libm::tgamma(x))
 }
 
 pub fn codcel_gamma_vec(inputs: Vec<f64>) -> Result<f64, Box<dyn Error + Send + Sync>> {

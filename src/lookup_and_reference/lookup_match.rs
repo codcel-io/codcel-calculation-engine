@@ -17,9 +17,9 @@
 //! would mean reimplementing case folding by hand.
 
 use crate::excel_error::{err_to_box, ExcelError};
+use crate::lookup_and_reference::codcel_x_match::{lookup_order, rank};
 use crate::text::codcel_search::build_wildcard_pattern;
 use crate::value::Value;
-use crate::lookup_and_reference::codcel_x_match::{lookup_order, rank};
 use regex::Regex;
 use std::cmp::Ordering;
 use std::error::Error;
@@ -126,7 +126,8 @@ pub fn approximate_position(
     let (mut low, mut high) = (0, count);
     while low < high {
         let middle = low + (high - low - 1) / 2;
-        let found = (middle..high.min(filled)).find_map(|index| order(index).map(|order| (index, order)));
+        let found =
+            (middle..high.min(filled)).find_map(|index| order(index).map(|order| (index, order)));
         match found {
             None => high = middle,
             Some((index, Ordering::Equal)) => {
@@ -278,8 +279,14 @@ mod tests {
         assert_eq!(found(&Value::I32(1), &any, false), None);
         assert_eq!(found(&Value::I32(1), &any, true), Some(10));
         assert_eq!(found(&Value::I32(35), &any, true), None);
-        assert_eq!(found(&Value::I32(4), &["7", "4", "#", "6", "4"], false), Some(2));
-        assert_eq!(found(&Value::I32(4), &["7", "4", "nan", "6", "4"], false), Some(2));
+        assert_eq!(
+            found(&Value::I32(4), &["7", "4", "#", "6", "4"], false),
+            Some(2)
+        );
+        assert_eq!(
+            found(&Value::I32(4), &["7", "4", "nan", "6", "4"], false),
+            Some(2)
+        );
         let gaps = ["2", "9", "2", "2", "", "7", "", "", "", "7"];
         assert_eq!(found(&Value::I32(4), &gaps, false), Some(4));
         let equal = ["8", "4", "8", "3", "", "4", "", "4", "9", "9", "1", ""];

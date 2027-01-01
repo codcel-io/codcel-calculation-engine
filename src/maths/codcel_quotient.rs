@@ -15,7 +15,7 @@ use std::error::Error;
 pub fn codcel_quotient(
     numerator: f64,
     denominator: f64,
-) -> Result<i32, Box<dyn Error + Send + Sync>> {
+) -> Result<i64, Box<dyn Error + Send + Sync>> {
     check_value_f64("QUOTIENT", numerator)?;
     check_value_f64("QUOTIENT", denominator)?;
 
@@ -25,7 +25,7 @@ pub fn codcel_quotient(
     }
 
     // Perform integer division
-    let result = (numerator / denominator).trunc() as i32;
+    let result = (numerator / denominator).trunc() as i64;
 
     Ok(result)
 }

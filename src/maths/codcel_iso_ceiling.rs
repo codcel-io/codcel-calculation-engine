@@ -5,6 +5,7 @@
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
 use crate::maths::check_values::check_value_f64;
+use crate::maths::significant::times;
 
 /// Excel-compatible `ISO.CEILING` that rounds a number up to the nearest integer or multiple.
 /// - `number`: the value to round.
@@ -28,7 +29,7 @@ pub fn codcel_iso_ceiling(
     }
 
     // Always round away from zero
-    let quotient = number / significance;
+    let quotient = times(number, significance);
     let rounded = quotient.ceil();
 
     Ok(rounded * significance)

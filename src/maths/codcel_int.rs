@@ -4,14 +4,15 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
+use super::significant::significant_15;
 use std::error::Error;
 
 /// Excel-compatible `INT` that rounds a number down to the nearest integer.
 /// - `value`: the real number to round down.
 ///
 /// Returns the largest integer less than or equal to value.
-pub fn codcel_int(value: f64) -> Result<i32, Box<dyn Error + Send + Sync>> {
-    Ok(value.floor() as i32)
+pub fn codcel_int(value: f64) -> Result<i64, Box<dyn Error + Send + Sync>> {
+    Ok(significant_15(value).floor() as i64)
 }
 
 #[cfg(test)]

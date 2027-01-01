@@ -5,6 +5,7 @@
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
 use crate::engineering::complex::{format_complex, number_to_string, parse_complex};
+use crate::to_f64::number_in;
 use std::error::Error;
 
 /// Excel-compatible `IMCOT` that returns the cotangent of a complex number.
@@ -23,7 +24,7 @@ pub fn codcel_im_cot(
 
     // For a purely real number
     if !complex.contains('i') && !complex.contains('j') {
-        if let Ok(real) = complex.parse::<f64>() {
+        if let Ok(real) = number_in(&complex) {
             // Check for division by zero
             let tan_val = crate::portable_math::tan(real);
             if tan_val.abs() < 1e-14 {

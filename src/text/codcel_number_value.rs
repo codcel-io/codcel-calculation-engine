@@ -4,14 +4,15 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
-use crate::value_format::ValueFormat;
+use crate::text::typed_number::typed_number;
 use std::error::Error;
 
 /// Excel-compatible `NUMBERVALUE` that converts text to a number in a locale-independent way.
-/// - `text`: the text representing a number (may include currency symbols, which are stripped).
+/// - `text`: the text representing a number. It can have a currency symbol, percent signs, and
+///   brackets or a sign. Spaces in it are left out.
 /// - `decimal_separator`: the character used as the decimal separator in the text.
 /// - `group_separator`: the character used as the thousands/grouping separator in the text.
-///   Returns the numeric value parsed from the text.
+///   Returns the numeric value parsed from the text, 0 for an empty text.
 ///   Returns an error if the decimal and group separators are the same or if the text
 ///   cannot be converted to a valid number.
 pub fn codcel_number_value<S: AsRef<str>>(
@@ -19,39 +20,21 @@ pub fn codcel_number_value<S: AsRef<str>>(
     decimal_separator: S,
     group_separator: S,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
-    let text = text.as_ref().trim();
-    let decimal_separator = decimal_separator.as_ref();
-    let group_separator = group_separator.as_ref();
-
-    // Remove the first character if it is not a "-" or a number
-    // as it could be a currency symbol
-    let text = if let Some(first_char) = text.chars().next() {
-        if !first_char.is_numeric() && first_char != '-' {
-            // Safely skip the first character
-            text[first_char.len_utf8()..].trim()
-        } else {
-            text
-        }
-    } else {
-        text
-    };
-
-    // Ensure the separators are not the same
+    // Excel reads only the first character of each separator.
+    let first = |separator: S| -> String { separator.as_ref().chars().take(1).collect() };
+    let decimal_separator = first(decimal_separator);
+    let group_separator = first(group_separator);
     if decimal_separator == group_separator {
         return Err("NUMBERVALUE: Decimal and group separators must be different.".into());
     }
 
-    // Replace group separators with an empty string
-    let mut processed_text = ValueFormat::without_thousands_separators(text, group_separator);
-
-    // Replace the decimal separator with a standard dot (.)
-    if let Some(pos) = processed_text.find(decimal_separator) {
-        processed_text.replace_range(pos..pos + decimal_separator.len(), ".");
+    let text = text.as_ref();
+    let without_spaces: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+    if without_spaces.is_empty() {
+        return Ok(0.0);
     }
-
-    // Attempt to parse the resulting string as a floating-point number
-    processed_text.parse::<f64>().map_err(|_| {
-        format!("NUMBERVALUE: Unable to convert '{text}' to a number with the given separators.")
+    typed_number(&without_spaces, &decimal_separator, &group_separator, "", false).ok_or_else(|| {
+        format!("#VALUE! NUMBERVALUE: Unable to convert '{text}' to a number with the given separators.")
             .into()
     })
 }
@@ -88,7 +71,9 @@ mod tests {
                 assert_eq!(codcel_number_value(text, ",", group).unwrap(), 1234.56);
             }
         }
-        assert!(codcel_number_value("1 234,56", ",", ".").is_err());
+        // Excel leaves out any space, also where it is not the separator.
+        assert_eq!(codcel_number_value("1 234,56", ",", ".").unwrap(), 1234.56);
+        assert_eq!(codcel_number_value(" ", ",", ".").unwrap(), 0.0);
     }
 
     #[test]

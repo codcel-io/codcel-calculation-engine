@@ -4,6 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
+use super::significant::times;
 use std::error::Error;
 
 /// Excel-compatible `CEILING.PRECISE` that rounds a number up to the nearest integer or multiple.
@@ -22,7 +23,7 @@ pub fn codcel_ceiling_precise(
         return Ok(0.0);
     }
 
-    let quotient = number / significance;
+    let quotient = times(number, significance);
 
     let result = if number >= 0.0 {
         quotient.ceil() * significance

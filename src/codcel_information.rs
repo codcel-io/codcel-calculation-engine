@@ -128,6 +128,10 @@ pub fn excel_type(
     value: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    // An array is 64 in Excel, whatever it holds. A result of one cell is that cell.
+    if crate::area::is_several(&value) {
+        return Ok(Value::F64(64.0));
+    }
     process_area_value_to_float(value, value_format, codcel_type)
 }
 

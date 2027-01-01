@@ -16,6 +16,7 @@ use std::error::Error;
 /// - `instance_num`: optional (default 0).
 ///   - 0: replace all matches.
 ///   - N > 0: replace only the Nth match.
+///   - N < 0: replace only the Nth match from the end.
 /// - `case_sensitivity`: optional (default 0).
 ///   - 0: case-sensitive.
 ///   - 1: case-insensitive.
@@ -30,9 +31,8 @@ pub fn codcel_regexreplace(
 ) -> Result<String, Box<dyn Error + Send + Sync>> {
     let instance_num = instance_num.unwrap_or(0);
     let case_sensitivity = case_sensitivity.unwrap_or(0);
-
-    if instance_num < 0 {
-        return Err("#VALUE! REGEXREPLACE: instance_num must be 0 or positive.".into());
+    if !matches!(case_sensitivity, 0 | 1) {
+        return Err("#VALUE! REGEXREPLACE: case_sensitivity must be 0 or 1".into());
     }
 
     let regex_pattern = if case_sensitivity == 1 {
@@ -49,6 +49,12 @@ pub fn codcel_regexreplace(
         Ok(regex.replace_all(text, replacement).to_string())
     } else {
         // Replace only the Nth match
+        // Counted from the end when it is less than 0
+        let instance_num = if instance_num < 0 {
+            regex.find_iter(text).count() as i64 + 1 + i64::from(instance_num)
+        } else {
+            i64::from(instance_num)
+        };
         let mut result = String::new();
         let mut count = 0;
 
@@ -164,8 +170,11 @@ mod tests {
 
     #[test]
     fn test_regexreplace_negative_instance_num() {
-        let result = codcel_regexreplace("test", r"t", "x", Some(-1), None);
-        assert!(result.is_err());
+        // Counted from the end; past the first match nothing is replaced
+        let replace = |n| codcel_regexreplace("a1b22c333", "[0-9]+", "#", Some(n), None).unwrap();
+        assert_eq!(replace(-1), "a1b22c#");
+        assert_eq!(replace(-3), "a#b22c333");
+        assert_eq!(replace(-4), "a1b22c333");
     }
 
     #[test]

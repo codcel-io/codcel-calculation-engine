@@ -11,24 +11,34 @@ use std::error::Error;
 /// - `base`: the base number.
 /// - `exponent`: the exponent to which the base is raised.
 ///
-/// Returns base^exponent or an error for invalid inputs (e.g., negative base with fractional exponent).
+/// Returns base^exponent. `#NUM!` for 0^0, a result that is too large, and a negative base with a
+/// fractional exponent, other than that of an odd root: `(-8)^(1/3)` is -2. `#DIV/0!` for 0 to a
+/// negative power.
 pub fn codcel_power(base: f64, exponent: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
     check_value_f64("POWER", base)?;
     check_value_f64("EXPONENT", exponent)?;
 
-    // Special case: 0^0 is undefined mathematically, Excel returns 1
     if base == 0.0 && exponent == 0.0 {
-        return Ok(1.0);
+        return Err("#NUM! POWER: 0 to the power of 0".into());
+    }
+    if base == 0.0 && exponent < 0.0 {
+        return Err("#DIV/0! POWER: 0 to a negative power".into());
     }
 
-    // Special case: negative base with a fractional exponent is invalid
-    if base < 0.0 && exponent.fract() != 0.0 {
-        return Err("#NUM! POWER: Negative base with a fractional exponent is not allowed".into());
+    let result = if base < 0.0 && exponent.fract() != 0.0 {
+        let root = (1.0 / exponent).round();
+        if root % 2.0 == 0.0 || 1.0 / root != exponent {
+            return Err(
+                "#NUM! POWER: Negative base with a fractional exponent is not allowed".into(),
+            );
+        }
+        -crate::portable_math::powf(-base, exponent)
+    } else {
+        crate::portable_math::powf(base, exponent)
+    };
+    if result.is_infinite() {
+        return Err("#NUM! POWER: The result is too large".into());
     }
-
-    // Calculate the power
-    let result = crate::portable_math::powf(base, exponent);
-
     Ok(result)
 }
 
@@ -48,6 +58,33 @@ pub fn codcel_power_vec(inputs: Vec<f64>) -> Result<f64, Box<dyn Error + Send + 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Excel's `POWER` of each.
+    #[test]
+    fn a_negative_number_has_odd_roots() {
+        for (base, exponent, result) in [
+            (-8.0, 1.0 / 3.0, -2.0),
+            (-8.0, -1.0 / 3.0, -0.5),
+            (-32.0, 0.2, -2.0),
+        ] {
+            assert!((codcel_power(base, exponent).unwrap() - result).abs() < 1e-14);
+        }
+        for (base, exponent) in [
+            (-8.0, 2.0 / 3.0),
+            (-4.0, 0.5),
+            (-27.0, 0.333),
+            (-2.0, 0.4),
+            (0.0, 0.0),
+            (10.0, 309.0),
+        ] {
+            let error = codcel_power(base, exponent).unwrap_err().to_string();
+            assert!(error.starts_with("#NUM!"), "{base}^{exponent}");
+        }
+        assert!(codcel_power(0.0, -1.0)
+            .unwrap_err()
+            .to_string()
+            .starts_with("#DIV/0!"));
+    }
 
     #[test]
     fn test_power_positive_base_positive_exponent() {
@@ -93,8 +130,7 @@ mod tests {
     fn test_power_zero_base_zero_exponent() {
         // =POWER(0,0) in US format
         // =POWER(0;0) in German format
-        let result = codcel_power(0.0, 0.0).unwrap();
-        assert_eq!(result, 1.0); // Excel defines 0^0 = 1
+        assert!(codcel_power(0.0, 0.0).is_err()); // #NUM! in Excel
     }
 
     #[test]

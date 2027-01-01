@@ -4,8 +4,8 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
-use crate::date_time_base::{calculate_30_360_days, calculate_30e_360_days};
-use crate::financial::helpers::get_previous_coupon_date;
+use crate::date_time_base::calculate_30e_360_days;
+use crate::financial::helpers::{coupon_days_30_360, coupon_period};
 use chrono::{DateTime, Utc};
 use std::error::Error;
 
@@ -47,13 +47,13 @@ pub fn codcel_coup_day_bs(
     }
 
     // Find the previous coupon date before settlement
-    let previous_coupon = get_previous_coupon_date(settlement_date, maturity_date, frequency)?;
+    let previous_coupon = coupon_period(settlement_date, maturity_date, frequency)?.previous;
 
     // Calculate days based on the specified day count basis
     let days = match basis {
         0 => {
             // 30/360
-            calculate_30_360_days(previous_coupon, settlement_date)
+            coupon_days_30_360(previous_coupon, settlement_date, false)
         }
         1 => {
             // Actual/actual

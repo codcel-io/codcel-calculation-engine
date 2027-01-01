@@ -10,6 +10,8 @@ use crate::date_time_base::{
     force_string_to_date_time, force_string_to_time, time_to_date_time, time_to_excel, time_to_iso,
 };
 use crate::excel_error::{coercion_error, err_to_box, ExcelError};
+use crate::text_base::typed_date_or_time;
+use crate::to_f64::number_in;
 use crate::value_format::ValueFormat;
 use chrono::{DateTime, NaiveTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -413,7 +415,7 @@ impl Value {
             | Value::OptionBool(None)
             | Value::OptionString(None) => None,
             Value::String(text) | Value::OptionString(Some(text)) => {
-                if let Ok(value) = text.trim_matches(' ').parse::<f64>() {
+                if let Ok(value) = number_in(text.trim_matches(' ')) {
                     return Some(value);
                 }
                 // With "." as the separator `float` tries the same text again, escaped as by
@@ -518,11 +520,7 @@ impl Value {
                 float(*value, &value_format.decimal_separator)?,
                 value_format.date_semantics(),
             ),
-            Value::String(value) => force_string_to_date_time(
-                value,
-                &value_format.decimal_separator,
-                value_format.date_semantics(),
-            ),
+            Value::String(value) => text_to_date_time(value, value_format),
             Value::Bool(_value) => Err("Cannot convert boolean to date time value".into()),
             Value::OptionF64(value) => match value {
                 None => Err("Cannot convert float none to date time value".into()),
@@ -537,11 +535,7 @@ impl Value {
             },
             Value::OptionString(value) => match value {
                 None => Err("Cannot convert string none to date time value".into()),
-                Some(value) => force_string_to_date_time(
-                    value,
-                    &value_format.decimal_separator,
-                    value_format.date_semantics(),
-                ),
+                Some(value) => text_to_date_time(value, value_format),
             },
             Value::OptionBool(value) => match value {
                 None => Err("Cannot convert boolean none to date time value".into()),
@@ -701,7 +695,7 @@ impl Value {
         match self {
             Value::F64(value) => excel_to_time(*value),
             Value::I32(value) => excel_to_time(float(*value, &value_format.decimal_separator)?),
-            Value::String(value) => force_string_to_time(value, &value_format.decimal_separator),
+            Value::String(value) => text_to_time(value, value_format),
             Value::Bool(_value) => Err("Cannot convert boolean to time value".into()),
             Value::OptionF64(value) => match value {
                 None => Err("Cannot convert float none to time value".into()),
@@ -713,7 +707,7 @@ impl Value {
             },
             Value::OptionString(value) => match value {
                 None => Err("Cannot convert string none to time value".into()),
-                Some(value) => force_string_to_time(value, &value_format.decimal_separator),
+                Some(value) => text_to_time(value, value_format),
             },
             Value::OptionBool(_value) => Err("Cannot convert boolean none to time value".into()),
             Value::VecValue(value) => {
@@ -1394,16 +1388,28 @@ impl Value {
     /// holds, without copying a range's cells; 0 when `area_of_value` fails.
     pub fn count_cells(&self, mut test: impl FnMut(&Value) -> bool) -> usize {
         let mut count = 0;
-        let visited = self.for_each_cell(|cell| {
-            if test(cell) {
-                count += 1;
-            }
-        });
+        let visited = self.count_cells_into(&mut count, &mut test);
         if visited.is_ok() {
             count
         } else {
             0
         }
+    }
+
+    /// Adds the cells to `count`. A range worked out by a formula (`COUNT(OFFSET(A1,0,0,4,2))`) can be a cell of the list given.
+    fn count_cells_into(
+        &self,
+        count: &mut usize,
+        test: &mut dyn FnMut(&Value) -> bool,
+    ) -> Result<(), Box<dyn Error + Send + Sync>> {
+        self.for_each_cell(|cell| {
+            if cell.is_array() || cell.is_area() {
+                // Only a list or a grid of cells comes here, which always gives its cells.
+                let _ = cell.count_cells_into(count, test);
+            } else if test(cell) {
+                *count += 1;
+            }
+        })
     }
 
     /// [`option_area_of_value`](Self::option_area_of_value), moving a range's cells out instead
@@ -2112,10 +2118,7 @@ impl Value {
                 // TODO: PERHAPS THIS SHOULD RETURN AN EMPTY STRING
                 match value {
                     None => Ok(String::new()),
-                    Some(value) => Ok(float_to_string(
-                        *value,
-                        &value_format.decimal_separator,
-                    )?),
+                    Some(value) => Ok(float_to_string(*value, &value_format.decimal_separator)?),
                 }
             }
             Value::OptionI32(value) => {
@@ -2212,7 +2215,9 @@ impl Value {
         value_format: &ValueFormat,
     ) -> Result<String, Box<dyn Error + Send + Sync>> {
         if let Value::F64(number) | Value::OptionF64(Some(number)) = self {
-            return Ok(number.to_string().replace('.', &value_format.decimal_separator));
+            return Ok(number
+                .to_string()
+                .replace('.', &value_format.decimal_separator));
         }
         if self.is_datetime() {
             match self {
@@ -2588,14 +2593,15 @@ impl Value {
             }
             // A blank cell or a left-out argument is FALSE, as in Excel.
             Value::None => Ok(false),
-            Value::ChronoDateTime(_value) => {
+            // A date or time is its number: TRUE, but for midnight.
+            Value::ChronoDateTime(_)
+            | Value::Time(_)
+            | Value::OptionChronoDateTime(Some(_))
+            | Value::OptionTime(Some(_)) => Ok(self.f64(value_format)? != 0.0),
+            Value::OptionChronoDateTime(None) => {
                 Err("Cannot convert date time to boolean value".into())
             }
-            Value::OptionChronoDateTime(_value) => {
-                Err("Cannot convert date time to boolean value".into())
-            }
-            Value::OptionTime(_) => Err("Cannot convert time to boolean value".into()),
-            Value::Time(_) => Err("Cannot convert time to boolean value".into()),
+            Value::OptionTime(None) => Err("Cannot convert time to boolean value".into()),
             Value::Error(e) => Err(err_to_box(*e)),
         }
     }
@@ -2672,24 +2678,11 @@ impl Value {
                 Ok(None)
             }
             Value::None => Ok(None),
-            Value::ChronoDateTime(_value) => {
-                Err("Cannot convert date time to boolean value".into())
-            }
-            Value::OptionChronoDateTime(value) => {
-                if let Some(_value) = value {
-                    Err("Cannot convert date time to boolean value".into())
-                } else {
-                    Ok(None)
-                }
-            }
-            Value::OptionTime(value) => {
-                if let Some(_value) = value {
-                    Err("Cannot convert time to boolean value".into())
-                } else {
-                    Ok(None)
-                }
-            }
-            Value::Time(_) => Err("Cannot convert time to boolean value".into()),
+            Value::OptionChronoDateTime(None) | Value::OptionTime(None) => Ok(None),
+            Value::ChronoDateTime(_)
+            | Value::Time(_)
+            | Value::OptionChronoDateTime(Some(_))
+            | Value::OptionTime(Some(_)) => self.bool(value_format).map(Some),
             Value::Error(e) => Err(err_to_box(*e)),
         }
     }
@@ -2815,14 +2808,10 @@ impl Value {
                 Err("Cannot convert empty value area to boolean value list".into())
             }
             Value::None => Err("Cannot convert none to boolean value list".into()),
-            Value::ChronoDateTime(_value) => {
-                Err("Cannot convert date time to boolean value list".into())
-            }
-            Value::OptionChronoDateTime(_value) => {
-                Err("Cannot convert date time to boolean value list".into())
-            }
-            Value::OptionTime(_) => Err("Cannot convert time to boolean value list".into()),
-            Value::Time(_) => Err("Cannot convert time to boolean value list".into()),
+            Value::ChronoDateTime(_)
+            | Value::OptionChronoDateTime(_)
+            | Value::OptionTime(_)
+            | Value::Time(_) => Ok(vec![self.bool(value_format)?]),
             Value::Error(e) => Err(err_to_box(*e)),
         }
     }
@@ -3351,14 +3340,10 @@ impl Value {
                 Err("Cannot convert empty value area to boolean value area".into())
             }
             Value::None => Err("Cannot convert none to boolean value area".into()),
-            Value::ChronoDateTime(_value) => {
-                Err("Cannot convert date time to boolean value area".into())
-            }
-            Value::OptionChronoDateTime(_value) => {
-                Err("Cannot convert date time to boolean value area".into())
-            }
-            Value::OptionTime(_) => Err("Cannot convert time to boolean value area".into()),
-            Value::Time(_) => Err("Cannot convert time to boolean value area".into()),
+            Value::ChronoDateTime(_)
+            | Value::OptionChronoDateTime(_)
+            | Value::OptionTime(_)
+            | Value::Time(_) => Ok(vec![vec![self.bool(value_format)?]]),
             Value::Error(e) => Err(err_to_box(*e)),
         }
     }
@@ -3391,12 +3376,49 @@ pub fn f64(value: f64) -> Value {
     Value::F64(value)
 }
 
+/// The date and time a text holds: an ISO date, a number, or a date as it is typed in a cell
+/// (`1/5/2024`, `5 Jan 2024 13:00`).
+fn text_to_date_time(
+    text: &str,
+    value_format: &ValueFormat,
+) -> Result<DateTime<Utc>, Box<dyn Error + Send + Sync>> {
+    let dates = value_format.date_semantics();
+    force_string_to_date_time(text, &value_format.decimal_separator, dates).or_else(|error| {
+        match typed_date_or_time(text, value_format) {
+            Some(serial) => excel_to_date_time(serial, dates),
+            None => Err(error),
+        }
+    })
+}
+
+/// The time a text holds, also one typed as in a cell (`1:45 PM`), or that of a date and time.
+fn text_to_time(
+    text: &str,
+    value_format: &ValueFormat,
+) -> Result<NaiveTime, Box<dyn Error + Send + Sync>> {
+    force_string_to_time(text, &value_format.decimal_separator).or_else(|error| {
+        match typed_date_or_time(text, value_format) {
+            Some(serial) => excel_to_time(serial),
+            None => Err(error),
+        }
+    })
+}
+
 pub fn date_time(value: DateTime<Utc>) -> Value {
     Value::ChronoDateTime(value)
 }
 
 pub fn time(value: NaiveTime) -> Value {
     Value::Time(value)
+}
+
+/// A whole number that a function gives: an `I32` where it fits, as most do.
+pub(crate) fn whole(value: f64) -> Value {
+    if value.fract() == 0.0 && value.abs() <= f64::from(i32::MAX) {
+        Value::I32(value as i32)
+    } else {
+        Value::F64(value)
+    }
 }
 
 pub fn i32(value: i32) -> Value {
@@ -3512,7 +3534,10 @@ fn date_as_text(
     date: &DateTime<Utc>,
     value_format: &ValueFormat,
 ) -> Result<String, Box<dyn Error + Send + Sync>> {
-    float_to_string(date_time_to_excel(date, value_format.date_semantics())?, &value_format.decimal_separator)
+    float_to_string(
+        date_time_to_excel(date, value_format.date_semantics())?,
+        &value_format.decimal_separator,
+    )
 }
 
 /// A time as text: the part of a day it is, `0.25` for 06:00.
@@ -3622,7 +3647,7 @@ pub fn flatten_value_to_vec_f64(
 
 fn is_pure_string(value: &str) -> bool {
     // A pure string can't be converted to a number or boolean
-    value.parse::<f64>().is_err() && value.parse::<bool>().is_err()
+    number_in(value).is_err() && value.parse::<bool>().is_err()
 }
 
 /// Every argument's numbers, converted (for functions such as GCD and SERIESSUM, which Excel

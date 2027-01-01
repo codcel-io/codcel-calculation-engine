@@ -102,17 +102,13 @@ mod tests {
     #[test]
     fn austrian_currency_has_a_dot_between_thousands() {
         let austria = ValueFormat::from_language("de-AT");
-        assert!(
-            codcel_dollar(1234.56, None, &austria)
-                .unwrap()
-                .contains("1.234,56")
-        );
+        assert!(codcel_dollar(1234.56, None, &austria)
+            .unwrap()
+            .contains("1.234,56"));
         let portugal = ValueFormat::from_language("pt-PT");
-        assert!(
-            codcel_dollar(1234.56, None, &portugal)
-                .unwrap()
-                .contains("1\u{a0}234,56")
-        );
+        assert!(codcel_dollar(1234.56, None, &portugal)
+            .unwrap()
+            .contains("1\u{a0}234,56"));
     }
 
     #[test]

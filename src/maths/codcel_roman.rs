@@ -7,126 +7,76 @@
 use std::error::Error;
 
 /// Excel-compatible `ROMAN` that converts an Arabic numeral to Roman numeral text.
-/// - `input`: an integer between 1 and 3999.
-/// - `form`: optional form type (0–4, defaults to 0 for classic).
+/// - `input`: an integer between 0 and 3999. 0 is an empty text.
+/// - `form`: how short the numeral is, from 0 (classic, the default) to 4. It is how many letters
+///   further down the one taken away from a larger one can be: 499 is `CDXCIX`, `LDVLIV`, `XDIX`,
+///   `VDIV` and `ID`.
 ///
 /// Returns the Roman numeral string or an error for out-of-range inputs.
 pub fn codcel_roman(input: i32, form: Option<i32>) -> Result<String, Box<dyn Error + Send + Sync>> {
+    const LETTERS: [(i32, char); 7] = [
+        (1000, 'M'),
+        (500, 'D'),
+        (100, 'C'),
+        (50, 'L'),
+        (10, 'X'),
+        (5, 'V'),
+        (1, 'I'),
+    ];
     let form = form.unwrap_or(0);
-    // Excel's ROMAN(0) is empty text, not an error.
-    if input == 0 && (0..=4).contains(&form) {
-        return Ok(String::new());
-    }
-    if !(1..=3999).contains(&input) {
-        return Err(format!("ROMAN: Input out of range (1-3999): {input}").into());
+    if !(0..=3999).contains(&input) {
+        return Err(format!("ROMAN: Input out of range (0-3999): {input}").into());
     }
     if !(0..=4).contains(&form) {
         return Err(format!("ROMAN: Form parameter out of range (0-4): {form}").into());
     }
 
-    // Standard Roman numeral conversion for other forms
-    if form != 2 {
-        let roman_maps: Vec<Vec<(i32, &str)>> = vec![
-            // Form 0: Classic
-            vec![
-                (1000, "M"),
-                (900, "CM"),
-                (500, "D"),
-                (400, "CD"),
-                (100, "C"),
-                (90, "XC"),
-                (50, "L"),
-                (40, "XL"),
-                (10, "X"),
-                (9, "IX"),
-                (5, "V"),
-                (4, "IV"),
-                (1, "I"),
-            ],
-            // Form 1: More concise
-            vec![
-                (1000, "M"),
-                (900, "CM"),
-                (500, "D"),
-                (400, "CD"),
-                (100, "C"),
-                (90, "XC"),
-                (50, "L"),
-                (40, "XL"),
-                (10, "X"),
-                (5, "V"),
-                (1, "I"),
-            ],
-            // Form 3: Short
-            vec![
-                (1000, "M"),
-                (900, "CM"),
-                (500, "D"),
-                (400, "CD"),
-                (100, "C"),
-                (50, "L"),
-                (10, "X"),
-                (5, "V"),
-                (1, "I"),
-            ],
-            // Form 4: Simplified
-            vec![
-                (1000, "M"),
-                (500, "D"),
-                (100, "C"),
-                (50, "L"),
-                (10, "X"),
-                (5, "V"),
-                (1, "I"),
-            ],
-        ];
-
-        let roman_map = &roman_maps[form as usize - (form > 1) as usize];
-        let mut result = String::new();
-        let mut remaining = input;
-
-        for &(value, symbol) in roman_map {
-            while remaining >= value {
-                result.push_str(symbol);
-                remaining -= value;
-            }
-        }
-
-        return Ok(result);
-    }
-
-    // Excel Mode 2 specific conversion
-    let symbols = [
-        (1000, "M"),
-        (900, "ML"),
-        (500, "D"),
-        (400, "LD"),
-        (100, "C"),
-        (50, "L"),
-        (40, "XL"),
-        (10, "X"),
-        (9, "IX"),
-        (5, "V"),
-        (4, "IV"),
-        (1, "I"),
-    ];
-
     let mut result = String::new();
     let mut remaining = input;
-
-    for &(value, symbol) in &symbols {
-        while remaining >= value {
-            result.push_str(symbol);
-            remaining -= value;
+    // M, C, X and I, each with the letters for 5 and 10 of it before it.
+    for unit in [0, 2, 4, 6] {
+        let digit = remaining / LETTERS[unit].0;
+        if digit % 5 == 4 {
+            let larger = LETTERS[if digit == 4 { unit - 1 } else { unit - 2 }];
+            let mut smaller = unit;
+            for _ in 0..form {
+                if smaller == 6 || larger.0 - LETTERS[smaller + 1].0 > remaining {
+                    break;
+                }
+                smaller += 1;
+            }
+            result.extend([LETTERS[smaller].1, larger.1]);
+            remaining -= larger.0 - LETTERS[smaller].0;
+        } else {
+            if digit > 4 {
+                result.push(LETTERS[unit - 1].1);
+            }
+            result.extend((0..digit % 5).map(|_| LETTERS[unit].1));
+            remaining %= LETTERS[unit].0;
         }
     }
-
     Ok(result)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Excel's `ROMAN` with each form.
+    #[test]
+    fn each_form_is_shorter() {
+        for (number, forms) in [
+            (499, ["CDXCIX", "LDVLIV", "XDIX", "VDIV", "ID"]),
+            (999, ["CMXCIX", "LMVLIV", "XMIX", "VMIV", "IM"]),
+            (1999, ["MCMXCIX", "MLMVLIV", "MXMIX", "MVMIV", "MIM"]),
+            (45, ["XLV", "VL", "VL", "VL", "VL"]),
+            (99, ["XCIX", "VCIV", "IC", "IC", "IC"]),
+        ] {
+            for (form, roman) in forms.into_iter().enumerate() {
+                assert_eq!(codcel_roman(number, Some(form as i32)).unwrap(), roman);
+            }
+        }
+    }
 
     #[test]
     fn test_roman_small_numbers() {
@@ -190,7 +140,7 @@ mod tests {
         // =ROMAN(499,1) in US format
         // =ROMAN(499;1) in German format
         let result = codcel_roman(499, Some(1)).unwrap();
-        assert_eq!(result, "CDXCVIIII"); // More concise form
+        assert_eq!(result, "LDVLIV"); // More concise form
     }
 
     #[test]

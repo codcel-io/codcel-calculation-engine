@@ -4,7 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
-use crate::maths::check_values::check_bin_op;
+use crate::maths::check_values::{check_bin_op, not_too_large};
 use std::error::Error;
 
 /// Excel-compatible division that mirrors the `/` operator.
@@ -17,7 +17,7 @@ pub fn codcel_divide(lhs: f64, rhs: f64) -> Result<f64, Box<dyn Error + Send + S
     if rhs == 0.0 {
         Err("#DIV/0! Cannot divide by zero".into())
     } else {
-        Ok(lhs / rhs)
+        not_too_large("DIVIDE", lhs / rhs)
     }
 }
 

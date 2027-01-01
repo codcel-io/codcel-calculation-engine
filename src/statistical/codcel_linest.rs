@@ -5,7 +5,7 @@
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
 use crate::compensated_sum::CompensatedSumExt;
-use nalgebra::DMatrix;
+use crate::statistical::regression::Regression;
 use std::error::Error;
 
 /// Excel-compatible `LINEST` that returns statistics for a linear regression line.
@@ -19,7 +19,8 @@ use std::error::Error;
 ///
 /// Returns an array containing slope(s) and intercept (in reverse order: m_k, ..., m_1, b),
 /// and optionally additional regression statistics. As in Excel, the intercept column is there
-/// even when `constant` is `false`: b is 0, and its standard error is #N/A (NaN).
+/// even when `constant` is `false`: b is 0, and its standard error is #N/A (NaN). The F statistic of
+/// a line through every point is infinite, which is #NUM! in Excel.
 pub fn codcel_linest(
     known_ys: Vec<f64>,
     known_xs: Option<Vec<Vec<f64>>>,
@@ -78,40 +79,11 @@ pub fn codcel_linest(
         }
     };
 
-    let k = x_cols.len(); // number of independent variables
-    let p = if constant { k + 1 } else { k }; // total parameters
-
-    // Build the design matrix
-    let n_cols = p;
-    let mut x_data = vec![0.0; n * n_cols];
-    for i in 0..n {
-        for j in 0..k {
-            x_data[i * n_cols + j] = x_cols[j][i];
-        }
-        if constant {
-            x_data[i * n_cols + k] = 1.0; // intercept column
-        }
-    }
-
-    let x = DMatrix::from_row_slice(n, n_cols, &x_data);
-    let y = DMatrix::from_column_slice(n, 1, &known_ys);
-
-    // Solve via normal equations: (X^T X) beta = X^T y
-    let xtx = x.transpose() * &x;
-    let xty = x.transpose() * &y;
-
-    let beta = xtx
-        .clone()
-        .lu()
-        .solve(&xty)
-        .ok_or("LINEST: Cannot solve the linear system (singular matrix).")?;
-
-    // Extract coefficients
-    let mut slopes: Vec<f64> = (0..k).map(|j| beta[(j, 0)]).collect();
-    let intercept = if constant { beta[(k, 0)] } else { 0.0 };
+    let fit = Regression::fit(&known_ys, &x_cols, constant);
 
     // Excel returns coefficients in reverse order: m_k, m_{k-1}, ..., m_1, b
-    slopes.reverse();
+    let slopes: Vec<f64> = fit.slopes.iter().rev().copied().collect();
+    let intercept = fit.intercept;
 
     if !stats {
         let mut row = slopes;
@@ -119,24 +91,24 @@ pub fn codcel_linest(
         return Ok(vec![row]);
     }
 
-    // Calculate statistics
+    // Calculate statistics. A variable that was left out (see `Regression`) takes no degree of
+    // freedom.
     let n_f = n as f64;
-    let df_residual = if constant {
-        n_f - k as f64 - 1.0
-    } else {
-        n_f - k as f64
-    };
-
-    if df_residual <= 0.0 {
-        return Err("LINEST: Not enough data points for regression statistics.".into());
-    }
+    let df_residual = (n - fit.used - usize::from(constant)) as f64;
 
     // Fitted values and residuals
-    let y_hat = &x * &beta;
-    let residuals = &y - &y_hat;
+    let observation = |i: usize| x_cols.iter().map(|x| x[i]).collect::<Vec<f64>>();
 
-    // SSE (sum of squared errors)
-    let sse: f64 = residuals.iter().map(|r| r * r).compensated_sum();
+    // SSE (sum of squared errors). With no degrees of freedom the line goes through every point.
+    let sse: f64 = if df_residual == 0.0 {
+        0.0
+    } else {
+        known_ys
+            .iter()
+            .enumerate()
+            .map(|(i, y)| (y - fit.at(&observation(i))).powi(2))
+            .compensated_sum()
+    };
 
     // SST (total sum of squares)
     let mean_y = known_ys.iter().compensated_sum() / n_f;
@@ -153,33 +125,31 @@ pub fn codcel_linest(
     let ssr = sst - sse;
 
     // R-squared
-    let r_squared = if sst == 0.0 { 0.0 } else { 1.0 - (sse / sst) };
+    let r_squared = if sst == 0.0 { 1.0 } else { 1.0 - (sse / sst) };
 
-    // Standard error of regression
-    let se_regression = crate::portable_math::sqrt(sse / df_residual);
-
-    // Standard errors of coefficients: sqrt(diag((X^T X)^{-1}) * MSE)
-    let mse = sse / df_residual;
-    let xtx_inv = xtx.lu().solve(&DMatrix::identity(p, p));
-    let se_coeffs: Vec<f64> = if let Some(inv) = xtx_inv {
-        (0..p)
-            .map(|j| crate::portable_math::sqrt(inv[(j, j)] * mse))
-            .collect()
+    // Standard error of regression: 0 for a line through every point, as in Excel
+    let mse = if df_residual == 0.0 {
+        0.0
     } else {
-        vec![f64::NAN; p]
+        sse / df_residual
     };
+    let se_regression = crate::portable_math::sqrt(mse);
 
     // Standard errors in reverse order to match coefficients
-    let mut se_slopes: Vec<f64> = (0..k).map(|j| se_coeffs[j]).collect();
+    let mut se_slopes = fit.slope_errors(mse);
     se_slopes.reverse();
-    let se_intercept = if constant { se_coeffs[k] } else { f64::NAN };
-
-    // F-statistic. Without a constant Excel still reports it, from the uncentred sums of squares.
-    let df_regression = k as f64;
-    let f_statistic = if sst != 0.0 && df_residual > 0.0 {
-        (ssr / df_regression) / (sse / df_residual)
+    let se_intercept = if constant {
+        fit.intercept_error(mse)
     } else {
         f64::NAN
+    };
+
+    // F-statistic. Without a constant Excel still reports it, from the uncentred sums of squares.
+    // It is infinite, #NUM! in Excel, for a line through every point.
+    let f_statistic = if mse == 0.0 || fit.used == 0 {
+        f64::INFINITY
+    } else {
+        (ssr / fit.used as f64) / mse
     };
 
     // Build result array
@@ -354,8 +324,37 @@ mod tests {
     fn test_linest_zero_variance() {
         let known_ys = vec![3.0, 5.0, 7.0, 9.0];
         let known_xs = xs_1d(vec![1.0, 1.0, 1.0, 1.0]);
-        let result = codcel_linest(known_ys, known_xs, None, None);
-        assert!(result.is_err());
+        let result = codcel_linest(known_ys, known_xs, None, None).unwrap();
+        // Excel leaves the variable out: the line is the mean
+        assert_eq!(result, vec![vec![0.0, 6.0]]);
+    }
+
+    /// Excel's results for =LINEST({1;3;9;20},{1,2,3;2,4,1;3,6,4;4,8,4},TRUE,TRUE), where the
+    /// second variable is twice the first.
+    #[test]
+    fn a_variable_that_the_others_give_is_left_out() {
+        let known_ys = vec![1.0, 3.0, 9.0, 20.0];
+        let known_xs = vec![
+            vec![1.0, 2.0, 3.0],
+            vec![2.0, 4.0, 1.0],
+            vec![3.0, 6.0, 4.0],
+            vec![4.0, 8.0, 4.0],
+        ];
+        let result = codcel_linest(known_ys, Some(known_xs), None, Some(true)).unwrap();
+        let excel = [
+            vec![0.97619, 2.857143, 0.0, -8.96429],
+            vec![1.969869, 1.078942, 0.0, 5.759974],
+            vec![0.925497, 4.037031],
+            vec![6.211103, 1.0],
+            vec![202.4524, 16.29762],
+        ];
+        for (row, excel) in result.iter().zip(&excel) {
+            assert_eq!(row.len(), 4);
+            for (value, excel) in row.iter().zip(excel) {
+                assert!((value - excel).abs() < 1e-4, "{result:?}");
+            }
+            assert!(row[excel.len()..].iter().all(|value| value.is_nan()));
+        }
     }
 
     #[test]
@@ -397,10 +396,30 @@ mod tests {
 
     #[test]
     fn test_linest_not_enough_data_for_stats() {
-        let known_ys = vec![3.0, 5.0];
-        let known_xs = xs_1d(vec![0.0, 1.0]);
-        let result = codcel_linest(known_ys, known_xs, Some(true), Some(true));
-        assert!(result.is_err());
+        // =LINEST({1;2},{1;2},TRUE,TRUE): a line through both points, with no degree of freedom.
+        // Its F statistic is #NUM! in Excel.
+        let result = codcel_linest(
+            vec![1.0, 2.0],
+            xs_1d(vec![1.0, 2.0]),
+            Some(true),
+            Some(true),
+        )
+        .unwrap();
+        let excel = [
+            [1.0, 0.0],
+            [0.0, 0.0],
+            [1.0, 0.0],
+            [f64::INFINITY, 0.0],
+            [0.5, 0.0],
+        ];
+        for (row, excel) in result.iter().zip(excel) {
+            for (value, excel) in row.iter().zip(excel) {
+                assert!(
+                    *value == excel || (value - excel).abs() < 1e-12,
+                    "{result:?}"
+                );
+            }
+        }
     }
 
     #[test]

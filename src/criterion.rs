@@ -19,6 +19,8 @@ use std::cmp::Ordering;
 use crate::condition::{parse_condition, Condition};
 use crate::excel_error::ExcelError;
 use crate::match_type_and_compare_macro::compare;
+use crate::text::typed_number::is_currency_symbol;
+use crate::text_base::xlsx_value;
 use crate::value::Value;
 use crate::value_format::ValueFormat;
 
@@ -54,13 +56,14 @@ impl Criterion {
         let wildcard = (matches!(operator, Condition::Equal | Condition::NotEqual)
             && text.contains(['*', '?']))
         .then(|| pattern(&text));
-        let numeric = !matches!(text.as_str(), "true" | "false") && rhs.f64(value_format).is_ok();
+        let number = number_of(&rhs, value_format);
+        let numeric = !matches!(text.as_str(), "true" | "false") && number.is_some();
         Criterion {
             blank: criteria == "=",
             not_blank: criteria == "<>",
             error: ExcelError::from_legacy_string(&comparison_value.to_uppercase()),
             numeric,
-            number: rhs.f64(value_format).ok(),
+            number,
             boolean: rhs.bool(value_format).ok(),
             operator,
             rhs,
@@ -123,6 +126,8 @@ impl Criterion {
             // A logical value or a blank is never equal to, less or greater than a number
             // (`COUNTIF(A1:A5, "<5")` counts no blank).
             Value::Bool(_) | Value::None if self.numeric => self.operator == Condition::NotEqual,
+            // Nor is a blank less or greater than text.
+            Value::None if self.is_ordering() => false,
             Value::Bool(lhs) => self.with_text_fallback(cell, value_format, |c| {
                 c.boolean.map(|rhs| c.holds(lhs.partial_cmp(&rhs)))
             }),
@@ -131,9 +136,7 @@ impl Criterion {
                 // "2.0"), but it is also `<>2`. It is never less or greater than a number.
                 if let (true, Some(number)) = (self.numeric, self.number) {
                     return match self.operator {
-                        Condition::Equal => {
-                            cell.f64(value_format).is_ok_and(|value| value == number)
-                        }
+                        Condition::Equal => number_of(cell, value_format) == Some(number),
                         Condition::NotEqual => true,
                         _ => false,
                     };
@@ -209,6 +212,25 @@ impl Criterion {
             .map(|result| result.bool(value_format).unwrap_or(false))
             .unwrap_or(false)
     }
+}
+
+/// The number of a criteria's value or of a cell. A text is read as Excel reads one that is typed in a
+/// cell: `"1 Jan 2024"`, `"10:30"`, `"(15)"`, `"8000%"` and `"1,000"` are numbers. A text with a
+/// currency symbol is not read here.
+fn number_of(value: &Value, value_format: &ValueFormat) -> Option<f64> {
+    if let Ok(number) = value.f64(value_format) {
+        return Some(number);
+    }
+    let Value::String(text) = value else {
+        return None;
+    };
+    // Every date, time and number has a digit: most texts are done here.
+    if text.len() > 40 || !text.bytes().any(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    xlsx_value(value, value_format)
+        .ok()
+        .filter(|_| !text.contains(is_currency_symbol))
 }
 
 /// `condition` with an error in it as its text, so that `COUNTIF(A1:A9,#N/A)` counts the cells with
@@ -438,7 +460,8 @@ mod tests {
                                     criterion.numeric
                                         || (criterion.boolean.is_none() && criterion.is_ordering())
                                 }
-                                Value::None => criterion.numeric,
+                                // No blank is less or greater than text.
+                                Value::None => criterion.numeric || criterion.is_ordering(),
                                 Value::String(_) | Value::OptionString(Some(_)) => {
                                     criterion.numeric || criterion.is_logical()
                                 }
@@ -460,6 +483,46 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_date_a_time_or_a_number_in_text_is_read_as_typed() {
+        let vf = ValueFormat::default();
+        let texts = [
+            "10:30",
+            "1 Jan 2024",
+            "(15)",
+            "8000%",
+            "1,000",
+            "2024-01-01",
+            "Jan 2024",
+            "1e3",
+            "-15",
+            "x1",
+        ];
+        let count = |criteria: &str| {
+            let criterion = Criterion::new(criteria, &vf);
+            let cells = texts.iter().map(|text| Value::String(text.to_string()));
+            cells.filter(|cell| criterion.matches(cell, &vf)).count()
+        };
+        // Excel's counts of these texts.
+        for (criteria, expected) in [
+            ("10:30", 1),
+            ("1 Jan 2024", 3),
+            ("45292", 3),
+            ("(15)", 2),
+            ("8000%", 1),
+            ("80", 1),
+            ("1,000", 2),
+            ("<>1 Jan 2024", 10),
+            (">1 Jan 2020", 0),
+            ("x1", 1),
+        ] {
+            assert_eq!(count(criteria), expected, "{criteria}");
+        }
+        let later = Criterion::new(">=9 Jan 2024", &vf);
+        assert!(later.matches(&Value::F64(45300.0), &vf));
+        assert!(!later.matches(&Value::F64(45299.0), &vf));
     }
 
     #[test]

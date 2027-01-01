@@ -4,6 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
+use crate::excel_error::ExcelError;
 use crate::value::Value;
 use std::error::Error;
 
@@ -11,7 +12,7 @@ use std::error::Error;
 ///
 /// - `rows`: target number of rows (must be >= current rows).
 /// - `columns`: optional target number of columns (must be >= current columns; defaults to current).
-/// - `pad_with`: optional fill value for new cells (defaults to empty string).
+/// - `pad_with`: optional fill value for new cells (defaults to `#N/A`).
 ///
 /// # Errors
 /// Returns an error when the array is empty, or target dimensions are smaller than current.
@@ -38,7 +39,7 @@ pub fn codcel_expand(
         return Err("EXPAND: Target columns must be >= current columns".into());
     }
 
-    let pad = pad_with.unwrap_or(Value::String("".to_string()));
+    let pad = pad_with.unwrap_or(Value::Error(ExcelError::Na));
 
     let mut result: Vec<Vec<Value>> = Vec::with_capacity(target_rows);
 
@@ -79,13 +80,6 @@ mod tests {
         }
     }
 
-    fn s(v: &Value) -> &str {
-        match v {
-            Value::String(s) => s.as_str(),
-            _ => panic!("expected String"),
-        }
-    }
-
     fn f(v: &Value) -> f64 {
         match v {
             Value::F64(n) => *n,
@@ -105,12 +99,12 @@ mod tests {
         assert_eq!(result[0].len(), 4);
         assert_eq!(i(&result[0][0]), 1);
         assert_eq!(i(&result[0][1]), 2);
-        assert_eq!(s(&result[0][2]), "");
-        assert_eq!(s(&result[0][3]), "");
+        assert!(matches!(result[0][2], Value::Error(ExcelError::Na)));
+        assert!(matches!(result[0][3], Value::Error(ExcelError::Na)));
         assert_eq!(i(&result[1][0]), 3);
         assert_eq!(i(&result[1][1]), 4);
-        assert_eq!(s(&result[2][0]), "");
-        assert_eq!(s(&result[2][3]), "");
+        assert!(matches!(result[2][0], Value::Error(ExcelError::Na)));
+        assert!(matches!(result[2][3], Value::Error(ExcelError::Na)));
     }
 
     #[test]
@@ -125,8 +119,8 @@ mod tests {
         assert_eq!(result[0].len(), 2);
         assert_eq!(i(&result[0][0]), 1);
         assert_eq!(i(&result[1][0]), 3);
-        assert_eq!(s(&result[2][0]), "");
-        assert_eq!(s(&result[3][0]), "");
+        assert!(matches!(result[2][0], Value::Error(ExcelError::Na)));
+        assert!(matches!(result[3][0], Value::Error(ExcelError::Na)));
     }
 
     #[test]

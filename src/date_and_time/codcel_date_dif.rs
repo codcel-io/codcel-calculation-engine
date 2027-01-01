@@ -40,31 +40,40 @@ pub(crate) fn date_dif_of(
         "M" => Ok(months),
         "D" => Ok((end.number - start.number) as i32),
         // Days since the last complete month: those of the month before `end` count as they are.
-        "MD" => {
-            let rest = end.day as i32 - start.day as i32;
-            if rest >= 0 {
-                return Ok(rest);
-            }
-            let (year, month) = match end.month {
-                1 => (end.year - 1, 12),
-                month => (end.year, month - 1),
-            };
-            Ok(rest + days_in_month("DATEDIF", year, month)? as i32)
-        }
+        "MD" => days_of_month(start, end),
         "YM" => Ok(months.rem_euclid(12)),
-        // The days to the day `end` is on in the year of `start`, or in the next when it is earlier.
+        // The complete months after `start`, in its own year, then the days of "MD".
         "YD" => {
-            let next = i32::from(end.month_and_day() < start.month_and_day());
-            let first = NaiveDate::from_ymd_opt(start.year + next, end.month, 1)
+            let month = start.month as i32 - 1 + months.rem_euclid(12);
+            let (year, month) = (start.year + month / 12, month % 12 + 1);
+            let first = NaiveDate::from_ymd_opt(year, month as u32, 1)
                 .ok_or("#NUM! DATEDIF: a date is out of range")?;
             let first = CalendarDay::from(first.and_time(NaiveTime::MIN).and_utc());
-            Ok((first.number + i64::from(end.day) - 1 - start.number) as i32)
+            let whole = first.number + i64::from(start.day) - 1 - start.number;
+            Ok(whole as i32 + days_of_month(start, end)?)
         }
         _ => Err(
             "#NUM! DATEDIF: Invalid unit. Supported units are 'Y', 'M', 'D', 'MD', 'YM', 'YD'."
                 .into(),
         ),
     }
+}
+
+/// The days of `end` since the last complete month, less than 0 after a month that has no day like
+/// that of `start`: Excel gives -1 for 31 January to 1 March 2024.
+fn days_of_month(
+    start: CalendarDay,
+    end: CalendarDay,
+) -> Result<i32, Box<dyn Error + Send + Sync>> {
+    let rest = end.day as i32 - start.day as i32;
+    if rest >= 0 {
+        return Ok(rest);
+    }
+    let (year, month) = match end.month {
+        1 => (end.year - 1, 12),
+        month => (end.year, month - 1),
+    };
+    Ok(rest + days_in_month("DATEDIF", year, month)? as i32)
 }
 
 #[cfg(test)]

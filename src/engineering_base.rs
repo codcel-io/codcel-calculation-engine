@@ -4,7 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
-use crate::area::process_area_int_multi_to_int;
+use crate::area::map_args;
 use crate::engineering::codcel_bassel_j::codcel_bessel_j;
 use crate::engineering::codcel_bassel_k::codcel_bessel_k;
 use crate::engineering::codcel_bessel_i::codcel_bessel_i;
@@ -59,6 +59,8 @@ use crate::engineering::codcel_imaginary::codcel_imaginary;
 use crate::engineering::codcel_oct_2_bin::codcel_oct_2_bin;
 use crate::engineering::codcel_oct_2_dec::codcel_oct_2_dec;
 use crate::engineering::codcel_oct_2_hex::codcel_oct_2_hex;
+use crate::engineering::places::places_of;
+use crate::value::whole;
 use crate::value::{vec_value_to_vec_string, Value};
 use crate::value_format::ValueFormat;
 use std::error::Error;
@@ -177,7 +179,7 @@ pub fn bin_2_dec(
     // A list or area gives the result for each cell, not for its first; one value is as before.
     crate::area::map_cells(vec![text], |args| {
         let text = args[0].clone();
-        let text = text.string(value_format)?;
+        let text = digits(&text, value_format)?;
         Ok(Value::I32(codcel_bin_2_dec(text)?))
     })
 }
@@ -195,8 +197,8 @@ pub fn bin_2_hex(
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     // A list or area gives the result for each cell, not for its first.
     crate::area::map_args([text, places], |[text, places]| {
-        let text = text.string(value_format)?;
-        let places = places.option_i32(value_format)?;
+        let text = digits(&text, value_format)?;
+        let places = places_of(places, value_format)?;
 
         Ok(Value::String(codcel_bin_2_hex(text, places)?))
     })
@@ -215,10 +217,48 @@ pub fn bin_2_oct(
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     // A list or area gives the result for each cell, not for its first.
     crate::area::map_args([text, places], |[text, places]| {
-        let text = text.string(value_format)?;
-        let places = places.option_i32(value_format)?;
+        let text = digits(&text, value_format)?;
+        let places = places_of(places, value_format)?;
 
         Ok(Value::String(codcel_bin_2_oct(text, places)?))
+    })
+}
+
+/// The digits of a number in another base. Empty text is 0: `=BIN2DEC("")` is 0.
+fn digits(
+    text: &Value,
+    value_format: &ValueFormat,
+) -> Result<String, Box<dyn Error + Send + Sync>> {
+    let digits = text.string(value_format)?;
+    Ok(if digits.is_empty() {
+        "0".to_string()
+    } else {
+        digits
+    })
+}
+
+/// `BITAND` and the like, for whole numbers.
+type WholeNumberFunction = fn(Vec<i64>) -> Result<i64, Box<dyn Error + Send + Sync>>;
+
+/// A bit function of each cell. The numbers are whole, up to 2^48 - 1, and a number of places to
+/// shift is rounded down.
+fn bits(
+    value1: Value,
+    value2: Value,
+    value_format: &ValueFormat,
+    function: &str,
+    calculate: WholeNumberFunction,
+) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    map_args([value1, value2], |[value1, value2]| {
+        let first = value1.f64(value_format)?;
+        let second = value2.f64(value_format)?;
+        let shifts = function.ends_with("SHIFT");
+        if first.fract() != 0.0 || second.fract() != 0.0 && !shifts {
+            return Err(format!("#NUM! {function}: The numbers must be whole").into());
+        }
+        Ok(whole(
+            calculate(vec![first as i64, second.trunc() as i64])? as f64
+        ))
     })
 }
 
@@ -233,12 +273,7 @@ pub fn bit_and(
     value2: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_int_multi_to_int(
-        vec![value1, value2],
-        value_format,
-        "BITAND",
-        codcel_bit_and_vec,
-    )
+    bits(value1, value2, value_format, "BITAND", codcel_bit_and_vec)
 }
 
 /// Excel-compatible `BITLSHIFT` function.
@@ -252,8 +287,9 @@ pub fn bit_l_shift(
     value2: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_int_multi_to_int(
-        vec![value1, value2],
+    bits(
+        value1,
+        value2,
         value_format,
         "BITLSHIFT",
         codcel_bit_l_shift_vec,
@@ -271,12 +307,7 @@ pub fn bit_or(
     value2: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_int_multi_to_int(
-        vec![value1, value2],
-        value_format,
-        "BITOR",
-        codcel_bit_or_vec,
-    )
+    bits(value1, value2, value_format, "BITOR", codcel_bit_or_vec)
 }
 
 /// Excel-compatible `BITRSHIFT` function.
@@ -290,8 +321,9 @@ pub fn bit_r_shift(
     value2: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_int_multi_to_int(
-        vec![value1, value2],
+    bits(
+        value1,
+        value2,
         value_format,
         "BITRSHIFT",
         codcel_bit_r_shift_vec,
@@ -309,12 +341,7 @@ pub fn bit_xor(
     value2: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_int_multi_to_int(
-        vec![value1, value2],
-        value_format,
-        "BITXOR",
-        codcel_bit_xor_vec,
-    )
+    bits(value1, value2, value_format, "BITXOR", codcel_bit_xor_vec)
 }
 
 /// Excel-compatible `COMPLEX` function.
@@ -360,7 +387,7 @@ pub fn dec_2_bin(
     // A list or area gives the result for each cell, not for its first.
     crate::area::map_args([number, places], |[number, places]| {
         let number = number.i32(value_format)?;
-        let places = places.option_i32(value_format)?;
+        let places = places_of(places, value_format)?;
 
         Ok(Value::String(codcel_dec_2_bin(number, places)?))
     })
@@ -380,7 +407,7 @@ pub fn dec_2_hex(
     // A list or area gives the result for each cell, not for its first.
     crate::area::map_args([number, places], |[number, places]| {
         let number = number.f64(value_format)? as i64;
-        let places = places.option_i32(value_format)?;
+        let places = places_of(places, value_format)?;
 
         Ok(Value::String(codcel_dec_2_hex(number, places)?))
     })
@@ -400,7 +427,7 @@ pub fn dec_2_oct(
     // A list or area gives the result for each cell, not for its first.
     crate::area::map_args([number, places], |[number, places]| {
         let number = number.i32(value_format)?;
-        let places = places.option_i32(value_format)?;
+        let places = places_of(places, value_format)?;
 
         Ok(Value::String(codcel_dec_2_oct(number, places)?))
     })
@@ -530,8 +557,8 @@ pub fn hex_2_bin(
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     // A list or area gives the result for each cell, not for its first.
     crate::area::map_args([text, places], |[text, places]| {
-        let text = text.string(value_format)?;
-        let places = places.option_i32(value_format)?;
+        let text = digits(&text, value_format)?;
+        let places = places_of(places, value_format)?;
 
         Ok(Value::String(codcel_hex_2_bin(text, places)?))
     })
@@ -549,7 +576,7 @@ pub fn hex_2_dec(
     // A list or area gives the result for each cell, not for its first; one value is as before.
     crate::area::map_cells(vec![text], |args| {
         let text = args[0].clone();
-        let text = text.string(value_format)?;
+        let text = digits(&text, value_format)?;
 
         Ok(Value::F64(codcel_hex_2_dec(text)? as f64))
     })
@@ -568,8 +595,8 @@ pub fn hex_2_oct(
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     // A list or area gives the result for each cell, not for its first.
     crate::area::map_args([text, places], |[text, places]| {
-        let text = text.string(value_format)?;
-        let places = places.option_i32(value_format)?;
+        let text = digits(&text, value_format)?;
+        let places = places_of(places, value_format)?;
 
         Ok(Value::String(codcel_hex_2_oct(text, places)?))
     })
@@ -1126,8 +1153,8 @@ pub fn oct_2_bin(
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     // A list or area gives the result for each cell, not for its first.
     crate::area::map_args([text, places], |[text, places]| {
-        let text = text.string(value_format)?;
-        let places = places.option_i32(value_format)?;
+        let text = digits(&text, value_format)?;
+        let places = places_of(places, value_format)?;
 
         Ok(Value::String(codcel_oct_2_bin(text, places)?))
     })
@@ -1145,7 +1172,7 @@ pub fn oct_2_dec(
     // A list or area gives the result for each cell, not for its first; one value is as before.
     crate::area::map_cells(vec![text], |args| {
         let text = args[0].clone();
-        let text = text.string(value_format)?;
+        let text = digits(&text, value_format)?;
 
         Ok(Value::F64(codcel_oct_2_dec(text)? as f64))
     })
@@ -1164,8 +1191,8 @@ pub fn oct_2_hex(
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     // A list or area gives the result for each cell, not for its first.
     crate::area::map_args([text, places], |[text, places]| {
-        let text = text.string(value_format)?;
-        let places = places.option_i32(value_format)?;
+        let text = digits(&text, value_format)?;
+        let places = places_of(places, value_format)?;
 
         Ok(Value::String(codcel_oct_2_hex(text, places)?))
     })

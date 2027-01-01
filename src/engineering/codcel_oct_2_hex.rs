@@ -4,6 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
+use crate::engineering::places::with_places;
 use std::error::Error;
 
 /// Excel-compatible `OCT2HEX` that converts an octal number to hexadecimal.
@@ -41,22 +42,7 @@ pub fn codcel_oct_2_hex(
         format!("{:X}", signed_value)
     };
 
-    // Handle optional digit padding
-    if let Some(digits) = places {
-        if digits <= 0 {
-            return Err("#NUM! OCT2HEX: num_of_digits must be greater than 0".into());
-        } else if digits > 10 {
-            return Err("#NUM! OCT2HEX: num_of_digits cannot be greater than 10".into());
-        }
-        let digits = digits as usize;
-        if hex.len() > digits && signed_value >= 0 {
-            return Err("#NUM! OCT2HEX: Number exceeds specified places length".into());
-        }
-        let padded_hex = format!("{hex:0>digits$}");
-        return Ok(padded_hex);
-    }
-
-    Ok(hex)
+    with_places(hex, signed_value < 0, places, "OCT2HEX")
 }
 
 #[cfg(test)]

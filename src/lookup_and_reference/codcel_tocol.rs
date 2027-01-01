@@ -7,17 +7,16 @@
 use crate::value::Value;
 use std::error::Error;
 
-/// Checks whether a value is blank (empty string, None, or Option variants with None).
+/// Checks whether a value is a blank cell. Empty text is a value: Excel keeps it.
 pub(crate) fn is_blank(value: &Value) -> bool {
-    match value {
-        Value::None => true,
-        Value::String(s) => s.is_empty(),
-        Value::OptionString(None) => true,
-        Value::OptionF64(None) => true,
-        Value::OptionI32(None) => true,
-        Value::OptionBool(None) => true,
-        _ => false,
-    }
+    matches!(
+        value,
+        Value::None
+            | Value::OptionString(None)
+            | Value::OptionF64(None)
+            | Value::OptionI32(None)
+            | Value::OptionBool(None)
+    )
 }
 
 /// Checks whether a value is an Excel error: an error value, or the NaN that `NA()` gives.
@@ -44,14 +43,6 @@ pub(crate) fn should_include(value: &Value, ignore: i32) -> bool {
     }
 }
 
-/// A value kept in the result: a blank cell is 0, as Excel shows it in an array result.
-pub(crate) fn kept(value: &Value) -> Value {
-    match value {
-        Value::None => Value::F64(0.0),
-        other => other.clone(),
-    }
-}
-
 /// Converts a 2D array into a single column, like Excel's `TOCOL`.
 ///
 /// - `ignore`: 0=keep all (default), 1=ignore blanks, 2=ignore errors, 3=ignore both.
@@ -69,6 +60,9 @@ pub fn codcel_tocol(
     }
 
     let ignore = ignore.unwrap_or(0);
+    if !(0..=3).contains(&ignore) {
+        return Err("#VALUE! TOCOL: ignore must be 0, 1, 2 or 3".into());
+    }
     let scan_by_col = scan_by_column.unwrap_or(false);
 
     let mut result: Vec<Value> = Vec::new();
@@ -78,7 +72,7 @@ pub fn codcel_tocol(
         for col in 0..col_count {
             for row in &array {
                 if col < row.len() && should_include(&row[col], ignore) {
-                    result.push(kept(&row[col]));
+                    result.push(row[col].clone());
                 }
             }
         }
@@ -86,7 +80,7 @@ pub fn codcel_tocol(
         for row in &array {
             for value in row {
                 if should_include(value, ignore) {
-                    result.push(kept(value));
+                    result.push(value.clone());
                 }
             }
         }
@@ -180,8 +174,8 @@ mod tests {
     #[test]
     fn tocol_ignore_blanks() {
         let array = vec![
-            vec![Value::I32(1), Value::String("".to_string()), Value::I32(3)],
-            vec![Value::I32(4), Value::I32(5), Value::String("".to_string())],
+            vec![Value::I32(1), Value::None, Value::I32(3)],
+            vec![Value::I32(4), Value::I32(5), Value::OptionString(None)],
         ];
         let result = area(codcel_tocol(array, Some(1), None).unwrap());
         assert_eq!(result.len(), 4);
@@ -189,6 +183,13 @@ mod tests {
         assert_eq!(i(&result[1][0]), 3);
         assert_eq!(i(&result[2][0]), 4);
         assert_eq!(i(&result[3][0]), 5);
+    }
+
+    #[test]
+    fn tocol_keeps_empty_text() {
+        // =TOCOL({1,""},1)
+        let array = vec![vec![Value::I32(1), Value::String("".to_string())]];
+        assert_eq!(area(codcel_tocol(array, Some(1), None).unwrap()).len(), 2);
     }
 
     #[test]
@@ -214,17 +215,17 @@ mod tests {
             vec![Value::F64(f64::NAN), Value::None],
         ];
         let errors = area(codcel_tocol(array.clone(), Some(2), None).unwrap());
-        assert_eq!(errors, vec![vec![Value::I32(1)], vec![Value::F64(0.0)]]);
+        assert_eq!(errors, vec![vec![Value::I32(1)], vec![Value::None]]);
         let both = area(codcel_tocol(array, Some(3), None).unwrap());
         assert_eq!(both, vec![vec![Value::I32(1)]]);
     }
 
     #[test]
-    fn tocol_keeps_a_blank_cell_as_zero() {
+    fn tocol_keeps_a_blank_cell() {
         let array = vec![vec![Value::I32(1), Value::None]];
         assert_eq!(
             area(codcel_tocol(array, None, None).unwrap()),
-            vec![vec![Value::I32(1)], vec![Value::F64(0.0)]]
+            vec![vec![Value::I32(1)], vec![Value::None]]
         );
     }
 

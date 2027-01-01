@@ -270,7 +270,10 @@ pub(crate) fn odd_l_price_terms(
             };
             let pe = quasi_dates[sp + 1];
             let pe_is_feb_eom = pe.month() == 2 && pe.day() == days_in_month(pe.year(), 2);
-            let use_derived = basis == 0 && ps.day() != 31 && !pe_is_feb_eom;
+            // Only a whole period to the 31st needs it: in others A and DSC need not add up to
+            // DC (May 23 to Aug 31 is 98 days, and Aug 31 to Nov 23 is 83).
+            let use_derived =
+                basis == 0 && ps.day() != 31 && !pe_is_feb_eom && pe.day() == 31 && end_date == pe;
             if use_derived {
                 // Derived DSC: preserves full-period day count consistency
                 dsc_nl_sum.add(dc_per_period[i] - a_per_period[i]);
@@ -282,8 +285,8 @@ pub(crate) fn odd_l_price_terms(
             // Non-settle periods: for basis 0, use YEARFRAC-ordered day count
             // (same as DC) to correctly handle Feb EOM transitions (e.g.,
             // Feb28→May31 = 90, not 91 from standard US if-else-if chain).
-            // For all other bases, use the standard A/DSC day count.
-            let dsc_days = if basis == 0 {
+            // For the part of a period before maturity and all other bases, use the standard A/DSC day count.
+            let dsc_days = if basis == 0 && end_date == quasi_dates[i + 1] {
                 day_count_dc(quasi_dates[i], end_date, basis)
             } else {
                 day_count_adsc(quasi_dates[i], end_date, basis)
@@ -418,6 +421,10 @@ fn days_30_360_us_yearfrac(start: DateTime<Utc>, end: DateTime<Utc>) -> f64 {
     }
     // Step 3: If d2 == 31 and d1 >= 30, d2 = 30
     if d2 == 31 && d1 >= 30 {
+        d2 = 30;
+    }
+    // The last day of its month is day 30 (Aug 1 to Feb 28 is 209 days)
+    if d2 == days_in_month(y2, end.month()) as i32 {
         d2 = 30;
     }
     // Step 4: If d1 == 31, d1 = 30

@@ -165,12 +165,13 @@ mod tests {
 
     #[test]
     fn test_logest_zero_variance() {
-        // Zero variance in known_xs should return an error
+        // Excel leaves the variable out: m is 1 and b is the geometric mean
         let known_ys = vec![2.0, 6.0, 18.0, 54.0];
         let known_xs = vec![1.0, 1.0, 1.0, 1.0];
 
-        let result = codcel_logest(known_ys, xs_1d(known_xs), None, None);
-        assert!(result.is_err());
+        let result = codcel_logest(known_ys, xs_1d(known_xs), None, None).unwrap();
+        assert_eq!(result[0][0], 1.0);
+        assert!((result[0][1] - 108.0_f64.sqrt()).abs() < 1e-12);
     }
 
     #[test]
@@ -352,13 +353,13 @@ mod tests {
 
     #[test]
     fn test_logest_not_enough_data_for_stats() {
-        // Test with not enough data points for regression statistics
-        // Need at least 3 points for constant=true to calculate statistics
+        // Two points have no degree of freedom left: no errors, and F is infinite (#NUM! in Excel)
         let known_ys = vec![2.0, 6.0];
         let known_xs = vec![0.0, 1.0];
 
-        let result = codcel_logest(known_ys, xs_1d(known_xs), Some(true), Some(true));
-        assert!(result.is_err());
+        let result = codcel_logest(known_ys, xs_1d(known_xs), Some(true), Some(true)).unwrap();
+        assert_eq!(result[1], vec![0.0, 0.0]);
+        assert_eq!(result[3], vec![f64::INFINITY, 0.0]);
     }
 
     #[test]

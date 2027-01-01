@@ -9,9 +9,16 @@
 //! These functions enable applying async transformations to arrays while preserving
 //! their structure (1D VecValue or 2D AreaValue).
 
+use crate::excel_error::ExcelError;
 use crate::value::Value;
 use std::error::Error;
 use std::future::Future;
+
+/// What a LAMBDA gives for one cell. An error is the result of that cell only, as in Excel:
+/// =MAP({1,0},LAMBDA(x,1/x)) is 1 and #DIV/0!.
+fn cell(result: Result<Value, Box<dyn Error + Send + Sync>>) -> Value {
+    result.unwrap_or_else(|error| Value::Error(ExcelError::from_err(error.as_ref())))
+}
 
 /// Maps an async function over a Value, preserving structure (1D vs 2D).
 ///
@@ -35,7 +42,7 @@ where
         Value::VecValue(vec) => {
             let mut results = Vec::with_capacity(vec.len());
             for elem in vec {
-                results.push(f(elem).await?);
+                results.push(cell(f(elem).await));
             }
             Ok(Value::VecValue(results))
         }
@@ -44,7 +51,7 @@ where
             for row in rows {
                 let mut row_results = Vec::with_capacity(row.len());
                 for elem in row {
-                    row_results.push(f(elem).await?);
+                    row_results.push(cell(f(elem).await));
                 }
                 area_results.push(row_results);
             }
@@ -100,7 +107,7 @@ where
             .iter()
             .map(|v| v.get(idx).cloned().unwrap_or(Value::None))
             .collect();
-        results.push(f(elements).await?);
+        results.push(cell(f(elements).await));
     }
 
     Ok(match columns {
@@ -153,9 +160,14 @@ where
     }
 
     // Fold the elements, threading the accumulator through each iteration
-    let mut accumulator = initial;
+    let mut elements = elements.into_iter();
+    // Without an initial value the first element is it: =REDUCE(,{5,2,3},LAMBDA(a,b,a-b)) is 0.
+    let mut accumulator = match initial {
+        Value::None => elements.next().unwrap_or(Value::None),
+        initial => initial,
+    };
     for elem in elements {
-        accumulator = f(accumulator, elem).await?;
+        accumulator = cell(f(accumulator, elem).await);
     }
 
     Ok(accumulator)
@@ -204,7 +216,11 @@ where
             let mut results = Vec::with_capacity(vec.len());
             let mut accumulator = initial;
             for elem in vec {
-                accumulator = f(accumulator, elem).await?;
+                accumulator = match accumulator {
+                    // Without an initial value the first element is it.
+                    Value::None if results.is_empty() => elem,
+                    accumulator => cell(f(accumulator, elem).await),
+                };
                 results.push(accumulator.clone());
             }
             Ok(Value::VecValue(results))
@@ -218,7 +234,10 @@ where
             for row in rows {
                 let mut row_results = Vec::with_capacity(row.len());
                 for elem in row {
-                    accumulator = f(accumulator, elem).await?;
+                    accumulator = match accumulator {
+                        Value::None if area_results.is_empty() && row_results.is_empty() => elem,
+                        accumulator => cell(f(accumulator, elem).await),
+                    };
                     row_results.push(accumulator.clone());
                 }
                 area_results.push(row_results);
@@ -228,7 +247,10 @@ where
         Value::None => Ok(Value::VecValue(vec![])),
         single => {
             // Single value treated as one-element array
-            let accumulator = f(initial, single).await?;
+            let accumulator = match initial {
+                Value::None => single,
+                initial => cell(f(initial, single).await),
+            };
             Ok(Value::VecValue(vec![accumulator]))
         }
     }
@@ -331,7 +353,7 @@ where
             // Convert row and col to Value (1-based indices as f64)
             let row_value = Value::F64(row as f64);
             let col_value = Value::F64(col as f64);
-            row_results.push(f(row_value, col_value).await?);
+            row_results.push(cell(f(row_value, col_value).await));
         }
         area_results.push(row_results);
     }
@@ -378,7 +400,7 @@ where
             let mut results = Vec::with_capacity(rows.len());
             for row in rows {
                 // Beside a range, a VecValue is read as a column.
-                results.push(vec![f(Value::AreaValue(vec![row])).await?]);
+                results.push(vec![cell(f(Value::AreaValue(vec![row])).await)]);
             }
             // A column: a VecValue is read as one row by functions such as TAKE.
             Ok(Value::AreaValue(results))
@@ -390,7 +412,7 @@ where
                 return Ok(Value::VecValue(vec![]));
             }
             let row_as_vec = Value::VecValue(vec);
-            let result = f(row_as_vec).await?;
+            let result = cell(f(row_as_vec).await);
             // Return as a column vector with 1 element
             Ok(Value::VecValue(vec![result]))
         }
@@ -399,7 +421,7 @@ where
             // Single value treated as 1x1 array
             // Create a VecValue containing just this single value
             let row_as_vec = Value::VecValue(vec![single]);
-            let result = f(row_as_vec).await?;
+            let result = cell(f(row_as_vec).await);
             Ok(Value::VecValue(vec![result]))
         }
     }
@@ -457,7 +479,7 @@ where
                     .filter_map(|row| row.get(col_idx).map(|cell| vec![cell.clone()]))
                     .collect();
 
-                results.push(f(Value::AreaValue(column_values)).await?);
+                results.push(cell(f(Value::AreaValue(column_values)).await));
             }
 
             // A row: beside a range, a VecValue is read as a column.
@@ -470,7 +492,7 @@ where
                 return Ok(Value::VecValue(vec![]));
             }
             let col_as_vec = Value::VecValue(vec);
-            let result = f(col_as_vec).await?;
+            let result = cell(f(col_as_vec).await);
             // Return as a row vector with 1 element
             Ok(Value::VecValue(vec![result]))
         }
@@ -479,7 +501,7 @@ where
             // Single value treated as 1x1 array
             // Create a VecValue containing just this single value
             let col_as_vec = Value::VecValue(vec![single]);
-            let result = f(col_as_vec).await?;
+            let result = cell(f(col_as_vec).await);
             Ok(Value::VecValue(vec![result]))
         }
     }
@@ -497,7 +519,7 @@ where
 /// - `f`: Async aggregation lambda — receives AreaValue of group values, returns aggregated Value
 /// - `field_headers`: 0=no headers, 1=first row is header, 2=generate, 3=header+generate
 /// - `total_depth`: 0=none, 1=grand totals, 2=grand+subtotals, -1=only grand, -2=only subtotals
-/// - `sort_order`: 0=no sort, 1=ascending, -1=descending
+/// - `sort_order`: the column of the result to sort by, from 1, negative for descending, or several
 /// - `filter_array`: Boolean array to filter rows before grouping
 ///
 /// # Example
@@ -529,7 +551,9 @@ where
     F: Fn(Value) -> Fut,
     Fut: Future<Output = Result<Value, Box<dyn Error + Send + Sync>>>,
 {
-    use crate::lookup_and_reference::codcel_groupby::codcel_groupby;
+    use crate::lookup_and_reference::codcel_groupby::{
+        codcel_groupby, compare_keys, compare_values,
+    };
 
     // Convert inputs to 2D arrays
     let rf_area = value_to_area(row_fields)?;
@@ -538,7 +562,14 @@ where
     // Convert optional parameters
     let field_headers_opt = value_to_option_i32(&field_headers);
     let total_depth_opt = value_to_option_i32(&total_depth);
-    let sort_order_opt = value_to_option_i32(&sort_order);
+    let sort_order = match sort_order {
+        Value::None => Vec::new(),
+        orders => value_to_area(orders)?
+            .concat()
+            .iter()
+            .map(|order| value_to_option_i32(order).unwrap_or(0))
+            .collect(),
+    };
     let filter_opt = value_to_bool_vec(&filter_array);
 
     // Perform core grouping
@@ -547,7 +578,7 @@ where
         v_area,
         field_headers_opt,
         total_depth_opt,
-        sort_order_opt,
+        &sort_order,
         filter_opt,
     )?;
 
@@ -568,23 +599,62 @@ where
         group_rows.push((group.key.clone(), row));
     }
 
-    // Sorting by a value column (|sort_order| past the key columns) needs the aggregates.
-    if let Some(order) = group_data.sort_order {
-        let column = order.unsigned_abs() as usize;
-        if order != 0 && column > num_key_cols {
-            use crate::lookup_and_reference::codcel_groupby::compare_values;
-            group_rows.sort_by(|(_, a), (_, b)| {
-                let cmp = match (a.get(column - 1), b.get(column - 1)) {
-                    (Some(va), Some(vb)) => compare_values(va, vb),
-                    _ => std::cmp::Ordering::Equal,
-                };
-                if order < 0 {
-                    cmp.reverse()
-                } else {
-                    cmp
+    // Sorting by a column of values needs the aggregates, on each level of the keys: the groups of the
+    // first column are in the order of their totals, and those of the next column within each.
+    if sort_order
+        .iter()
+        .any(|order| order.unsigned_abs() as usize > num_key_cols)
+    {
+        // The totals of the groups above the last level, by level and the first columns of the key.
+        let mut totals: Vec<Vec<(Vec<Value>, Vec<Value>)>> = Vec::new();
+        for level in 1..num_key_cols {
+            let mut of_level: Vec<(Vec<Value>, Vec<Vec<Value>>)> = Vec::new();
+            for group in &group_data.groups {
+                let key = &group.key[..level];
+                match of_level.last_mut() {
+                    Some((last, values)) if last == key => values.extend(group.values.clone()),
+                    _ => of_level.push((key.to_vec(), group.values.clone())),
                 }
-            });
+            }
+            let mut of_keys = Vec::with_capacity(of_level.len());
+            for (key, values) in of_level {
+                let mut row = Vec::new();
+                aggregate_columns(&f, &values, num_value_cols, &mut row).await?;
+                of_keys.push((key, row));
+            }
+            totals.push(of_keys);
         }
+        let total = |row: &(Vec<Value>, Vec<Value>), level: usize, column: usize| {
+            let (key, cells) = row;
+            if level == num_key_cols {
+                return cells.get(column).cloned();
+            }
+            let of_keys = totals[level - 1].iter().find(|(of, _)| *of == key[..level]);
+            of_keys.and_then(|(_, cells)| cells.get(column - num_key_cols).cloned())
+        };
+        group_rows.sort_by(|a, b| {
+            for level in 1..=num_key_cols {
+                if a.0[..level] == b.0[..level] {
+                    continue;
+                }
+                for order in &sort_order {
+                    let column = order.unsigned_abs() as usize - 1;
+                    let cmp = if column + 1 == level {
+                        compare_values(&a.0[column], &b.0[column])
+                    } else if column >= num_key_cols {
+                        let value = |row| total(row, level, column).unwrap_or(Value::None);
+                        compare_values(&value(a), &value(b))
+                    } else {
+                        continue;
+                    };
+                    if cmp != std::cmp::Ordering::Equal {
+                        return if *order < 0 { cmp.reverse() } else { cmp };
+                    }
+                }
+                return compare_keys(&a.0, &b.0, &[]);
+            }
+            std::cmp::Ordering::Equal
+        });
     }
 
     // A total row: its label in the first key column, then `key_cells`, then the aggregates.
@@ -706,7 +776,7 @@ where
     Fut: Future<Output = Result<Value, Box<dyn Error + Send + Sync>>>,
 {
     if num_value_cols <= 1 {
-        let result = f(Value::AreaValue(values.to_vec())).await?;
+        let result = cell(f(Value::AreaValue(values.to_vec())).await);
         append_agg_result(row, &result, num_value_cols);
         return Ok(());
     }
@@ -715,7 +785,7 @@ where
             .iter()
             .map(|r| vec![r.get(column).cloned().unwrap_or(Value::None)])
             .collect();
-        let result = f(Value::AreaValue(column_values)).await?;
+        let result = cell(f(Value::AreaValue(column_values)).await);
         append_agg_result(row, &result, 1);
     }
     Ok(())

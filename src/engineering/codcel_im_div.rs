@@ -4,7 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
-use crate::engineering::complex::{format_complex, parse_complex};
+use crate::engineering::complex::{format_complex, imaginary_symbol, parse_complex};
 use std::error::Error;
 
 /// Excel-compatible `IMDIV` that returns the quotient of two complex numbers.
@@ -21,12 +21,8 @@ pub fn codcel_im_div(
     let numerator = numerator.replace(" ", "");
     let denominator = denominator.replace(" ", "");
 
-    // Determine which imaginary symbol is used (default to 'i' if no imaginary part)
-    let im_symbol = if numerator.contains('j') || denominator.contains('j') {
-        'j'
-    } else {
-        'i'
-    };
+    // The imaginary symbol that the numbers use
+    let im_symbol = imaginary_symbol(&[&numerator, &denominator], "IMDIV", "#NUM!")?;
 
     // Parse the complex numbers
     let (num_real, num_imag) = parse_complex(&numerator)?;

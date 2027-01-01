@@ -4,7 +4,9 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
+use crate::array_base::caseless;
 use crate::value::Value;
+use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::error::Error;
 
@@ -23,8 +25,6 @@ pub struct GroupByData {
     pub groups: Vec<GroupEntry>,
     /// All value rows (for computing grand totals).
     pub all_values: Vec<Vec<Value>>,
-    /// Sort order: 0=no sort, 1=ascending, -1=descending.
-    pub sort_order: Option<i32>,
     /// Total depth: 0=none, 1=grand totals, 2=grand+subtotals, -1=only grand, -2=only subtotals.
     pub total_depth: Option<i32>,
     /// Number of value columns (for assembling output).
@@ -46,14 +46,16 @@ pub struct GroupByData {
 /// - `values`: 2D array of value columns to aggregate (rows x val_cols)
 /// - `field_headers`: 0=no headers, 1=first row is header, 2=generate headers, 3=first row is header + generate
 /// - `total_depth`: Controls grand totals and subtotals
-/// - `sort_order`: 0=no sort, 1=ascending, -1=descending
+/// - `sort_order`: the columns of the result to sort by, from 1, negative for descending. Columns of keys
+///   sort here, each within the groups of the columns before it, and those of values in `groupby_value`,
+///   which has them
 /// - `filter_array`: Optional boolean filter; rows where filter is false are excluded
 pub fn codcel_groupby(
     row_fields: Vec<Vec<Value>>,
     values: Vec<Vec<Value>>,
     field_headers: Option<i32>,
     total_depth: Option<i32>,
-    sort_order: Option<i32>,
+    sort_order: &[i32],
     filter_array: Option<Vec<bool>>,
 ) -> Result<GroupByData, Box<dyn Error + Send + Sync>> {
     if row_fields.is_empty() || values.is_empty() {
@@ -144,47 +146,46 @@ pub fn codcel_groupby(
     let mut groups: Vec<GroupEntry> = Vec::new();
 
     for (i, key_row) in filtered_row_fields.iter().enumerate() {
-        let key = key_row.clone();
+        // Text that differs only in case is one group, under its first spelling.
+        let key: Vec<Value> = key_row.iter().map(caseless).collect();
         if let Some(&group_idx) = group_map.get(&key) {
             groups[group_idx].values.push(filtered_values[i].clone());
         } else {
             let group_idx = groups.len();
-            group_map.insert(key.clone(), group_idx);
+            group_map.insert(key, group_idx);
             groups.push(GroupEntry {
-                key,
+                key: key_row.clone(),
                 values: vec![filtered_values[i].clone()],
             });
         }
     }
 
-    // Sort groups by their keys. Excel's default is ascending by the first column; sorting by
-    // another column of the result (|sort_order| > number of key columns) is done once the groups
-    // are aggregated, in `groupby_value`.
-    let sort_order = Some(sort_order.unwrap_or(1));
-    if let Some(order) = sort_order {
-        let num_key_cols = filtered_row_fields.first().map_or(0, Vec::len) as i32;
-        if order != 0 && order.abs() <= num_key_cols.max(1) {
-            let first = (order.abs() - 1) as usize;
-            groups.sort_by(|a, b| {
-                // The chosen column first, then the other key columns in order.
-                let columns =
-                    std::iter::once(first).chain((0..a.key.len()).filter(|c| *c != first));
-                for column in columns {
-                    let (va, vb) = (&a.key[column], &b.key[column]);
-                    let cmp = compare_values(va, vb);
-                    if cmp != std::cmp::Ordering::Equal {
-                        return if order < 0 { cmp.reverse() } else { cmp };
-                    }
-                }
-                std::cmp::Ordering::Equal
-            });
+    // Each column of keys sorts within the groups of those before it, ascending unless one says otherwise.
+    let num_key_cols = filtered_row_fields.first().map_or(0, Vec::len);
+    let columns = num_key_cols + num_value_cols;
+    if sort_order
+        .iter()
+        .any(|order| *order == 0 || order.unsigned_abs() as usize > columns)
+    {
+        return Err("#VALUE! GROUPBY: sort_order is not a column of the result".into());
+    }
+    groups.sort_by(|a, b| compare_keys(&a.key, &b.key, sort_order));
+
+    // Text that differs only in case is one group on each level: it is spelled as in the row above.
+    for row in 1..groups.len() {
+        let (above, rest) = groups.split_at_mut(row);
+        let pairs = above[row - 1].key.iter().zip(&mut rest[0].key);
+        for (above, cell) in pairs {
+            if caseless(above) != caseless(cell) {
+                break;
+            }
+            *cell = above.clone();
         }
     }
 
     Ok(GroupByData {
         groups,
         all_values,
-        sort_order,
         // Excel's default is grand totals.
         total_depth: Some(total_depth.unwrap_or(1)),
         num_value_cols,
@@ -192,7 +193,19 @@ pub fn codcel_groupby(
     })
 }
 
-/// Compare two Values for sorting purposes.
+/// The order of two groups by their keys, the first column first.
+pub(crate) fn compare_keys(a: &[Value], b: &[Value], sort_order: &[i32]) -> Ordering {
+    for (column, (a, b)) in a.iter().zip(b).enumerate() {
+        let order = compare_values(a, b);
+        if order != Ordering::Equal {
+            let descending = sort_order.contains(&-(column as i32 + 1));
+            return if descending { order.reverse() } else { order };
+        }
+    }
+    Ordering::Equal
+}
+
+/// Compare two values for sorting purposes: numbers, text, logical values, then blanks.
 pub(crate) fn compare_values(a: &Value, b: &Value) -> std::cmp::Ordering {
     match (a, b) {
         (Value::I32(a), Value::I32(b)) => a.cmp(b),
@@ -205,7 +218,6 @@ pub(crate) fn compare_values(a: &Value, b: &Value) -> std::cmp::Ordering {
             .unwrap_or(std::cmp::Ordering::Equal),
         (Value::String(a), Value::String(b)) => a.to_lowercase().cmp(&b.to_lowercase()),
         (Value::Bool(a), Value::Bool(b)) => a.cmp(b),
-        // For mixed types, use a type ordering: None < Bool < Number < String
         _ => type_order(a).cmp(&type_order(b)),
     }
 }
@@ -236,11 +248,11 @@ fn has_header_row(values: &[Vec<Value>]) -> bool {
 
 fn type_order(v: &Value) -> u8 {
     match v {
-        Value::None => 0,
-        Value::Bool(_) => 1,
-        Value::I32(_) | Value::F64(_) => 2,
-        Value::String(_) => 3,
-        _ => 4,
+        Value::I32(_) | Value::F64(_) => 0,
+        Value::String(_) => 1,
+        Value::Bool(_) => 2,
+        Value::None => 4,
+        _ => 3,
     }
 }
 
@@ -306,9 +318,31 @@ mod tests {
     }
 
     #[test]
+    fn text_that_differs_in_case_is_one_group_on_each_level() {
+        let text = |text: &str| Value::String(text.to_string());
+        let keys = vec![
+            vec![text("b"), text("x")],
+            vec![text("A"), text("y")],
+            vec![text("a"), text("x")],
+        ];
+        let values = vec![
+            vec![Value::I32(1)],
+            vec![Value::I32(2)],
+            vec![Value::I32(3)],
+        ];
+        let data = codcel_groupby(keys, values, None, None, &[], None).unwrap();
+        let first: Vec<_> = data
+            .groups
+            .iter()
+            .map(|group| group.key[0].clone())
+            .collect();
+        assert_eq!(first, [text("a"), text("a"), text("b")]);
+    }
+
+    #[test]
     fn basic_grouping() {
         let (rf, v) = make_test_data();
-        let result = codcel_groupby(rf, v, None, None, None, None).unwrap();
+        let result = codcel_groupby(rf, v, None, None, &[], None).unwrap();
 
         assert_eq!(result.groups.len(), 2);
         // Apple group: rows 0, 2, 4
@@ -325,7 +359,7 @@ mod tests {
     #[test]
     fn grouping_with_headers() {
         let (rf, v) = make_test_data_with_headers();
-        let result = codcel_groupby(rf, v, Some(1), None, None, None).unwrap();
+        let result = codcel_groupby(rf, v, Some(1), None, &[], None).unwrap();
 
         // Headers are stripped from input but not included in output
         assert_eq!(result.groups.len(), 2);
@@ -337,7 +371,7 @@ mod tests {
     #[test]
     fn sort_ascending() {
         let (rf, v) = make_test_data();
-        let result = codcel_groupby(rf, v, None, None, Some(1), None).unwrap();
+        let result = codcel_groupby(rf, v, None, None, &[1], None).unwrap();
 
         // Apple < Banana alphabetically
         assert_eq!(result.groups[0].key, vec![s("Apple")]);
@@ -347,7 +381,7 @@ mod tests {
     #[test]
     fn sort_descending() {
         let (rf, v) = make_test_data();
-        let result = codcel_groupby(rf, v, None, None, Some(-1), None).unwrap();
+        let result = codcel_groupby(rf, v, None, None, &[-1], None).unwrap();
 
         // Descending: Banana first
         assert_eq!(result.groups[0].key, vec![s("Banana")]);
@@ -359,7 +393,7 @@ mod tests {
         let (rf, v) = make_test_data();
         // Only include rows 0, 2, 4 (Apple rows)
         let filter = vec![true, false, true, false, true];
-        let result = codcel_groupby(rf, v, None, None, None, Some(filter)).unwrap();
+        let result = codcel_groupby(rf, v, None, None, &[], Some(filter)).unwrap();
 
         assert_eq!(result.groups.len(), 1);
         assert_eq!(result.groups[0].key, vec![s("Apple")]);
@@ -375,7 +409,7 @@ mod tests {
             vec![s("Banana"), s("East")],
         ];
         let values = vec![vec![i(10)], vec![i(20)], vec![i(30)], vec![i(40)]];
-        let result = codcel_groupby(row_fields, values, None, None, None, None).unwrap();
+        let result = codcel_groupby(row_fields, values, None, None, &[], None).unwrap();
 
         assert_eq!(result.groups.len(), 3);
         assert_eq!(result.groups[0].key, vec![s("Apple"), s("East")]);
@@ -394,7 +428,7 @@ mod tests {
             vec![i(20), f(2.5)],
             vec![i(30), f(3.5)],
         ];
-        let result = codcel_groupby(row_fields, values, None, None, None, None).unwrap();
+        let result = codcel_groupby(row_fields, values, None, None, &[], None).unwrap();
 
         assert_eq!(result.num_value_cols, 2);
         assert_eq!(result.groups[0].values[0], vec![i(10), f(1.5)]);
@@ -403,7 +437,7 @@ mod tests {
 
     #[test]
     fn empty_input_errors() {
-        let result = codcel_groupby(vec![], vec![], None, None, None, None);
+        let result = codcel_groupby(vec![], vec![], None, None, &[], None);
         assert!(result.is_err());
     }
 
@@ -411,7 +445,7 @@ mod tests {
     fn mismatched_rows_errors() {
         let rf = vec![vec![s("A")], vec![s("B")]];
         let v = vec![vec![i(1)]];
-        let result = codcel_groupby(rf, v, None, None, None, None);
+        let result = codcel_groupby(rf, v, None, None, &[], None);
         assert!(result.is_err());
     }
 
@@ -419,7 +453,7 @@ mod tests {
     fn single_group() {
         let rf = vec![vec![s("A")], vec![s("A")], vec![s("A")]];
         let v = vec![vec![i(1)], vec![i(2)], vec![i(3)]];
-        let result = codcel_groupby(rf, v, None, None, None, None).unwrap();
+        let result = codcel_groupby(rf, v, None, None, &[], None).unwrap();
 
         assert_eq!(result.groups.len(), 1);
         assert_eq!(result.groups[0].values.len(), 3);
@@ -429,7 +463,7 @@ mod tests {
     fn all_unique_groups() {
         let rf = vec![vec![s("A")], vec![s("B")], vec![s("C")]];
         let v = vec![vec![i(1)], vec![i(2)], vec![i(3)]];
-        let result = codcel_groupby(rf, v, None, None, None, None).unwrap();
+        let result = codcel_groupby(rf, v, None, None, &[], None).unwrap();
 
         assert_eq!(result.groups.len(), 3);
         for group in &result.groups {
@@ -440,7 +474,7 @@ mod tests {
     #[test]
     fn total_depth_preserved() {
         let (rf, v) = make_test_data();
-        let result = codcel_groupby(rf, v, None, Some(1), None, None).unwrap();
+        let result = codcel_groupby(rf, v, None, Some(1), &[], None).unwrap();
         assert_eq!(result.total_depth, Some(1));
         assert_eq!(result.all_values.len(), 5); // all data rows available for grand total
     }
@@ -449,7 +483,7 @@ mod tests {
     fn numeric_key_sorting() {
         let rf = vec![vec![i(3)], vec![i(1)], vec![i(2)]];
         let v = vec![vec![s("c")], vec![s("a")], vec![s("b")]];
-        let result = codcel_groupby(rf, v, None, None, Some(1), None).unwrap();
+        let result = codcel_groupby(rf, v, None, None, &[1], None).unwrap();
 
         assert_eq!(result.groups[0].key, vec![i(1)]);
         assert_eq!(result.groups[1].key, vec![i(2)]);
@@ -461,7 +495,7 @@ mod tests {
         // When field_headers is None, auto-detect based on first row being strings
         // and subsequent rows having numbers
         let (rf, v) = make_test_data_with_headers();
-        let result = codcel_groupby(rf, v, None, None, None, None).unwrap();
+        let result = codcel_groupby(rf, v, None, None, &[], None).unwrap();
 
         // Should auto-detect headers and strip the header row from data
         assert_eq!(result.groups.len(), 2);
@@ -473,7 +507,7 @@ mod tests {
     fn no_auto_detect_when_no_string_header() {
         // When values first row is numeric, no auto-detect
         let (rf, v) = make_test_data();
-        let result = codcel_groupby(rf, v, None, None, None, None).unwrap();
+        let result = codcel_groupby(rf, v, None, None, &[], None).unwrap();
 
         assert_eq!(result.groups.len(), 2);
     }

@@ -5,8 +5,8 @@
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
 use crate::compensated_sum::CompensatedSum;
-use crate::date_and_time::add_months::add_months;
-use chrono::{DateTime, Datelike, Utc};
+use crate::financial::helpers::{accrued_and_period_days, coupon_period};
+use chrono::{DateTime, Utc};
 use std::error::Error;
 
 /// Calculates the Macaulay duration for a security with periodic interest payments.
@@ -50,38 +50,11 @@ pub fn codcel_duration(
     let cpn = 100.0 * coupon / frequency as f64;
     let yld = yield_rate / frequency as f64;
 
-    let (pcd, ncd) = get_coupon_dates(settlement, maturity, frequency)?;
-
-    let dsc_over_e = match basis {
-        0 => {
-            let a_days = get_days_30_360_us(pcd, settlement);
-            let e_days = 360.0 / frequency as f64;
-            (e_days - a_days) / e_days
-        }
-        1 => {
-            let a_days = (settlement - pcd).num_days() as f64;
-            let e_days = (ncd - pcd).num_days() as f64;
-            (e_days - a_days) / e_days
-        }
-        2 => {
-            let a_days = (settlement - pcd).num_days() as f64;
-            let e_days = 360.0 / frequency as f64;
-            (e_days - a_days) / e_days
-        }
-        3 => {
-            let a_days = (settlement - pcd).num_days() as f64;
-            let e_days = 365.0 / frequency as f64;
-            (e_days - a_days) / e_days
-        }
-        4 => {
-            let a_days = get_days_30_360_eu(pcd, settlement);
-            let e_days = 360.0 / frequency as f64;
-            (e_days - a_days) / e_days
-        }
-        _ => unreachable!(),
-    };
-
-    let n = count_coupon_periods(ncd, maturity, frequency)?;
+    let period = coupon_period(settlement.date_naive(), maturity.date_naive(), frequency)?;
+    let (a_days, e_days) =
+        accrued_and_period_days(&period, settlement.date_naive(), frequency, basis);
+    let dsc_over_e = (e_days - a_days) / e_days;
+    let n = period.coupons;
 
     if n == 1 {
         return Ok(dsc_over_e / frequency as f64);
@@ -105,60 +78,6 @@ pub fn codcel_duration(
     }
 
     Ok(weighted.total() / dirty_price.total())
-}
-
-fn count_coupon_periods(
-    start_date: DateTime<Utc>,
-    maturity: DateTime<Utc>,
-    frequency: i32,
-) -> Result<i32, Box<dyn Error + Send + Sync>> {
-    let months_per_period = 12 / frequency;
-    let mut count = 0;
-    let mut current = start_date;
-
-    while current <= maturity {
-        count += 1;
-        current = add_months(current, months_per_period)?;
-    }
-
-    Ok(count)
-}
-
-fn get_coupon_dates(
-    settlement: DateTime<Utc>,
-    maturity: DateTime<Utc>,
-    frequency: i32,
-) -> Result<(DateTime<Utc>, DateTime<Utc>), Box<dyn Error + Send + Sync>> {
-    let months = 12 / frequency;
-    let mut current = maturity;
-
-    loop {
-        let prev = add_months(current, -months)?;
-        if prev <= settlement {
-            return Ok((prev, current));
-        }
-        current = prev;
-    }
-}
-
-fn get_days_30_360_us(start: DateTime<Utc>, end: DateTime<Utc>) -> f64 {
-    let d1 = if start.day() == 31 { 30 } else { start.day() };
-    let d2 = if end.day() == 31 && d1 == 30 {
-        30
-    } else {
-        end.day()
-    };
-    ((end.year() - start.year()) * 360
-        + (end.month() as i32 - start.month() as i32) * 30
-        + (d2 as i32 - d1 as i32)) as f64
-}
-
-fn get_days_30_360_eu(start: DateTime<Utc>, end: DateTime<Utc>) -> f64 {
-    let d1 = if start.day() == 31 { 30 } else { start.day() };
-    let d2 = if end.day() == 31 { 30 } else { end.day() };
-    ((end.year() - start.year()) * 360
-        + (end.month() as i32 - start.month() as i32) * 30
-        + (d2 as i32 - d1 as i32)) as f64
 }
 
 #[cfg(test)]

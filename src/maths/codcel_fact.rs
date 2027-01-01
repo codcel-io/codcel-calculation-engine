@@ -7,79 +7,48 @@
 use std::error::Error;
 
 /// Excel-compatible `FACT` that returns the factorial of a number.
-/// - `value`: a non-negative integer.
+/// - `value`: a number that is not negative. What is after its decimal point is left out.
 ///
-/// Returns value! or an error when value is negative.
-pub fn codcel_fact(value: i32) -> Result<i32, Box<dyn Error + Send + Sync>> {
-    if value < 0 {
-        Err(format!(
-            "#NUM! FACT: Negative values are not allowed for factorial calculations {value:?}"
-        )
-        .into())
-    } else if value <= 1 {
-        Ok(1)
-    } else {
-        Ok(value * codcel_fact(value - 1)?)
+/// Returns value! or `#NUM!` for a negative number or one over 170.
+pub fn codcel_fact(value: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
+    if value < 0.0 {
+        return Err(format!("#NUM! FACT: {value} is negative").into());
     }
+    if value.trunc() > 170.0 {
+        return Err(format!("#NUM! FACT: the factorial of {value} is too large").into());
+    }
+    Ok((2..=value as u32).map(f64::from).product())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// Excel's `FACT` of each.
     #[test]
-    fn test_fact_zero() {
-        // =FACT(0) in US format
-        // =FACT(0) in German format
-        let result = codcel_fact(0).unwrap();
-        assert_eq!(result, 1);
+    fn factorials_up_to_170() {
+        for (value, result) in [
+            (0.0, 1.0),
+            (1.0, 1.0),
+            (5.0, 120.0),
+            (10.0, 3_628_800.0),
+            // Past the whole numbers of 32 bits
+            (13.0, 6_227_020_800.0),
+            (20.9, 2_432_902_008_176_640_000.0),
+        ] {
+            assert_eq!(codcel_fact(value).unwrap(), result);
+        }
+        let largest = codcel_fact(170.0).unwrap();
+        assert!((largest / 7.257415615307994e306 - 1.0).abs() < 1e-14);
     }
 
     #[test]
-    fn test_fact_one() {
-        // =FACT(1) in US format
-        // =FACT(1) in German format
-        let result = codcel_fact(1).unwrap();
-        assert_eq!(result, 1);
-    }
-
-    #[test]
-    fn test_fact_five() {
-        // =FACT(5) in US format
-        // =FACT(5) in German format
-        let result = codcel_fact(5).unwrap();
-        assert_eq!(result, 120); // 5! = 5 * 4 * 3 * 2 * 1 = 120
-    }
-
-    #[test]
-    fn test_fact_ten() {
-        // =FACT(10) in US format
-        // =FACT(10) in German format
-        let result = codcel_fact(10).unwrap();
-        assert_eq!(result, 3628800); // 10! = 10 * 9 * ... * 1 = 3,628,800
-    }
-
-    #[test]
-    fn test_fact_negative() {
-        // =FACT(-1) in US format - should return an error
-        // =FACT(-1) in German format - should return an error
-        let result = codcel_fact(-1);
-        assert!(result.is_err());
-    }
-
-    #[test]
-    fn test_fact_large() {
-        // Note: This test might fail for very large values due to integer overflow
-        // =FACT(12) in US format
-        // =FACT(12) in German format
-        let result = codcel_fact(12).unwrap();
-        assert_eq!(result, 479001600); // 12! = 479,001,600
-    }
-
-    #[test]
-    fn failing_input_gives_the_excel_error_kind() {
-        use crate::excel_error::ExcelError;
-        let err = codcel_fact(-1).unwrap_err();
-        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
+    fn others_are_errors() {
+        for value in [-1.0, -0.5, 171.0] {
+            assert!(codcel_fact(value)
+                .unwrap_err()
+                .to_string()
+                .starts_with("#NUM!"));
+        }
     }
 }

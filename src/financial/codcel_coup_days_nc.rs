@@ -4,8 +4,8 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
-use crate::date_time_base::{calculate_30_360_days, calculate_30e_360_days};
-use crate::financial::helpers::{get_next_coupon_date_eom, get_previous_coupon_date};
+use crate::date_time_base::calculate_30e_360_days;
+use crate::financial::helpers::{coupon_days_30_360, coupon_period};
 use chrono::{DateTime, Utc};
 use std::error::Error;
 
@@ -46,27 +46,26 @@ pub fn codcel_coup_days_nc(
         return Err("#NUM! COUPDAYSNC: Basis must be between 0 and 4".into());
     }
 
-    // Find the previous and next coupon dates using shared helpers
-    let previous_coupon = get_previous_coupon_date(settlement_date, maturity_date, frequency)?;
-    let next_coupon = get_next_coupon_date_eom(settlement_date, maturity_date, frequency)?;
+    let period = coupon_period(settlement_date, maturity_date, frequency)?;
 
-    // Calculate days based on the day count basis.
-    // For basis 0 and 4, compute as complement (COUPDAYS - COUPDAYBS) to match
-    // Excel's asymmetric 30/360 adjustment rules.
     match basis {
         0 => {
-            // 30/360 US: complement method
-            let coupdaybs = calculate_30_360_days(previous_coupon, settlement_date) as f64;
-            Ok(360.0 / frequency as f64 - coupdaybs)
+            // The days of the coupon period without those before the settlement: Excel does not count
+            // the days between the two dates themselves.
+            let of_period = coupon_days_30_360(period.previous, period.next, true);
+            let before = coupon_days_30_360(period.previous, settlement_date, false);
+            Ok(f64::from(of_period - before))
         }
         1..=3 => {
-            // Actual day count using correctly-derived next coupon date
-            Ok((next_coupon - settlement_date).num_days() as f64)
+            // Actual days
+            Ok((period.next - settlement_date).num_days() as f64)
         }
         4 => {
-            // European 30/360: complement method
-            let coupdaybs = calculate_30e_360_days(previous_coupon, settlement_date) as f64;
-            Ok(360.0 / frequency as f64 - coupdaybs)
+            // European 30/360: the days themselves, with the end of February as day 28 or 29
+            Ok(f64::from(calculate_30e_360_days(
+                settlement_date,
+                period.next,
+            )))
         }
         _ => unreachable!(),
     }

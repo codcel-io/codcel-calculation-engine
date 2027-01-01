@@ -4,6 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
+use super::significant::rounded_with;
 use std::error::Error;
 
 /// Excel-compatible `ROUNDUP` that rounds a number away from zero.
@@ -15,13 +16,12 @@ pub fn codcel_round_up(
     value: f64,
     decimal_places: i32,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
-    let multiplier = 10_f64.powi(decimal_places);
-    let rounded = if value >= 0.0 {
-        (value * multiplier).ceil() / multiplier
-    } else {
-        -((-value * multiplier).ceil() / multiplier)
-    };
-    Ok(rounded)
+    let rounded = rounded_with(value.abs(), decimal_places, f64::ceil);
+    // Away from zero to a place that no number has
+    if rounded == 0.0 && value != 0.0 {
+        return Err("#NUM! ROUNDUP: The result is too large".into());
+    }
+    Ok(if value < 0.0 { -rounded } else { rounded })
 }
 
 #[cfg(test)]

@@ -5,6 +5,7 @@
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
 use crate::engineering::complex::parse_complex;
+use crate::to_f64::number_in;
 use std::error::Error;
 
 /// Excel-compatible `IMREAL` that returns the real coefficient of a complex number.
@@ -16,9 +17,7 @@ pub fn codcel_im_real(complex: String) -> Result<f64, Box<dyn Error + Send + Syn
 
     // For a purely real number
     if !complex.contains('i') && !complex.contains('j') {
-        return complex
-            .parse::<f64>()
-            .map_err(|_| "#NUM! IMREAL: Invalid real number format".into());
+        return number_in(&complex).map_err(|_| "#NUM! IMREAL: Invalid real number format".into());
     }
 
     // Parse out the real part using parse_complex

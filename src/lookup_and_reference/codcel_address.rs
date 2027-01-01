@@ -19,6 +19,10 @@ fn column_number_to_letter(mut col: i32) -> String {
     result
 }
 
+/// The last row and column of a sheet.
+const LAST_ROW: i32 = 1_048_576;
+const LAST_COLUMN: i32 = 16_384;
+
 /// Excel-compatible `ADDRESS` function.
 /// Creates a cell address as text, given row and column numbers.
 ///
@@ -36,7 +40,7 @@ fn column_number_to_letter(mut col: i32) -> String {
 /// - `sheet_text`: optional sheet name to prepend (e.g., `"Sheet1"` → `"Sheet1!$A$1"`).
 ///
 /// # Errors
-/// Returns an error if `row_num` or `col_num` is less than 1, or `abs_num` is not 1–4.
+/// Returns an error if `row_num` or `col_num` is not one of a sheet, or `abs_num` is not 1–4.
 pub fn codcel_address(
     row_num: i32,
     col_num: i32,
@@ -44,13 +48,6 @@ pub fn codcel_address(
     a1: Option<bool>,
     sheet_text: Option<String>,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    if row_num < 1 {
-        return Err("ADDRESS: Row number must be at least 1".into());
-    }
-    if col_num < 1 {
-        return Err("ADDRESS: Column number must be at least 1".into());
-    }
-
     let abs_num = abs_num.unwrap_or(1);
     if !(1..=4).contains(&abs_num) {
         return Err("ADDRESS: abs_num must be between 1 and 4".into());
@@ -60,6 +57,26 @@ pub fn codcel_address(
 
     let abs_row = abs_num == 1 || abs_num == 2;
     let abs_col = abs_num == 1 || abs_num == 3;
+
+    // A relative R1C1 row or column is a distance, which may be 0 or less.
+    let row_is_valid = !a1 && !abs_row && row_num > -LAST_ROW || row_num >= 1;
+    let col_is_valid = !a1 && !abs_col && col_num > -LAST_COLUMN || col_num >= 1;
+    let last_row = if a1 || abs_row {
+        LAST_ROW
+    } else {
+        LAST_ROW - 1
+    };
+    let last_column = if a1 || abs_col {
+        LAST_COLUMN
+    } else {
+        LAST_COLUMN - 1
+    };
+    if !row_is_valid || row_num > last_row {
+        return Err("ADDRESS: The row number is not one of a sheet".into());
+    }
+    if !col_is_valid || col_num > last_column {
+        return Err("ADDRESS: The column number is not one of a sheet".into());
+    }
 
     let cell_ref = if a1 {
         let col_str = column_number_to_letter(col_num);
@@ -79,28 +96,69 @@ pub fn codcel_address(
         let row_part = if abs_row {
             format!("R{row_num}")
         } else {
-            format!("R[{row_num}]")
+            distance('R', row_num)
         };
         let col_part = if abs_col {
             format!("C{col_num}")
         } else {
-            format!("C[{col_num}]")
+            distance('C', col_num)
         };
         format!("{row_part}{col_part}")
     };
 
     let result = match sheet_text {
-        Some(sheet) => {
-            if sheet.contains(' ') {
-                format!("'{sheet}'!{cell_ref}")
-            } else {
-                format!("{sheet}!{cell_ref}")
-            }
+        Some(sheet) if needs_quotes(&sheet) => {
+            format!("'{}'!{cell_ref}", sheet.replace('\'', "''"))
         }
+        Some(sheet) => format!("{sheet}!{cell_ref}"),
         None => cell_ref,
     };
 
     Ok(Value::String(result))
+}
+
+/// A relative row or column of an R1C1 reference: `R[2]`, or `R` for the same one.
+fn distance(letter: char, number: i32) -> String {
+    match number {
+        0 => letter.to_string(),
+        number => format!("{letter}[{number}]"),
+    }
+}
+
+/// Whether a formula has the name of a sheet in quotes: when it has a character that a name can't
+/// have, or it reads as a number, a cell or a logical (`'2024'!$A$1`, `'A1'!$A$1`).
+fn needs_quotes(sheet: &str) -> bool {
+    let allowed = |c: char| c.is_alphanumeric() || matches!(c, '_' | '.' | '?' | '\\' | '[' | ']');
+    let name = sheet.rsplit(']').next().unwrap_or(sheet).to_uppercase();
+    !sheet.chars().all(allowed)
+        || name.starts_with(|c: char| c.is_ascii_digit() || c == '.')
+        || matches!(name.as_str(), "TRUE" | "FALSE")
+        || is_cell(&name)
+        || is_r1c1(&name)
+}
+
+/// Whether an upper-case name is that of a cell, such as `XFD12`.
+fn is_cell(name: &str) -> bool {
+    let digits = name.trim_start_matches(|c: char| c.is_ascii_uppercase());
+    let letters = &name[..name.len() - digits.len()];
+    let column = letters.bytes().fold(0i64, |column, letter| {
+        (column * 26 + i64::from(letter - b'A') + 1).min(1 << 32)
+    });
+    (1..=i64::from(LAST_COLUMN)).contains(&column)
+        && digits.bytes().all(|c| c.is_ascii_digit())
+        && digits
+            .parse()
+            .is_ok_and(|row: i32| (1..=LAST_ROW).contains(&row))
+}
+
+/// Whether an upper-case name is an R1C1 reference: `R`, `C5`, `RC` or `R1C1`.
+fn is_r1c1(name: &str) -> bool {
+    let number = |text: &str| text.bytes().all(|c| c.is_ascii_digit());
+    if let Some(rest) = name.strip_prefix('R') {
+        let (row, column) = rest.split_once('C').unwrap_or((rest, ""));
+        return number(row) && number(column);
+    }
+    name.strip_prefix('C').is_some_and(number)
 }
 
 #[cfg(test)]
@@ -272,5 +330,33 @@ mod tests {
     fn col_to_letter_xfd() {
         // Excel's max column is XFD = 16384
         assert_eq!(column_number_to_letter(16384), "XFD");
+    }
+
+    #[test]
+    fn address_quotes_a_sheet_as_excel_does() {
+        for (sheet, expected) in [
+            ("a-b", "'a-b'!$A$1"),
+            ("2024", "'2024'!$A$1"),
+            ("A1", "'A1'!$A$1"),
+            ("O'Neil", "'O''Neil'!$A$1"),
+            ("Data_1", "Data_1!$A$1"),
+            ("R1C1", "'R1C1'!$A$1"),
+            ("RC", "'RC'!$A$1"),
+            ("TRUE", "'TRUE'!$A$1"),
+            ("[Book1]Sheet1", "[Book1]Sheet1!$A$1"),
+            ("XFE1", "XFE1!$A$1"),
+            ("", "!$A$1"),
+        ] {
+            let address = codcel_address(1, 1, None, None, Some(sheet.to_string())).unwrap();
+            assert_eq!(s(&address), expected);
+        }
+    }
+
+    #[test]
+    fn address_beyond_a_sheet() {
+        assert!(codcel_address(1, 16_385, None, None, None).is_err());
+        assert!(codcel_address(1_048_577, 1, None, None, None).is_err());
+        let distance = codcel_address(0, -2, Some(4), Some(false), None).unwrap();
+        assert_eq!(s(&distance), "RC[-2]");
     }
 }

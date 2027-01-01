@@ -38,6 +38,9 @@ pub fn codcel_gamma_dist(
         Ok(statrs::distribution::Gamma::new(alpha, rate)
             .map_err(|_| "#NUM! GAMMADIST: Failed to create gamma distribution")?
             .cdf(x))
+    } else if x == 0.0 && alpha <= 1.0 {
+        // Excel gives no density there: =GAMMA.DIST(0,1,2,FALSE)
+        Err("#NUM! GAMMA.DIST: The density at 0 needs an alpha over 1".into())
     } else {
         // Calculate the gamma probability density function
         let gamma_pdf = crate::portable_math::powf(x, alpha - 1.0)

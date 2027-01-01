@@ -4,6 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
+use super::significant::times;
 use crate::maths::check_values::check_value_f64;
 use std::error::Error;
 
@@ -23,7 +24,7 @@ pub fn codcel_ceiling(number: f64, significance: f64) -> Result<f64, Box<dyn Err
         return Err(format!("#NUM! CEILING: Number {number:} and significance {significance:} should have the same sign or one of them should be zero.").into());
     }
 
-    let result = (number / significance).ceil() * significance;
+    let result = times(number, significance).ceil() * significance;
     Ok(result)
 }
 

@@ -31,7 +31,10 @@ mod tests {
             codcel_encode_url("http://x.org/?q=1&r=a+b"),
             "http%3A%2F%2Fx.org%2F%3Fq%3D1%26r%3Da%2Bb"
         );
-        assert_eq!(codcel_encode_url("\u{e9}\u{20ac}\u{1f600}"), "%C3%A9%E2%82%AC%F0%9F%98%80");
+        assert_eq!(
+            codcel_encode_url("\u{e9}\u{20ac}\u{1f600}"),
+            "%C3%A9%E2%82%AC%F0%9F%98%80"
+        );
         assert_eq!(codcel_encode_url(""), "");
     }
 }

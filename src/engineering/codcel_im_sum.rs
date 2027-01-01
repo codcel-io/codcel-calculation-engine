@@ -5,7 +5,7 @@
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
 use crate::compensated_sum::CompensatedSum;
-use crate::engineering::complex::{format_complex, parse_complex};
+use crate::engineering::complex::{format_complex, imaginary_symbol, parse_complex};
 use std::error::Error;
 
 /// Excel-compatible `IMSUM` that returns the sum of one or more complex numbers.
@@ -20,12 +20,8 @@ pub fn codcel_im_sum(
         return Err("IMSUM: requires at least 1 number".into());
     }
 
-    // Determine which imaginary symbol is used (default to 'i' if no imaginary part)
-    let im_symbol = if numbers.iter().any(|n| n.contains('j')) {
-        'j'
-    } else {
-        'i'
-    };
+    // The imaginary symbol that the numbers use
+    let im_symbol = imaginary_symbol(&numbers, "IMSUM", "#VALUE!")?;
 
     // Initialize accumulators for real and imaginary parts
     let mut real_sum = CompensatedSum::new();
@@ -116,12 +112,10 @@ mod tests {
 
     #[test]
     fn test_im_sum_mixed_symbols() {
-        // =IMSUM("3+4i", "1+2j") in US format
-        // =IMSUM("3+4i"; "1+2j") in German format
-        let result =
-            codcel_im_sum(vec!["3+4i".to_string(), "1+2j".to_string()], ".", true).unwrap();
-        println!("{result}");
-        assert!(result.contains("4+6j"));
+        // =IMSUM("3+4i","1+2j") is #VALUE! in Excel
+        let error =
+            codcel_im_sum(vec!["3+4i".to_string(), "1+2j".to_string()], ".", true).unwrap_err();
+        assert!(error.to_string().starts_with("#VALUE!"));
     }
 
     #[test]

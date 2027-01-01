@@ -5,13 +5,14 @@
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
 use crate::database::criteria_match::{collect_numeric_column, match_db_criteria, resolve_field};
+use crate::excel_error::{err_to_box, ExcelError};
 use crate::statistical::codcel_average::codcel_average;
 use crate::value::Value;
 use crate::value_format::ValueFormat;
 use std::error::Error;
 
 /// Excel-compatible `DAVERAGE(database, field, criteria)`.
-/// Returns the arithmetic mean of `field` over matched rows. Empty match ⇒ 0.0.
+/// Returns the arithmetic mean of `field` over matched rows. Without a number to average it is `#DIV/0!`.
 pub fn codcel_daverage(
     database: Value,
     field: Value,
@@ -23,6 +24,9 @@ pub fn codcel_daverage(
     let field_idx = resolve_field(&database, &field, value_format)?;
     let matched = match_db_criteria(&database, &criteria, value_format)?;
     let values = collect_numeric_column(&database, field_idx, &matched, value_format);
+    if values.is_empty() {
+        return Err(err_to_box(ExcelError::Div0));
+    }
     Ok(Value::F64(codcel_average(values)?))
 }
 
@@ -75,7 +79,12 @@ mod tests {
             vec![Value::String("Dept".into())],
             vec![Value::String("HR".into())],
         ]);
-        let result = codcel_daverage(db(), Value::String("Salary".into()), crit, &vf()).unwrap();
-        assert_eq!(result, Value::F64(0.0));
+        for field in ["Salary", "Name"] {
+            let result = codcel_daverage(db(), Value::String(field.into()), crit.clone(), &vf());
+            assert_eq!(
+                ExcelError::from_err(result.unwrap_err().as_ref()),
+                ExcelError::Div0
+            );
+        }
     }
 }

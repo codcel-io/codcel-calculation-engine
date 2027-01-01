@@ -27,6 +27,10 @@ pub fn codcel_skew(values: Vec<f64>) -> Result<f64, Box<dyn Error + Send + Sync>
     let variance = values.iter().map(|x| (x - mean).powi(2)).compensated_sum() / (n - 1.0);
     let std_dev = crate::portable_math::sqrt(variance);
 
+    if std_dev == 0.0 {
+        return Err("#DIV/0! SKEW: The standard deviation is zero.".into());
+    }
+
     // Calculate skewness (Excel's method)
     let skewness = values
         .iter()
@@ -93,8 +97,7 @@ mod tests {
         // Identical values should result in a division by zero error
         let values = vec![5.0, 5.0, 5.0, 5.0, 5.0];
         let result = codcel_skew(values);
-        // The result should be NaN because std_dev is 0
-        assert!(result.unwrap().is_nan());
+        assert!(result.unwrap_err().to_string().starts_with("#DIV/0!"));
     }
 
     #[test]

@@ -4,7 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
-//! Where `TEXTBEFORE` and `TEXTAFTER` cut a text.
+//! Where `TEXTBEFORE`, `TEXTAFTER` and `TEXTSPLIT` cut a text.
 
 use std::error::Error;
 
@@ -29,6 +29,19 @@ impl Default for DelimiterSearch {
     }
 }
 
+/// The characters of a text, in lower case to ignore case. There are as many as in the text: one
+/// whose lower case is several characters stays as it is.
+pub(super) fn fold(text: &str, ignore_case: bool) -> Vec<char> {
+    let fold = |c: char| {
+        let mut lower = c.to_lowercase();
+        match (ignore_case, lower.next(), lower.next()) {
+            (true, Some(lower), None) => lower,
+            _ => c,
+        }
+    };
+    text.chars().map(fold).collect()
+}
+
 /// The text before and after the delimiter, or `None` when it is not there. Any of `delimiters`
 /// is one, the longest where several start at the same place. An empty one is found at once, at
 /// the start of the text or, counting from the end, at its end.
@@ -45,18 +58,11 @@ pub(super) fn cut<S: AsRef<str>>(
     if instance == 0 {
         return Err("#VALUE! The instance number of a delimiter cannot be 0".into());
     }
-    let fold = |c: char| {
-        let mut lower = c.to_lowercase();
-        match (ignore_case, lower.next(), lower.next()) {
-            (true, Some(lower), None) => lower,
-            _ => c,
-        }
-    };
     let characters: Vec<char> = text.chars().collect();
-    let folded: Vec<char> = text.chars().map(fold).collect();
+    let folded = fold(text, ignore_case);
     let mut delimiters: Vec<Vec<char>> = delimiters
         .iter()
-        .map(|delimiter| delimiter.as_ref().chars().map(fold).collect())
+        .map(|delimiter| fold(delimiter.as_ref(), ignore_case))
         .collect();
     delimiters.sort_by_key(|delimiter| std::cmp::Reverse(delimiter.len()));
     let split = |start: usize, end: usize| {

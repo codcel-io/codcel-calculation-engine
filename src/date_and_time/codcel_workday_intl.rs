@@ -26,6 +26,9 @@ pub fn codcel_workday_intl(
     if days == 0 {
         return Ok(start_date);
     }
+    if weekend_mask.iter().all(|is_weekend| *is_weekend) {
+        return Err("#VALUE! WORKDAY.INTL: The weekend can't be every day".into());
+    }
 
     let holiday_set: HashSet<NaiveDate> = holidays
         .unwrap_or_default()
@@ -58,6 +61,12 @@ mod tests {
         Utc.with_ymd_and_hms(year, month, day, 0, 0, 0)
             .single()
             .expect("valid test date")
+    }
+
+    #[test]
+    fn no_working_days_is_an_error() {
+        let start = Utc.with_ymd_and_hms(2024, 1, 1, 0, 0, 0).single().unwrap();
+        assert!(codcel_workday_intl(start, 2, [true; 7], None).is_err());
     }
 
     #[test]

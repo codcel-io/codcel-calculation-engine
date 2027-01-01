@@ -90,7 +90,10 @@ pub(crate) fn rounded(value: f64, power: i32, decimals: usize) -> (String, Strin
     let mut digits: Vec<u8> = digits.bytes().collect();
     let mut before = exponent + power + 1;
     if before < 0 {
-        digits.splice(0..0, std::iter::repeat_n(b'0', before.unsigned_abs() as usize));
+        digits.splice(
+            0..0,
+            std::iter::repeat_n(b'0', before.unsigned_abs() as usize),
+        );
         before = 0;
     }
     let mut before = before as usize;
@@ -110,8 +113,15 @@ pub(crate) fn rounded(value: f64, power: i32, decimals: usize) -> (String, Strin
             }
         }
     }
-    let text = |part: &[u8]| part.iter().map(|digit| char::from(*digit)).collect::<String>();
-    (text(&digits[..before]).trim_start_matches('0').to_string(), text(&digits[before..]))
+    let text = |part: &[u8]| {
+        part.iter()
+            .map(|digit| char::from(*digit))
+            .collect::<String>()
+    };
+    (
+        text(&digits[..before]).trim_start_matches('0').to_string(),
+        text(&digits[before..]),
+    )
 }
 
 fn plain(digits: &str, exponent: i32) -> String {

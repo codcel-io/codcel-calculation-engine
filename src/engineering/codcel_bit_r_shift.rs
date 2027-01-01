@@ -10,7 +10,7 @@ use std::error::Error;
 /// - `n`: the number to shift (must be between 0 and 2^48-1).
 /// - `shift`: the number of bits to shift right (must be between -53 and 53; negative values shift left).
 ///   Returns the shifted value, or an error when inputs are outside the allowed range or result overflows.
-pub fn codcel_bit_r_shift(n: i32, shift: i32) -> Result<i32, Box<dyn Error + Send + Sync>> {
+pub fn codcel_bit_r_shift(n: i64, shift: i64) -> Result<i64, Box<dyn Error + Send + Sync>> {
     // Excel's BITRSHIFT has these constraints:
     // 1. Number must be >= 0 and <= 2^48 - 1
     // 2. Shift must be >= -53 and <= 53
@@ -18,7 +18,7 @@ pub fn codcel_bit_r_shift(n: i32, shift: i32) -> Result<i32, Box<dyn Error + Sen
     const MAX_NUMBER: i64 = (1i64 << 48) - 1;
 
     // Validate input number
-    if n < 0 || n as i64 > MAX_NUMBER {
+    if !(0..=MAX_NUMBER).contains(&n) {
         return Err("#NUM! BITRSHIFT: Number must be between 0 and 2^48 - 1".into());
     }
 
@@ -30,11 +30,11 @@ pub fn codcel_bit_r_shift(n: i32, shift: i32) -> Result<i32, Box<dyn Error + Sen
     // Handle negative shifts (left shift)
     let result = if shift < 0 {
         // Check if negative shift would cause overflow
-        let shifted = (n as i64) << -shift;
+        let shifted = n << -shift;
         if shifted > MAX_NUMBER {
             return Err("#NUM! BITRSHIFT: Result exceeds maximum allowed value (2^48 - 1)".into());
         }
-        shifted as i32
+        shifted
     } else {
         n >> shift
     };
@@ -45,7 +45,7 @@ pub fn codcel_bit_r_shift(n: i32, shift: i32) -> Result<i32, Box<dyn Error + Sen
 /// Excel-compatible `BITRSHIFT` that accepts its arguments as a vector.
 /// - `inputs`: a vector containing `[number, shift]`.
 ///   Returns the shifted value, or an error when the argument count differs from two or validation fails.
-pub fn codcel_bit_r_shift_vec(inputs: Vec<i32>) -> Result<i32, Box<dyn Error + Send + Sync>> {
+pub fn codcel_bit_r_shift_vec(inputs: Vec<i64>) -> Result<i64, Box<dyn Error + Send + Sync>> {
     if inputs.len() != 2 {
         return Err("BITRSHIFT: Must have 2 parameters".into());
     }

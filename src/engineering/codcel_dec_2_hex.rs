@@ -4,6 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
+use crate::engineering::places::with_places;
 use std::error::Error;
 
 /// Excel-compatible `DEC2HEX` that converts a decimal number to hexadecimal.
@@ -31,17 +32,7 @@ pub fn codcel_dec_2_hex(
         format!("{number:X}")
     };
 
-    // Apply zero-padding if 'places' is specified
-    let result = if let Some(p) = places {
-        if hex.len() > p as usize {
-            return Err("#NUM! DEC2HEX: Number exceeds specified places length".into());
-        }
-        format!("{:0>width$}", hex, width = p as usize)
-    } else {
-        hex
-    };
-
-    Ok(result)
+    with_places(hex, number < 0, places, "DEC2HEX")
 }
 
 #[cfg(test)]

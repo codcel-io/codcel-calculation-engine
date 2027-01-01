@@ -4,6 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
+use crate::engineering::places::with_places;
 use std::error::Error;
 
 /// Excel-compatible `HEX2BIN` that converts a hexadecimal number to binary.
@@ -46,15 +47,7 @@ pub fn codcel_hex_2_bin(
         format!("{:b}", signed_value)
     };
 
-    // Apply zero-padding if 'places' is specified
-    if let Some(p) = places {
-        if bin.len() > p as usize {
-            return Err("#NUM! HEX2BIN: Number exceeds specified places length".into());
-        }
-        Ok(format!("{:0>width$}", bin, width = p as usize))
-    } else {
-        Ok(bin)
-    }
+    with_places(bin, signed_value < 0, places, "HEX2BIN")
 }
 
 #[cfg(test)]

@@ -26,16 +26,12 @@ pub fn codcel_rept<S: AsRef<str>>(
 
     let text = text.as_ref();
 
-    // Check for potential overflow
-    if let Some(total_length) = text.len().checked_mul(number_times as usize) {
-        let mut result = String::with_capacity(total_length);
-        for _ in 0..number_times {
-            result.push_str(text);
-        }
-        Ok(result)
-    } else {
-        Err("REPT: The resulting string is too large.".into())
+    // The longest text of a cell, in UTF-16 units as Excel counts them
+    let length = text.encode_utf16().count() * number_times as usize;
+    if length > 32_767 {
+        return Err("#VALUE! REPT: The text is longer than a cell can hold.".into());
     }
+    Ok(text.repeat(number_times as usize))
 }
 
 #[cfg(test)]

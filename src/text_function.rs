@@ -5,6 +5,7 @@
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
 use crate::date_time_base::excel_to_date_time;
+use crate::locale::windows_language::named_in_format;
 use crate::locale::Locale;
 use crate::value_format::ValueFormat;
 use chrono::{Datelike, Weekday};
@@ -32,6 +33,7 @@ enum FormatToken {
     Hour(usize, bool),     // count, is_12hour
     Minute(usize),         // 1 or 2
     Second(usize),         // 1 or 2
+    SecondDecimals(usize), // `.00` after the seconds
     AmPm(String),          // "AM/PM", "am/pm", "A/P"
     ElapsedHours,
     ElapsedMinutes,
@@ -39,10 +41,10 @@ enum FormatToken {
     LiteralText(String),
     LiteralChar(char),
     ColorCode(String),
-    /// `[$€-407]` — the currency symbol from a currency format code. The
-    /// trailing hex locale id is Excel's own and carries no formatting we do
-    /// not already take from the [`ValueFormat`], so only the symbol survives.
+    /// `[$€-407]` — the currency symbol from a currency format code.
     CurrencyPrefix(String),
+    /// `[$-407]` — the language of the month and weekday names.
+    Language(&'static Locale),
     AtSign,
     Asterisk(char),
     Underscore(char),
@@ -67,12 +69,17 @@ struct Condition {
 
 impl Condition {
     const fn new(below: bool, at: bool, above: bool, limit: f64) -> Condition {
-        Condition { fits: [below, at, above], limit }
+        Condition {
+            fits: [below, at, above],
+            limit,
+        }
     }
 
     /// Of what is between the brackets; None for a colour.
     fn of(text: &str) -> Option<Condition> {
-        let end = text.find(|c| !matches!(c, '<' | '=' | '>')).unwrap_or(text.len());
+        let end = text
+            .find(|c| !matches!(c, '<' | '=' | '>'))
+            .unwrap_or(text.len());
         let (below, at, above) = match &text[..end] {
             "<" => (true, false, false),
             "<=" => (true, true, false),
@@ -82,16 +89,31 @@ impl Condition {
             "<>" => (true, false, true),
             _ => return None,
         };
-        text[end..].trim().parse().ok().map(|limit| Condition::new(below, at, above, limit))
+        text[end..]
+            .trim()
+            .parse()
+            .ok()
+            .map(|limit| Condition::new(below, at, above, limit))
     }
 
     fn is_met(&self, value: f64) -> bool {
-        self.fits[if value < self.limit { 0 } else if value == self.limit { 1 } else { 2 }]
+        self.fits[if value < self.limit {
+            0
+        } else if value == self.limit {
+            1
+        } else {
+            2
+        }]
     }
 
     /// Whether it is met by numbers below 0 only.
     fn is_of_negatives(&self) -> bool {
-        !self.fits[2] && if self.fits[1] { self.limit < 0.0 } else { self.limit <= 0.0 }
+        !self.fits[2]
+            && if self.fits[1] {
+                self.limit < 0.0
+            } else {
+                self.limit <= 0.0
+            }
     }
 
     /// Whether Excel leaves out the minus of a number that isn't met by it, in a format of two
@@ -139,7 +161,9 @@ pub(crate) fn format_value(
         let sections = split_sections(format);
         match text_section(&sections)? {
             Some(0) => return format_value(value, "General", value_format),
-            Some(last) if last < 3 => return format_value(value, &sections[..last].join(";"), value_format),
+            Some(last) if last < 3 => {
+                return format_value(value, &sections[..last].join(";"), value_format)
+            }
             _ => {}
         }
     }
@@ -148,7 +172,9 @@ pub(crate) fn format_value(
 
     let Some((section, shows_minus)) = select_section(&parsed, value) else {
         return match parsed.sections.len() {
-            1 => Ok(crate::number_text::general(value).replace('.', &value_format.decimal_separator)),
+            1 => Ok(
+                crate::number_text::general(value).replace('.', &value_format.decimal_separator)
+            ),
             _ => Err("no section of the format is for this number".into()),
         };
     };
@@ -178,7 +204,8 @@ pub(crate) fn format_value(
 
     if is_text_section {
         // Replace @ with the value representation
-        let value_str = crate::number_text::general(fmt_value).replace('.', &value_format.decimal_separator);
+        let value_str =
+            crate::number_text::general(fmt_value).replace('.', &value_format.decimal_separator);
         let mut result = String::new();
         for token in &section.tokens {
             match token {
@@ -205,7 +232,11 @@ pub(crate) fn format_value(
 
 /// Which of a format's sections has `@`, the last one; an error when another has it.
 fn text_section(sections: &[String]) -> Result<Option<usize>, Box<dyn Error + Send + Sync>> {
-    let has_text = |section: &String| tokenize(section).iter().any(|t| matches!(t, FormatToken::AtSign));
+    let has_text = |section: &String| {
+        tokenize(section)
+            .iter()
+            .any(|t| matches!(t, FormatToken::AtSign))
+    };
     match sections.iter().position(has_text) {
         Some(at) if at + 1 < sections.len() => Err("only the last section can have @".into()),
         at => Ok(at),
@@ -214,7 +245,10 @@ fn text_section(sections: &[String]) -> Result<Option<usize>, Box<dyn Error + Se
 
 /// A text in a number format: `"kg: "@` puts words around it, and without a section for texts it
 /// stays as it is.
-pub(crate) fn format_text(text: &str, format: &str) -> Result<String, Box<dyn Error + Send + Sync>> {
+pub(crate) fn format_text(
+    text: &str,
+    format: &str,
+) -> Result<String, Box<dyn Error + Send + Sync>> {
     let sections = split_sections(format);
     let at = match text_section(&sections)? {
         None if sections.len() == 4 => 3,
@@ -269,7 +303,9 @@ fn select_section(parsed: &ParsedFormat, value: f64) -> Option<(&FormatSection, 
         [first, second] => match (given(0), given(1)) {
             (None, None) if is_negative => Some((second, false)),
             (None, None) => Some((first, false)),
-            (Some(one), None) if !one.is_met(value) => Some((second, is_negative && !one.leaves_negatives())),
+            (Some(one), None) if !one.is_met(value) => {
+                Some((second, is_negative && !one.leaves_negatives()))
+            }
             (one, two) => {
                 let one = one.unwrap_or(POSITIVE);
                 if one.is_met(value) {
@@ -280,7 +316,10 @@ fn select_section(parsed: &ParsedFormat, value: f64) -> Option<(&FormatSection, 
             }
         },
         [first, second, third, ..] => {
-            for (section, condition) in [(first, given(0).unwrap_or(POSITIVE)), (second, given(1).unwrap_or(NEGATIVE))] {
+            for (section, condition) in [
+                (first, given(0).unwrap_or(POSITIVE)),
+                (second, given(1).unwrap_or(NEGATIVE)),
+            ] {
                 if condition.is_met(value) {
                     return Some((section, is_negative && !condition.is_of_negatives()));
                 }
@@ -332,6 +371,7 @@ fn parse_format(format: &str) -> ParsedFormat {
                         *token = FormatToken::LiteralChar(',');
                     }
                 }
+                resolve_second_decimals(&mut tokens);
             }
 
             FormatSection {
@@ -428,6 +468,8 @@ fn tokenize(section: &str) -> Vec<FormatToken> {
                     if !symbol.is_empty() {
                         tokens.push(FormatToken::CurrencyPrefix(symbol.to_string()));
                     }
+                    let language = rest.split_once('-').and_then(|(_, id)| named_in_format(id));
+                    tokens.extend(language.map(FormatToken::Language));
                 } else {
                     tokens.push(FormatToken::ColorCode(content));
                 }
@@ -609,8 +651,19 @@ fn resolve_commas(tokens: &mut [FormatToken]) {
     for i in 0..tokens.len() {
         if matches!(tokens[i], FormatToken::ThousandsSep) {
             let is_scale = i > int_end
-                && tokens[i + 1..].iter().all(|t| !matches!(t, FormatToken::Zero | FormatToken::Hash | FormatToken::Question))
-                && matches!(tokens[i - 1], FormatToken::Zero | FormatToken::Hash | FormatToken::Question | FormatToken::ScaleComma);
+                && tokens[i + 1..].iter().all(|t| {
+                    !matches!(
+                        t,
+                        FormatToken::Zero | FormatToken::Hash | FormatToken::Question
+                    )
+                })
+                && matches!(
+                    tokens[i - 1],
+                    FormatToken::Zero
+                        | FormatToken::Hash
+                        | FormatToken::Question
+                        | FormatToken::ScaleComma
+                );
             if is_scale {
                 tokens[i] = FormatToken::ScaleComma;
             } else if i < first || i >= int_end {
@@ -687,6 +740,30 @@ fn resolve_minutes(tokens: &mut [FormatToken]) {
     }
 }
 
+/// In a date, `.00` after the seconds is their decimals, and any other point is written as it is.
+fn resolve_second_decimals(tokens: &mut Vec<FormatToken>) {
+    let mut i = 0;
+    while i < tokens.len() {
+        if tokens[i] == FormatToken::DecimalPoint {
+            let is_after_seconds = i > 0
+                && matches!(
+                    tokens[i - 1],
+                    FormatToken::Second(_) | FormatToken::ElapsedSeconds
+                );
+            let zeros = tokens[i + 1..]
+                .iter()
+                .take_while(|t| **t == FormatToken::Zero)
+                .count();
+            if is_after_seconds && zeros > 0 {
+                tokens.splice(i..=i + zeros, [FormatToken::SecondDecimals(zeros)]);
+            } else {
+                tokens[i] = FormatToken::LiteralChar('.');
+            }
+        }
+        i += 1;
+    }
+}
+
 fn resolve_12hour(tokens: &mut [FormatToken]) {
     let has_ampm = tokens.iter().any(|t| matches!(t, FormatToken::AmPm(_)));
     if has_ampm {
@@ -708,12 +785,18 @@ fn format_number_section(
     section: &FormatSection,
     value_format: &ValueFormat,
 ) -> Result<(String, bool), Box<dyn Error + Send + Sync>> {
-    let is_digit = |t: &FormatToken| matches!(t, FormatToken::Zero | FormatToken::Hash | FormatToken::Question);
+    let is_digit = |t: &FormatToken| {
+        matches!(
+            t,
+            FormatToken::Zero | FormatToken::Hash | FormatToken::Question
+        )
+    };
     let count = |token: &FormatToken| section.tokens.iter().filter(|t| *t == token).count();
 
     // Check for @ (text placeholder) mixed with number formats
     if count(&FormatToken::AtSign) > 0 {
-        let value_str = crate::number_text::general(value).replace('.', &value_format.decimal_separator);
+        let value_str =
+            crate::number_text::general(value).replace('.', &value_format.decimal_separator);
         let mut result = String::new();
         for token in &section.tokens {
             match token {
@@ -749,7 +832,8 @@ fn format_number_section(
     let has_thousands = before.contains(&FormatToken::ThousandsSep);
 
     // Each `%` is two places to the left, and each comma at the end three to the right.
-    let power = 2 * count(&FormatToken::Percent) as i32 - 3 * count(&FormatToken::ScaleComma) as i32;
+    let power =
+        2 * count(&FormatToken::Percent) as i32 - 3 * count(&FormatToken::ScaleComma) as i32;
     let (whole, decimals) = crate::number_text::rounded(value, power, after_places.len());
     let whole: Vec<char> = whole.chars().collect();
     let decimals: Vec<char> = decimals.chars().collect();
@@ -793,7 +877,11 @@ fn format_number_section(
                 whole_place -= 1;
                 // The first place takes all the digits there is no other place for.
                 let is_first = whole_place + 1 == before_places;
-                let from = if is_first { whole_place.max(whole.len().saturating_sub(1)) } else { whole_place };
+                let from = if is_first {
+                    whole_place.max(whole.len().saturating_sub(1))
+                } else {
+                    whole_place
+                };
                 result.push_str(&digits(from, whole_place, Some(token)));
             }
             FormatToken::Zero | FormatToken::Hash | FormatToken::Question => {
@@ -863,13 +951,25 @@ fn format_scientific(
         let exp = crate::portable_math::log10(abs_value).floor() as i32;
         let man = abs_value / 10f64.powi(exp);
         // 9.995 in `0.00E+00` is 1.00E+01.
-        if crate::number_text::rounded(man, 0, dec_places).0.len() > 1 { (1.0, exp + 1) } else { (man, exp) }
+        if crate::number_text::rounded(man, 0, dec_places).0.len() > 1 {
+            (1.0, exp + 1)
+        } else {
+            (man, exp)
+        }
     };
 
     let locale = value_format.locale();
     let (whole, decimals) = crate::number_text::rounded(mantissa, 0, dec_places);
-    let whole = if whole.is_empty() { "0".to_string() } else { whole };
-    let mantissa_str = if decimals.is_empty() { whole } else { format!("{whole}.{decimals}") };
+    let whole = if whole.is_empty() {
+        "0".to_string()
+    } else {
+        whole
+    };
+    let mantissa_str = if decimals.is_empty() {
+        whole
+    } else {
+        format!("{whole}.{decimals}")
+    };
     let exp_sign = if exponent >= 0 {
         if is_plus {
             locale.numbers.plus_sign
@@ -996,7 +1096,11 @@ fn format_fraction(
         return Err("the fraction is too long".into());
     }
     // 2.999 in `# ?/?` is 3.
-    let (whole, numerator) = if has_whole && numerator == denominator { (whole + 1, 0) } else { (whole, numerator) };
+    let (whole, numerator) = if has_whole && numerator == denominator {
+        (whole + 1, 0)
+    } else {
+        (whole, numerator)
+    };
     let has_zero = |tokens: &[FormatToken]| tokens.iter().any(|t| matches!(t, FormatToken::Zero));
     let shows_no_fraction = numerator == 0 && !has_zero(&section.tokens[num_start_pos..slash_pos]);
 
@@ -1124,12 +1228,16 @@ fn format_date_time_section(
     if !(0.0..2_958_466.0).contains(&excel_serial) {
         return Err("there is no such date".into());
     }
-    // To the nearest second, as Excel writes it: 23:59:59.7 is the next day.
-    let excel_serial = if excel_serial >= 0.0 {
-        (excel_serial * 86400.0).round() / 86400.0
-    } else {
-        excel_serial
-    };
+    // To the nearest second, or the last of its decimals, as Excel writes it: 23:59:59.7 is the
+    // next day.
+    let decimals = section.tokens.iter().find_map(|token| match token {
+        FormatToken::SecondDecimals(decimals) => Some((*decimals).min(3) as i32),
+        _ => None,
+    });
+    let parts = 10_f64.powi(decimals.unwrap_or(0));
+    let ticks = (excel_serial * 86400.0 * parts).round();
+    let decimals_of_second = (ticks % parts) / parts;
+    let excel_serial = (ticks / parts).floor() / 86400.0;
 
     // Unconditional: serials always reach here in the 1900 system, because a 1904
     // workbook is rebased as it is loaded.
@@ -1156,7 +1264,11 @@ fn format_date_time_section(
     let minute = (total_seconds_of_day % 3600) / 60;
     let second = total_seconds_of_day % 60;
 
-    let locale = value_format.locale();
+    let language = section.tokens.iter().find_map(|token| match token {
+        FormatToken::Language(locale) => Some(*locale),
+        _ => None,
+    });
+    let locale = language.unwrap_or_else(|| value_format.locale());
 
     // Check for AM/PM
     let has_ampm = section
@@ -1204,6 +1316,11 @@ fn format_date_time_section(
             FormatToken::Minute(_) => write!(result, "{:02}", minute)?,
             FormatToken::Second(1) => write!(result, "{}", second)?,
             FormatToken::Second(_) => write!(result, "{:02}", second)?,
+            FormatToken::SecondDecimals(count) => {
+                let decimals = format!("{decimals_of_second:.count$}");
+                result.push_str(&value_format.decimal_separator);
+                result.push_str(&decimals[2..]);
+            }
             FormatToken::AmPm(_) => {
                 // Excel ignores the case the format code was written in and
                 // emits the locale's own markers, so `am/pm` under an English
@@ -1401,6 +1518,25 @@ mod tests {
     }
 
     /// Excel's TEXT of 2024-01-31 23:59:59.7, and of times that round up.
+    /// Excel's `TEXT` of each.
+    #[test]
+    fn seconds_can_have_decimals() {
+        for (value, format, text) in [
+            (45000.123456, "hh:mm:ss.000", "02:57:46.598"),
+            (45000.123456, "ss.00", "46.60"),
+            (45000.123456, "mm:ss.0", "57:46.6"),
+            (45000.123456, "[ss].00", "3888010666.60"),
+            (45000.999999999, "hh:mm:ss.0", "00:00:00.0"),
+            (45000.0, "dd.mm.yyyy", "15.03.2023"),
+        ] {
+            assert_eq!(
+                format_value(value, format, &vf()).unwrap(),
+                text,
+                "{format}"
+            );
+        }
+    }
+
     #[test]
     fn dates_round_to_the_second() {
         for (value, format, expected) in [
@@ -1472,8 +1608,14 @@ mod tests {
     #[test]
     fn test_general() {
         assert_eq!(format_value(1234.0, "General", &vf()).unwrap(), "1234");
-        assert_eq!(format_value(-2.0 / 3.0, "General \"General\"", &vf()).unwrap(), "-0.666666667 General");
-        assert_eq!(format_value(-1.5, "General;(General)", &vf()).unwrap(), "(1.5)");
+        assert_eq!(
+            format_value(-2.0 / 3.0, "General \"General\"", &vf()).unwrap(),
+            "-0.666666667 General"
+        );
+        assert_eq!(
+            format_value(-1.5, "General;(General)", &vf()).unwrap(),
+            "(1.5)"
+        );
     }
 
     #[test]
@@ -1585,7 +1727,11 @@ mod tests {
         let mut numbers: Vec<f64> = Vec::new();
         let settings = ValueFormat::default();
         let mut wrong = Vec::new();
-        for line in grid.lines().skip(1).map(|line| line.split('\t').collect::<Vec<_>>()) {
+        for line in grid
+            .lines()
+            .skip(1)
+            .map(|line| line.split('\t').collect::<Vec<_>>())
+        {
             if line[0].is_empty() {
                 numbers = line[2..].iter().map(|n| n.parse().unwrap()).collect();
                 continue;
@@ -1593,15 +1739,29 @@ mod tests {
             for (number, expected) in numbers.iter().zip(&line[2..]) {
                 let text = match line[0] {
                     "TEXT" => format_value(*number, line[1], &settings),
-                    _ => crate::text::codcel_fixed::codcel_fixed(*number, line[1].parse().ok(), Some(true), ",", "."),
+                    _ => crate::text::codcel_fixed::codcel_fixed(
+                        *number,
+                        line[1].parse().ok(),
+                        Some(true),
+                        ",",
+                        ".",
+                    ),
                 };
                 let text = text.unwrap_or_else(|_| "#VALUE!".to_string());
                 if text != *expected {
-                    wrong.push(format!("{} {} of {number}: {text:?}, Excel {expected:?}", line[0], line[1]));
+                    wrong.push(format!(
+                        "{} {} of {number}: {text:?}, Excel {expected:?}",
+                        line[0], line[1]
+                    ));
                 }
             }
         }
-        assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));
+        assert!(
+            wrong.is_empty(),
+            "{} wrong:\n{}",
+            wrong.len(),
+            wrong.join("\n")
+        );
     }
 
     /// `TEXT` of texts, as Excel has them.
@@ -1623,6 +1783,11 @@ mod tests {
                 wrong.push(format!("{text:?} {format}: {result:?}, Excel {expected:?}"));
             }
         }
-        assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));
+        assert!(
+            wrong.is_empty(),
+            "{} wrong:\n{}",
+            wrong.len(),
+            wrong.join("\n")
+        );
     }
 }

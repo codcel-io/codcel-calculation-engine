@@ -4,7 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
-use crate::maths::check_values::check_value_f64;
+use crate::maths::check_values::check_angle;
 use std::error::Error;
 
 /// Excel-compatible `SEC` that returns the secant of an angle.
@@ -12,13 +12,9 @@ use std::error::Error;
 ///
 /// Returns the secant (1/cos) or an error when cos(x) is zero.
 pub fn codcel_sec(x: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
-    check_value_f64("SEC", x)?;
-    let cos_x = crate::portable_math::cos(x);
-    if cos_x.abs() < f64::EPSILON {
-        Err("#DIV/0! SEC: cannot divide by zero".into())
-    } else {
-        Ok(1.0 / cos_x)
-    }
+    check_angle("SEC", x)?;
+    // No number is exactly π/2, so the cosine is never 0.
+    Ok(1.0 / crate::portable_math::cos(x))
 }
 
 #[cfg(test)]
@@ -49,10 +45,10 @@ mod tests {
 
     #[test]
     fn test_sec_half_pi() {
-        // =SEC(PI()/2) in US format - should return an error
-        // =SEC(PI()/2) in German format - should return an error
+        // =SEC(PI()/2) in US format - a large number, not an error
+        // =SEC(PI()/2) in German format - a large number, not an error
         let result = codcel_sec(PI / 2.0);
-        assert!(result.is_err());
+        assert!(result.unwrap().abs() > 1e15);
     }
 
     #[test]
@@ -97,20 +93,16 @@ mod tests {
 
     #[test]
     fn test_sec_three_half_pi() {
-        // =SEC(3*PI()/2) in US format - should return an error
-        // =SEC(3*PI()/2) in German format - should return an error
+        // =SEC(3*PI()/2) in US format - a large number, not an error
+        // =SEC(3*PI()/2) in German format - a large number, not an error
         let result = codcel_sec(3.0 * PI / 2.0);
-        assert!(result.is_err());
+        assert!(result.unwrap().abs() > 1e15);
     }
 
     #[test]
     fn failing_input_gives_the_excel_error_kind() {
         use crate::excel_error::ExcelError;
-        let err = codcel_sec(std::f64::consts::FRAC_PI_2).unwrap_err();
-        assert_eq!(
-            ExcelError::from_err(err.as_ref()),
-            ExcelError::Div0,
-            "{err}"
-        );
+        let err = codcel_sec(134_217_728.0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

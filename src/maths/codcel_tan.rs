@@ -4,22 +4,18 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
-use crate::maths::check_values::check_value_f64;
+use crate::maths::check_values::check_angle;
 use std::error::Error;
 
 /// Excel-compatible `TAN` that returns the tangent of an angle.
 /// - `x`: the angle in radians.
 ///
-/// Returns the tangent or an error when cos(x) is zero.
+/// Returns the tangent or an error when the angle is too large.
 pub fn codcel_tan(x: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
-    check_value_f64("TAN", x)?;
+    check_angle("TAN", x)?;
 
-    let cos_x = crate::portable_math::cos(x);
-    if cos_x.abs() < f64::EPSILON {
-        Err("#DIV/0! TAN: Undefined value at this angle due to division by zero".into())
-    } else {
-        Ok(crate::portable_math::sin(x) / cos_x)
-    }
+    // No number is exactly π/2, so there is always a result: `TAN(PI()/2)` is 1.6E+16 in Excel.
+    Ok(crate::portable_math::tan(x))
 }
 
 #[cfg(test)]
@@ -87,18 +83,18 @@ mod tests {
 
     #[test]
     fn test_tan_half_pi() {
-        // =TAN(PI()/2) in US format - should return an error
-        // =TAN(PI()/2) in German format - should return an error
+        // =TAN(PI()/2) in US format - a large number, not an error
+        // =TAN(PI()/2) in German format - a large number, not an error
         let result = codcel_tan(PI / 2.0);
-        assert!(result.is_err());
+        assert!(result.unwrap().abs() > 1e15);
     }
 
     #[test]
     fn test_tan_three_half_pi() {
-        // =TAN(3*PI()/2) in US format - should return an error
-        // =TAN(3*PI()/2) in German format - should return an error
+        // =TAN(3*PI()/2) in US format - a large number, not an error
+        // =TAN(3*PI()/2) in German format - a large number, not an error
         let result = codcel_tan(3.0 * PI / 2.0);
-        assert!(result.is_err());
+        assert!(result.unwrap().abs() > 1e15);
     }
 
     #[test]
@@ -119,11 +115,7 @@ mod tests {
     #[test]
     fn failing_input_gives_the_excel_error_kind() {
         use crate::excel_error::ExcelError;
-        let err = codcel_tan(std::f64::consts::FRAC_PI_2).unwrap_err();
-        assert_eq!(
-            ExcelError::from_err(err.as_ref()),
-            ExcelError::Div0,
-            "{err}"
-        );
+        let err = codcel_tan(134_217_728.0).unwrap_err();
+        assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

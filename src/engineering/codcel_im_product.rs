@@ -4,7 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
-use crate::engineering::complex::{format_complex, parse_complex};
+use crate::engineering::complex::{format_complex, imaginary_symbol, parse_complex};
 use std::error::Error;
 
 /// Excel-compatible `IMPRODUCT` that returns the product of one or more complex numbers.
@@ -19,12 +19,8 @@ pub fn codcel_im_product(
         return Err("IMPRODUCT requires at least 1 number".into());
     }
 
-    // Determine which imaginary symbol is used (default to 'i' if no imaginary part)
-    let im_symbol = if numbers.iter().any(|n| n.contains('j')) {
-        'j'
-    } else {
-        'i'
-    };
+    // The imaginary symbol that the numbers use
+    let im_symbol = imaginary_symbol(&numbers, "IMPRODUCT", "#VALUE!")?;
 
     // Parse first number
     let (mut real_acc, mut imag_acc) = parse_complex(&numbers[0].replace(" ", ""))?;

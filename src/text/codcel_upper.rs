@@ -9,9 +9,17 @@ use std::error::Error;
 /// Excel-compatible `UPPER` that converts all lowercase letters in a text string to uppercase.
 /// - `text`: the text to convert to uppercase.
 ///   Returns the text with all letters converted to uppercase.
-///   Non-alphabetic characters remain unchanged.
+///   Other characters remain unchanged, and so do letters whose upper case is several (`ß`).
 pub fn codcel_upper<S: AsRef<str>>(text: S) -> Result<String, Box<dyn Error + Send + Sync>> {
-    Ok(text.as_ref().to_uppercase())
+    let upper = |c: char| {
+        let mut upper = c.to_uppercase();
+        match (upper.next(), upper.next()) {
+            // Excel leaves the micro sign as it is.
+            (Some(upper), None) if c != '\u{b5}' => upper,
+            _ => c,
+        }
+    };
+    Ok(text.as_ref().chars().map(upper).collect())
 }
 
 #[cfg(test)]

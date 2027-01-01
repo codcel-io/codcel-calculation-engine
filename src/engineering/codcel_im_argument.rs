@@ -15,6 +15,10 @@ pub fn codcel_im_argument(complex: String) -> Result<f64, Box<dyn Error + Send +
     let complex = complex.replace(" ", "");
     let (real, imag) = parse_complex(&complex)?;
 
+    if real == 0.0 && imag == 0.0 {
+        return Err("#DIV/0! IMARGUMENT: 0 has no angle".into());
+    }
+
     // Calculate the argument (atan2 handles all quadrants correctly)
     let argument = crate::portable_math::atan2(imag, real);
 

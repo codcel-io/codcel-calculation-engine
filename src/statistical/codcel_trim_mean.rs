@@ -18,7 +18,7 @@ pub fn codcel_trim_mean(data: Vec<f64>, percent: f64) -> Result<f64, Box<dyn Err
         return Err("TRIMMEAN: Data set cannot be empty.".into());
     }
 
-    if !(0.0..=1.0).contains(&percent) {
+    if !(0.0..1.0).contains(&percent) {
         return Err("#NUM! TRIMMEAN: Percent must be between 0 and 1.".into());
     }
 

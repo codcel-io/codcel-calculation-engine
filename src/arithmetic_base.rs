@@ -8,14 +8,14 @@ use crate::aggregate_args::{
     collect_number_pairs, collect_numbers, for_each_number, sum_product_operand, ArgPolicy,
 };
 use crate::area::{
-    is_array, map_cells, process_area_float_multi_to_float, process_area_float_op_float_to_float,
-    process_area_float_to_float, process_area_float_to_integer, process_area_int_multi_to_float,
+    is_array, is_several, map_args, map_cells, numbers_only, process_area_float_multi_to_float,
+    process_area_float_op_float_to_float, process_area_float_to_float,
+    process_area_float_to_integer, process_area_int_multi_to_float,
     process_area_int_op_int_to_string, process_area_string_to_float,
 };
 use crate::compensated_sum::{CompensatedSum, CompensatedSumExt};
 use crate::excel_error::{coercion_error, err_to_box, ExcelError};
 use crate::information::codcel_is_blank::{codcel_is_blank, codcel_is_blank_or_empty_string};
-use crate::information::codcel_na::codcel_na;
 use crate::logical::codcel_not::codcel_not;
 use crate::maths::codcel_abs::codcel_abs;
 use crate::maths::codcel_acos::codcel_acos;
@@ -104,7 +104,7 @@ use crate::to_bool::ToBool;
 use crate::to_f64::ToF64;
 use crate::to_i32::ToI32;
 use crate::value::{
-    area_f64, flatten_value_to_vec_f64, vec_value_to_vec_f64, vec_value_to_vec_i32, Value,
+    area_f64, flatten_value_to_vec_f64, vec_value_to_vec_f64, vec_value_to_vec_i32, whole, Value,
 };
 use crate::value_format::ValueFormat;
 use nalgebra::{DMatrix, LU};
@@ -473,7 +473,7 @@ pub fn pi(_value_format: &ValueFormat) -> Result<Value, Box<dyn Error + Send + S
 /// # Returns
 /// Returns a `Value::F64` containing `f64::NAN`.
 pub fn na(_value_format: &ValueFormat) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    Ok(Value::F64(codcel_na()?))
+    Ok(Value::Error(ExcelError::Na))
 }
 
 /// Excel-compatible division function.
@@ -696,7 +696,11 @@ pub fn quotient(
     crate::area::map_args([numerator, denominator], |[numerator, denominator]| {
         let numerator = numerator.f64(value_format)?;
         let denominator = denominator.f64(value_format)?;
-        Ok(Value::I32(codcel_quotient(numerator, denominator)?))
+        let quotient = numerator / denominator;
+        if quotient.is_finite() && quotient.abs() >= WHOLE_FROM {
+            return Ok(Value::F64(quotient));
+        }
+        Ok(whole(codcel_quotient(numerator, denominator)? as f64))
     })
 }
 
@@ -742,63 +746,10 @@ pub fn decimal(
     radix: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let text_values = values.area_of_value()?;
-    let radix_values = radix.area_of_value()?;
-
-    let radix_value = if radix_values.len() == 1 && radix_values[0].len() == 1 {
-        Some(radix.i32(value_format)?)
-    } else {
-        None
-    };
-
-    let text_value = if text_values.len() == 1 && text_values[0].len() == 1 {
-        Some(
-            values
-                .string(value_format)
-                .map_err(|_| "DECIMAL: Must contain text")?,
-        )
-    } else {
-        None
-    };
-
-    let iteration_values = if text_value.is_some() {
-        &radix_values
-    } else {
-        &text_values
-    };
-
-    let mut result = Vec::with_capacity(iteration_values.len());
-
-    for (row_pos, row) in iteration_values.iter().enumerate() {
-        let mut result_row = Vec::with_capacity(row.len());
-
-        for (column_pos, _value) in row.iter().enumerate() {
-            let text = if let Some(text) = &text_value {
-                text.clone() // Clone the owned `String`
-            } else {
-                // Convert to an owned String to prevent temporary lifetimes
-                text_values[row_pos][column_pos]
-                    .string(value_format)
-                    .map_err(|_| coercion_error(&text_values[row_pos][column_pos]))?
-                    .to_owned()
-            };
-
-            let radix = if let Some(radix_value) = radix_value {
-                radix_value
-            } else {
-                radix_values[row_pos][column_pos]
-                    .i32(value_format)
-                    .map_err(|_| coercion_error(&radix_values[row_pos][column_pos]))?
-            };
-
-            let computed_result = codcel_decimal(&text, radix)?;
-            result_row.push(Value::I32(computed_result));
-        }
-
-        result.push(result_row);
-    }
-
-    Ok(Value::AreaValue(result))
+    map_args([values, radix], |[text, radix]| {
+        let radix = radix.i32(value_format)?;
+        Ok(whole(codcel_decimal(&text.string(value_format)?, radix)?))
+    })
 }
 
 /// Excel-compatible `FLOOR` function.
@@ -925,6 +876,13 @@ pub fn roman(
     mode: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    // TRUE is the classic form and FALSE the shortest.
+    let mode = match mode.to_single_value() {
+        Value::Bool(classic) | Value::OptionBool(Some(classic)) => {
+            Value::I32(if classic { 0 } else { 4 })
+        }
+        _ => mode,
+    };
     process_area_int_op_int_to_string(values, mode, value_format, 0, "ROMAN", codcel_roman)
 }
 
@@ -1119,7 +1077,7 @@ pub fn sign(
 /// - `value_format`: Format settings for locale-specific number parsing.
 ///
 /// # Returns
-/// Returns a `Value::I32` containing n!! (n double factorial).
+/// Returns a `Value::F64` containing n!! (n double factorial).
 ///
 /// # Errors
 /// Returns an error if the value is negative or cannot be converted to an integer.
@@ -1130,8 +1088,8 @@ pub fn fact_double(
     // A list or area gives the result for each cell, not for its first; one value is as before.
     crate::area::map_cells(vec![value], |args| {
         let value = args[0].clone();
-        let value = value.i32(value_format)?;
-        Ok(Value::I32(codcel_fact_double(value)?))
+        let value = value.f64(value_format)?;
+        Ok(Value::F64(codcel_fact_double(value)?))
     })
 }
 
@@ -1227,7 +1185,11 @@ pub fn base(
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     // A list or area gives the result for each cell, not for its first.
     crate::area::map_args([number, radix, min_length], |[number, radix, min_length]| {
-        let number = number.i32(value_format)?;
+        let number = number.f64(value_format)?;
+        if number > WHOLE_FROM {
+            return Err("#NUM! BASE: The number is too large".into());
+        }
+        let number = number.floor() as i64;
         let radix = radix.i32(value_format)?;
         let min_length = min_length.option_i32(value_format)?;
 
@@ -1281,6 +1243,9 @@ pub fn combin(
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     // A list or area gives the result for each cell, not for its first.
     crate::area::map_args([number, number_chosen], |[number, number_chosen]| {
+        if number.f64(value_format)? > f64::from(i32::MAX) {
+            return Err("#NUM! COMBIN: The number of items is too large".into());
+        }
         let n = number.i32(value_format)?;
         let k = number_chosen.i32(value_format)?;
         Ok(Value::F64(codcel_combin(n, k)?))
@@ -1323,6 +1288,7 @@ pub fn m_determ(
     matrix: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    numbers_only(&matrix)?;
     let matrix = matrix.area_f64(value_format)?;
     Ok(Value::F64(codcel_m_determ(matrix)?))
 }
@@ -1343,6 +1309,7 @@ pub fn m_inverse(
     matrix: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    numbers_only(&matrix)?;
     let matrix = matrix.area_f64(value_format)?;
 
     // Ensure the matrix is non-empty and square
@@ -1420,6 +1387,8 @@ pub fn m_mult(
     matrix_b: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    numbers_only(&matrix_a)?;
+    numbers_only(&matrix_b)?;
     let a = matrix_a.area_f64(value_format)?;
     let b = matrix_b.area_f64(value_format)?;
 
@@ -1546,12 +1515,13 @@ pub fn odd(
     value: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_float_to_integer(
-        value,
-        value_format,
-        codcel_odd,
-        "ODD: This must be a number.",
-    )
+    map_args([value], |[value]| {
+        let value = value.f64(value_format)?;
+        if value.abs() >= WHOLE_FROM {
+            return Ok(Value::F64(value));
+        }
+        Ok(whole(codcel_odd(value)? as f64))
+    })
 }
 
 /// Excel-compatible `SUM` function.
@@ -1578,7 +1548,14 @@ pub fn sum(
     let mut result = CompensatedSum::new();
     let policy = ArgPolicy::new("SUM", strict_type_conversion);
     for_each_number(&values, &policy, value_format, |n| result.add(n))?;
-    Ok(Value::F64(result.total()))
+    finite("SUM", result.total())
+}
+
+/// A total, which is `#NUM!` when it is too large, as in Excel.
+fn finite(function: &str, total: f64) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    Ok(Value::F64(crate::maths::check_values::not_too_large(
+        function, total,
+    )?))
 }
 
 /// Excel-compatible `DEVSQ` function.
@@ -1649,7 +1626,7 @@ pub fn product(
         any = true;
     })?;
     // Excel: PRODUCT of no numbers is 0.
-    Ok(Value::F64(if any { result } else { 0.0 }))
+    finite("PRODUCT", if any { result } else { 0.0 })
 }
 
 /// Excel-compatible `COUNT` function.
@@ -1666,17 +1643,24 @@ pub fn product(
 /// This function does not return errors.
 pub fn count(
     values: Vec<Value>,
-    _value_format: &ValueFormat,
+    value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     // Return early with 0 if the values are empty
     if values.is_empty() {
         return Ok(Value::I32(0));
     }
 
-    // A value whose cells cannot be read counts nothing.
+    // A value whose cells cannot be read counts nothing. A value given directly, not in a range or
+    // array, also counts when it is logical, or text that holds a number or a date (`COUNT("5")`).
     let count: usize = values
         .iter()
-        .map(|value| value.count_cells(Value::is_count_number_type))
+        .map(|value| match value {
+            Value::Bool(_) | Value::OptionBool(Some(_)) => 1,
+            Value::String(text) | Value::OptionString(Some(text)) => {
+                usize::from(crate::text_base::is_number_or_date(text, value_format))
+            }
+            value => value.count_cells(Value::is_count_number_type),
+        })
         .sum();
 
     Ok(Value::I32(count as i32))
@@ -1763,8 +1747,8 @@ pub fn fact(
     // A list or area gives the result for each cell, not for its first; one value is as before.
     crate::area::map_cells(vec![value], |args| {
         let value = args[0].clone();
-        let value = value.i32(value_format)?;
-        Ok(Value::I32(codcel_fact(value)?))
+        let value = value.f64(value_format)?;
+        Ok(Value::F64(codcel_fact(value)?))
     })
 }
 
@@ -1820,7 +1804,11 @@ pub fn int(
     crate::area::map_cells(vec![value], |args| {
         let value = args[0].clone();
         let value = value.f64(value_format)?;
-        Ok(Value::I32(codcel_int(value)?))
+        // A larger number has no decimals.
+        if value.abs() >= WHOLE_FROM {
+            return Ok(Value::F64(value));
+        }
+        Ok(whole(codcel_int(value)? as f64))
     })
 }
 
@@ -2236,13 +2224,16 @@ pub fn ceiling_math(
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     // A list or area gives the result for each cell, not for its first.
-    crate::area::map_args([number, significance, mode], |[number, significance, mode]| {
-        let number = number.f64(value_format)?;
-        let significance = significance.option_f64(value_format)?;
-        let mode = mode.option_i32(value_format)?;
+    crate::area::map_args(
+        [number, significance, mode],
+        |[number, significance, mode]| {
+            let number = number.f64(value_format)?;
+            let significance = significance.option_f64(value_format)?;
+            let mode = mode.option_i32(value_format)?;
 
-        Ok(Value::F64(codcel_ceiling_math(number, significance, mode)?))
-    })
+            Ok(Value::F64(codcel_ceiling_math(number, significance, mode)?))
+        },
+    )
 }
 
 /// Excel-compatible `CEILING.PRECISE` function.
@@ -2463,11 +2454,12 @@ pub fn trunc(
         let value = value.f64(value_format)?;
         let decimals = (decimals.option_i32(value_format)?).unwrap_or_default();
 
-        if decimals == 0 {
-            Ok(Value::I32(value.trunc() as i32))
+        let truncated = codcel_trunc(value, Some(decimals))?;
+        Ok(if decimals == 0 {
+            whole(truncated)
         } else {
-            Ok(Value::F64(codcel_trunc(value, Some(decimals))?))
-        }
+            Value::F64(truncated)
+        })
     })
 }
 
@@ -2688,6 +2680,16 @@ pub fn sub_total(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    if is_several(&function_code) {
+        return map_args([function_code], |[function_code]| {
+            sub_total(
+                function_code,
+                values.clone(),
+                strict_type_conversion,
+                value_format,
+            )
+        });
+    }
     let function_code = function_code.i32(value_format)?;
     if matches!(function_code, 3 | 103) {
         // COUNTA counts text too, which the other functions skip.
@@ -2717,8 +2719,12 @@ pub fn gcd(
     numbers: Vec<Value>,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let numbers = vec_value_to_vec_i32(numbers, value_format)?;
-    Ok(Value::I32(codcel_gcd(numbers)?))
+    let numbers = vec_value_to_vec_f64(numbers, value_format)?;
+    if numbers.iter().any(|number| *number > WHOLE_FROM) {
+        return Err("#NUM! GCD: A number is too large".into());
+    }
+    let numbers = numbers.into_iter().map(|number| number.floor() as i64);
+    Ok(whole(codcel_gcd(numbers.collect())? as f64))
 }
 
 /// Excel-compatible `LCM` function.
@@ -2738,7 +2744,7 @@ pub fn lcm(
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let numbers = vec_value_to_vec_f64(numbers, value_format)?;
-    Ok(Value::I32(codcel_lcm(numbers)?))
+    Ok(whole(codcel_lcm(numbers)? as f64))
 }
 
 /// Excel-compatible `AGGREGATE` function.
@@ -2762,8 +2768,33 @@ pub fn aggregate(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    if is_several(&function_code) || is_several(&options) {
+        return map_args([function_code, options], |[function_code, options]| {
+            aggregate(
+                function_code,
+                options,
+                values.clone(),
+                strict_type_conversion,
+                value_format,
+            )
+        });
+    }
     let function_code = function_code.i32(value_format)?;
     let options = options.i32(value_format)?;
+    // LARGE to QUARTILE.EXC have a second argument, which can be several.
+    if let (14..=19, [array, k]) = (function_code, values.as_slice()) {
+        if is_several(k) {
+            return map_args([k.clone()], |[k]| {
+                aggregate(
+                    Value::I32(function_code),
+                    Value::I32(options),
+                    vec![array.clone(), k],
+                    strict_type_conversion,
+                    value_format,
+                )
+            });
+        }
+    }
     if function_code == 3 && (0..=7).contains(&options) {
         // COUNTA counts text and errors too, which the other functions do not.
         let skips_errors = matches!(options, 2 | 3 | 6 | 7);
@@ -2862,10 +2893,21 @@ pub fn rand_between(
     max: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let min = min.i32(value_format)?;
-    let max = max.i32(value_format)?;
+    if is_several(&min) || is_several(&max) {
+        return map_args([min, max], |[min, max]| {
+            rand_between(min, max, value_format)
+        });
+    }
+    let min = min.f64(value_format)?.ceil() as i64;
+    let max = max.f64(value_format)?;
+    // =RANDBETWEEN(1.2,1.8) is 2, the first whole number from the lowest.
+    let max = if max < min as f64 {
+        max.ceil()
+    } else {
+        max.floor()
+    } as i64;
 
-    Ok(Value::I32(codcel_rand_between(min, max)?))
+    Ok(whole(codcel_rand_between(min, max)? as f64))
 }
 
 /// Excel-compatible `SEQUENCE` function.
@@ -2890,7 +2932,7 @@ pub fn sequence(
     step: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let rows = rows.i32(value_format)?;
+    let rows = rows.option_i32(value_format)?.unwrap_or(1);
     let columns = columns.option_i32(value_format)?;
     let start = start.option_f64(value_format)?;
     let step = step.option_f64(value_format)?;
@@ -2990,7 +3032,7 @@ pub fn sum_sq(
         &ArgPolicy::new("SUMSQ", strict_type_conversion),
         value_format,
     )?;
-    Ok(Value::F64(codcel_sum_sq(values)?))
+    finite("SUMSQ", codcel_sum_sq(values)?)
 }
 
 /// Excel-compatible `SUMX2MY2` function.
@@ -3111,6 +3153,9 @@ pub fn codcel_maths(result: f64) -> Result<Value, Box<dyn Error + Send + Sync>> 
     }
 }
 
+/// From here on every number a cell can hold is a whole one.
+const WHOLE_FROM: f64 = 9_007_199_254_740_991.0;
+
 #[cfg(test)]
 mod tests {
     // Literals such as 3.14159 and 1.41421 are Excel-visible values under test,
@@ -3124,6 +3169,23 @@ mod tests {
     use crate::value_format::ValueFormat;
     // Import moved compatibility functions
     use crate::compatibility_base::{st_dev, st_dev_p, var};
+
+    #[test]
+    fn a_number_that_is_several_gives_several_results() {
+        let format = ValueFormat::default();
+        let numbers = |numbers: &[f64]| {
+            Value::AreaValue(numbers.iter().map(|n| vec![Value::F64(*n)]).collect())
+        };
+        let data = numbers(&[1.0, 2.0, 3.0]);
+        // =AGGREGATE(14,6,{1;2;3},{1;2})
+        let largest = vec![data.clone(), numbers(&[1.0, 2.0])];
+        let result = aggregate(Value::I32(14), Value::I32(6), largest, false, &format).unwrap();
+        assert_eq!(result, numbers(&[3.0, 2.0]));
+        // =SUBTOTAL({9;1},{1;2;3})
+        let codes = numbers(&[9.0, 1.0]);
+        let result = sub_total(codes, vec![data], false, &format).unwrap();
+        assert_eq!(result, numbers(&[6.0, 2.0]));
+    }
 
     #[test]
     fn test_count_skips_errors() {
@@ -3770,7 +3832,32 @@ mod tests {
         )
         .unwrap();
         println!("{result:?}");
-        assert_eq!(result.i32(&value_format).unwrap(), 1);
+        // =COUNT(1,"text",TRUE): a logical value counts when it is given directly...
+        assert_eq!(result.i32(&value_format).unwrap(), 2);
+
+        // ...as does text with a number or a date, and neither does in a range or array.
+        let direct = |text: &str| {
+            let count = count(vec![value_string(text.to_string())], &value_format).unwrap();
+            count.i32(&value_format).unwrap()
+        };
+        for text in ["5", "-1.5", "10%", "2024-01-02", "10:30"] {
+            assert_eq!(direct(text), 1, "{text}");
+        }
+        for text in ["", "TRUE", "5x"] {
+            assert_eq!(direct(text), 0, "{text}");
+        }
+        let array = Value::VecValue(vec![
+            value_f64(1.0),
+            value_string("2".into()),
+            value_bool(true),
+        ]);
+        assert_eq!(
+            count(vec![array], &value_format)
+                .unwrap()
+                .i32(&value_format)
+                .unwrap(),
+            1
+        );
     }
 
     #[test]

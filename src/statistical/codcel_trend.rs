@@ -4,7 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
-use crate::compensated_sum::CompensatedSumExt;
+use crate::statistical::regression::Regression;
 use std::error::Error;
 
 /// Excel-compatible `TREND` that returns values along a linear trend.
@@ -43,37 +43,30 @@ pub fn codcel_trend(
         return Err("TREND: new_x cannot be empty.".into());
     }
 
-    let mean_x = known_x.iter().compensated_sum() / known_x.len() as f64;
-    let mean_y = known_y.iter().compensated_sum() / known_y.len() as f64;
+    let one_each = |values: Vec<f64>| values.into_iter().map(|x| vec![x]).collect::<Vec<_>>();
+    codcel_trend_of_several(known_y, one_each(known_x), one_each(new_x), const_flag)
+}
 
-    let covariance = known_x
-        .iter()
-        .zip(known_y.iter())
-        .map(|(&x, &y)| (x - mean_x) * (y - mean_y))
-        .compensated_sum();
-
-    let variance_x = known_x
-        .iter()
-        .map(|&x| (x - mean_x).powi(2))
-        .compensated_sum();
-
-    if variance_x == 0.0 {
-        return Err("TREND: Variance of x is zero. Cannot compute trend.".into());
+/// [`codcel_trend`] with any number of variables: each row of `known_x` and `new_x` is one
+/// observation, with a value for each variable.
+pub fn codcel_trend_of_several(
+    known_y: Vec<f64>,
+    known_x: Vec<Vec<f64>>,
+    new_x: Vec<Vec<f64>>,
+    const_flag: bool,
+) -> Result<Vec<f64>, Box<dyn Error + Send + Sync>> {
+    let count = known_x.first().map_or(0, Vec::len);
+    if known_y.is_empty() || known_x.len() != known_y.len() {
+        return Err("#REF! TREND: known_x and known_y must have the same length.".into());
     }
-
-    let slope = covariance / variance_x;
-    let intercept = if const_flag {
-        mean_y - slope * mean_x
-    } else {
-        0.0
-    };
-
-    let trend = new_x
-        .iter()
-        .map(|&x| slope * x + intercept)
-        .collect::<Vec<f64>>();
-
-    Ok(trend)
+    if known_x.iter().chain(&new_x).any(|row| row.len() != count) {
+        return Err("#REF! TREND: new_x must have a value for each variable of known_x.".into());
+    }
+    let variables: Vec<Vec<f64>> = (0..count)
+        .map(|j| known_x.iter().map(|row| row[j]).collect())
+        .collect();
+    let line = Regression::fit(&known_y, &variables, const_flag);
+    Ok(new_x.iter().map(|x| line.at(x)).collect())
 }
 
 #[cfg(test)]
@@ -177,11 +170,45 @@ mod tests {
 
     #[test]
     fn test_trend_zero_variance() {
-        // Zero variance in x should return an error
+        // Excel leaves the variable out: every value is the mean
         let known_y = vec![1.0, 2.0, 3.0];
         let known_x = Some(vec![2.0, 2.0, 2.0]);
-        let result = codcel_trend(known_y, known_x, None, None);
-        assert!(result.is_err());
+        let result = codcel_trend(known_y, known_x, None, None).unwrap();
+        assert_eq!(result, vec![2.0, 2.0, 2.0]);
+    }
+
+    /// Excel's results for =TREND({1;3;9;20},{1,1;2,4;3,9;4,20},{5,5;6,7}), with and without a
+    /// constant.
+    #[test]
+    fn several_variables() {
+        let known_y = vec![1.0, 3.0, 9.0, 20.0];
+        let known_x = vec![
+            vec![1.0, 1.0],
+            vec![2.0, 4.0],
+            vec![3.0, 9.0],
+            vec![4.0, 20.0],
+        ];
+        let new_x = vec![vec![5.0, 5.0], vec![6.0, 7.0]];
+        for (constant, excel) in [(true, [3.416667, 5.166667]), (false, [3.584906, 5.377358])] {
+            let result =
+                codcel_trend_of_several(known_y.clone(), known_x.clone(), new_x.clone(), constant);
+            for (value, excel) in result.unwrap().iter().zip(excel) {
+                assert!((value - excel).abs() < 1e-6, "{value} {excel}");
+            }
+        }
+    }
+
+    /// =TREND({1;3;9;20},{1;2;3;4},{5;6},FALSE)
+    #[test]
+    fn a_line_through_the_origin() {
+        let result = codcel_trend(
+            vec![1.0, 3.0, 9.0, 20.0],
+            None,
+            Some(vec![5.0, 6.0]),
+            Some(false),
+        )
+        .unwrap();
+        assert!((result[0] - 19.0).abs() < 1e-12 && (result[1] - 22.8).abs() < 1e-12);
     }
 
     #[test]

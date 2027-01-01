@@ -5,6 +5,7 @@
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
 use crate::engineering::complex::{format_complex_with_precision, number_to_string, parse_complex};
+use crate::to_f64::number_in;
 use std::error::Error;
 
 /// Excel-compatible `IMSQRT` that returns the square root of a complex number.
@@ -23,7 +24,7 @@ pub fn codcel_im_sqrt(
 
     // For a non-negative purely real number, compute directly
     if !complex.contains('i') && !complex.contains('j') {
-        if let Ok(real) = complex.parse::<f64>() {
+        if let Ok(real) = number_in(&complex) {
             if real >= 0.0 {
                 return Ok(number_to_string(
                     crate::portable_math::sqrt(real),

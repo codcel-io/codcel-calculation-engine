@@ -4,7 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
-use crate::engineering::complex::{format_complex, parse_complex};
+use crate::engineering::complex::{format_complex, imaginary_symbol, parse_complex};
 use std::error::Error;
 
 /// Excel-compatible `IMSUB` that returns the difference of two complex numbers.
@@ -21,12 +21,8 @@ pub fn codcel_im_sub(
     let number1 = number1.replace(" ", "");
     let number2 = number2.replace(" ", "");
 
-    // Determine which imaginary symbol is used (default to 'i' if no imaginary part)
-    let im_symbol = if number1.contains('j') || number2.contains('j') {
-        'j'
-    } else {
-        'i'
-    };
+    // The imaginary symbol that the numbers use
+    let im_symbol = imaginary_symbol(&[&number1, &number2], "IMSUB", "#NUM!")?;
 
     // Parse the complex numbers
     let (real1, imag1) = parse_complex(&number1)?;
@@ -97,11 +93,9 @@ mod tests {
 
     #[test]
     fn test_im_sub_mixed_symbols() {
-        // =IMSUB("3+4i", "1+2j") in US format
-        // =IMSUB("3+4i"; "1+2j") in German format
-        let result = codcel_im_sub("3+4i".to_string(), "1+2j".to_string(), ".", true).unwrap();
-        println!("{result}");
-        assert!(result.contains("2+2j"));
+        // =IMSUB("3+4i","1+2j") is #NUM! in Excel
+        let error = codcel_im_sub("3+4i".to_string(), "1+2j".to_string(), ".", true).unwrap_err();
+        assert!(error.to_string().starts_with("#NUM!"));
     }
 
     #[test]

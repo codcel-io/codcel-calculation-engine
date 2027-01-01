@@ -69,16 +69,20 @@ pub fn codcel_accr_int(
     // Step backward from first_interest to find dates before/at issue_date
     let mut date = first_interest;
     quasi_dates.push(date);
+    let mut periods = 0;
     while date > issue_date {
-        date = add_months(date, -months_per_period)?;
+        periods += 1;
+        date = add_months(first_interest, -months_per_period * periods)?;
         quasi_dates.push(date);
     }
     quasi_dates.sort();
 
     // Step forward from first_interest to cover settlement_date
     date = first_interest;
+    periods = 0;
     while date < settlement_date {
-        date = add_months(date, months_per_period)?;
+        periods += 1;
+        date = add_months(first_interest, months_per_period * periods)?;
         if quasi_dates.last().is_none_or(|last| date > *last) {
             quasi_dates.push(date);
         }

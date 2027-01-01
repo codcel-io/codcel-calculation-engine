@@ -39,6 +39,7 @@
 mod data;
 #[cfg(test)]
 mod golden_tests;
+pub(crate) mod windows_language;
 
 pub use data::CLDR_VERSION;
 

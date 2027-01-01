@@ -4,12 +4,31 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
+use crate::to_f64::number_in;
 use std::error::Error;
 
 /// Parses one part of a complex number; text that is not a number is Excel's `#NUM!`.
 pub(crate) fn parse_complex_part(part: &str) -> Result<f64, Box<dyn Error + Send + Sync>> {
-    part.parse::<f64>()
-        .map_err(|e| format!("#NUM! Invalid complex number format: {e}").into())
+    number_in(part).map_err(|e| format!("#NUM! Invalid complex number format: {e}").into())
+}
+
+/// The imaginary symbol of `numbers`, `i` when none of them has one. Numbers with `i` and others with
+/// `j` don't go together: that is `error` for a `function`.
+pub(crate) fn imaginary_symbol<S: AsRef<str>>(
+    numbers: &[S],
+    function: &str,
+    error: &str,
+) -> Result<char, Box<dyn Error + Send + Sync>> {
+    let has = |symbol: char| {
+        numbers
+            .iter()
+            .any(|number| number.as_ref().contains(symbol))
+    };
+    match (has('i'), has('j')) {
+        (true, true) => Err(format!("{error} {function}: The numbers have both i and j").into()),
+        (false, true) => Ok('j'),
+        _ => Ok('i'),
+    }
 }
 
 /// Parses a complex number string into its real and imaginary parts
@@ -18,7 +37,7 @@ pub(crate) fn parse_complex(complex: &str) -> Result<(f64, f64), Box<dyn Error +
 
     // Handle purely real numbers (no i or j)
     if !complex.contains('i') && !complex.contains('j') {
-        if let Ok(num) = complex.parse::<f64>() {
+        if let Ok(num) = number_in(complex) {
             return Ok((num, 0.0));
         }
         return Err("#NUM! Invalid complex number format".into());

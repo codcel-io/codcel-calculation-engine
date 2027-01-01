@@ -71,16 +71,15 @@ mod tests {
                     assert_eq!(mid, expected_mid, "MID({text:?},{start},{len})");
 
                     let replaced = codcel_replace(text, start, len, "XY").ok();
-                    let expected_replace =
-                        (start >= 1 && len >= 0 && start as usize - 1 <= chars.len()).then(|| {
-                            let s = start as usize - 1;
-                            let e = chars.len().min(s + len as usize);
-                            format!(
-                                "{}XY{}",
-                                chars[..s].iter().collect::<String>(),
-                                chars[e..].iter().collect::<String>()
-                            )
-                        });
+                    let expected_replace = (start >= 1 && len >= 0).then(|| {
+                        let s = chars.len().min(start as usize - 1);
+                        let e = chars.len().min(s + len as usize);
+                        format!(
+                            "{}XY{}",
+                            chars[..s].iter().collect::<String>(),
+                            chars[e..].iter().collect::<String>()
+                        )
+                    });
                     assert_eq!(
                         replaced, expected_replace,
                         "REPLACE({text:?},{start},{len})"

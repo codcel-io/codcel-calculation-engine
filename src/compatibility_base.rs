@@ -8,8 +8,8 @@ use crate::aggregate_args::{
     collect_number_pairs, collect_numbers, collect_numbers_in_ref, ArgPolicy,
 };
 use crate::area::{
-    is_several, map_args,
-    process_area_float_float_bool_to_float, process_area_float_float_float_bool_to_float,
+    is_several, map_args, process_area_float_float_bool_to_float,
+    process_area_float_float_float_bool_to_float,
     process_area_float_float_float_opt_float_opt_float_to_float,
     process_area_float_float_int_to_float, process_area_float_multi_to_float,
     process_area_int_float_bool_to_float, process_area_int_float_float_to_int,
@@ -645,6 +645,17 @@ pub fn percent_rank(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    if is_several(&x) {
+        return map_args([x], |[x]| {
+            percent_rank(
+                array.clone(),
+                x,
+                significance.clone(),
+                strict_type_conversion,
+                value_format,
+            )
+        });
+    }
     let array = collect_numbers_in_ref(
         &array,
         &ArgPolicy::new("PERCENTRANK", strict_type_conversion),
@@ -750,7 +761,13 @@ pub fn rank(
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     if is_several(&value) {
         return map_args([value], |[value]| {
-            rank(value, array.clone(), order.clone(), strict_type_conversion, value_format)
+            rank(
+                value,
+                array.clone(),
+                order.clone(),
+                strict_type_conversion,
+                value_format,
+            )
         });
     }
     let value = value.f64(value_format)?;
@@ -938,6 +955,17 @@ pub fn z_test(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    if is_several(&hyp_mean) {
+        return map_args([hyp_mean], |[hyp_mean]| {
+            z_test(
+                data.clone(),
+                hyp_mean,
+                sigma.clone(),
+                strict_type_conversion,
+                value_format,
+            )
+        });
+    }
     let data = collect_numbers_in_ref(
         &data,
         &ArgPolicy::new("ZTEST", strict_type_conversion),

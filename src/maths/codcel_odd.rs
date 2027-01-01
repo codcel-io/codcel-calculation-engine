@@ -11,7 +11,7 @@ use std::error::Error;
 /// - `num`: the value to round.
 ///
 /// Returns the nearest odd integer away from zero.
-pub fn codcel_odd(num: f64) -> Result<i32, Box<dyn Error + Send + Sync>> {
+pub fn codcel_odd(num: f64) -> Result<i64, Box<dyn Error + Send + Sync>> {
     check_value_f64("ODD", num)?;
 
     // Check if the number is zero; zero cannot be odd
@@ -21,9 +21,9 @@ pub fn codcel_odd(num: f64) -> Result<i32, Box<dyn Error + Send + Sync>> {
 
     // Round the number away from zero
     let mut result = if num > 0.0 {
-        num.ceil() as i32
+        num.ceil() as i64
     } else {
-        num.floor() as i32
+        num.floor() as i64
     };
 
     // If the result is even, adjust to make it odd

@@ -4,6 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
+use super::significant::rounded_with;
 use std::error::Error;
 
 /// Excel-compatible `TRUNC` that truncates a number to an integer.
@@ -15,14 +16,7 @@ pub fn codcel_trunc(
     value: f64,
     decimals: Option<i32>,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
-    if let Some(decimals) = decimals {
-        if decimals != 0 {
-            let multiplier = 10f64.powi(decimals);
-            return Ok((value * multiplier).trunc() / multiplier);
-        }
-    }
-
-    Ok(value.trunc())
+    Ok(rounded_with(value, decimals.unwrap_or(0), f64::trunc))
 }
 
 #[cfg(test)]

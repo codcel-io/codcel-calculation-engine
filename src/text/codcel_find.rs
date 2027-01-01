@@ -18,8 +18,10 @@ pub fn codcel_find(
     text: &str,
     start_position: Option<i32>,
 ) -> Result<i32, Box<dyn Error + Send + Sync>> {
-    let start_position = start_position.unwrap_or(1);
-    let start_position = start_position as usize;
+    let start_position = usize::try_from(start_position.unwrap_or(1)).unwrap_or(0);
+    if start_position == 0 {
+        return Err("#VALUE! FIND: The start position must be 1 or more.".into());
+    }
     let char_count = text.chars().count();
 
     // Excel: empty substring returns start_position (FIND("","") = 1, FIND("","abc",2) = 2)

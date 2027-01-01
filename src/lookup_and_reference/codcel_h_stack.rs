@@ -4,23 +4,19 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
+use crate::excel_error::ExcelError;
 use crate::value::Value;
 use std::error::Error;
 
 /// Stacks arrays horizontally (side by side), like Excel's `HSTACK`.
 ///
 /// Row `r` of the result is row `r` of the first array followed by row `r` of
-/// the second array, and so on. Every array must have the same number of rows.
-///
-/// # Divergence from Excel
-/// Excel pads shorter arrays with `#N/A`. Codcel rejects ragged input instead:
-/// an `#N/A` cell cannot be converted back into a numeric spill without
-/// panicking, so a clear error is preferable to an unrepresentable value. A
-/// scalar argument is a 1x1 array, so `HSTACK(1, A1:A3)` is ragged and errors.
+/// the second array, and so on. An array with fewer rows than the tallest is filled
+/// with `#N/A`, as in Excel, so `HSTACK(1, A1:A3)` has `#N/A` below the 1.
 ///
 /// # Errors
-/// Returns an error when no arrays are supplied, when any array is empty or
-/// non-rectangular, or when the arrays do not all have the same number of rows.
+/// Returns an error when no arrays are supplied, or when any array is empty or
+/// non-rectangular.
 pub fn codcel_h_stack(arrays: Vec<Vec<Vec<Value>>>) -> Result<Value, Box<dyn Error + Send + Sync>> {
     if arrays.is_empty() {
         return Err("HSTACK: At least one array is required".into());
@@ -36,10 +32,7 @@ pub fn codcel_h_stack(arrays: Vec<Vec<Vec<Value>>>) -> Result<Value, Box<dyn Err
         }
     }
 
-    let rows = arrays[0].len();
-    if arrays.iter().any(|array| array.len() != rows) {
-        return Err("HSTACK: All arrays must have the same number of rows".into());
-    }
+    let rows = arrays.iter().map(Vec::len).max().unwrap_or_default();
 
     let width: usize = arrays.iter().map(|array| array[0].len()).sum();
 
@@ -47,7 +40,10 @@ pub fn codcel_h_stack(arrays: Vec<Vec<Vec<Value>>>) -> Result<Value, Box<dyn Err
     for row_index in 0..rows {
         let mut row: Vec<Value> = Vec::with_capacity(width);
         for array in &arrays {
-            row.extend(array[row_index].iter().cloned());
+            match array.get(row_index) {
+                Some(cells) => row.extend(cells.iter().cloned()),
+                None => row.resize(row.len() + array[0].len(), Value::Error(ExcelError::Na)),
+            }
         }
         result.push(row);
     }
@@ -186,16 +182,23 @@ mod tests {
     }
 
     #[test]
-    fn h_stack_ragged_rows_error() {
-        let err = codcel_h_stack(vec![column(&[1, 2, 3]), column(&[4, 5])]).unwrap_err();
-        assert!(err.to_string().contains("same number of rows"));
+    fn h_stack_fills_a_shorter_array_with_na() {
+        // =HSTACK({1;2;3},{4;5})
+        let result = area(codcel_h_stack(vec![column(&[1, 2, 3]), column(&[4, 5])]).unwrap());
+        assert_eq!(i(&result[1][1]), 5);
+        assert_eq!(i(&result[2][0]), 3);
+        assert!(matches!(result[2][1], Value::Error(ExcelError::Na)));
     }
 
     #[test]
-    fn h_stack_scalar_with_column_is_ragged_error() {
-        // Excel returns 1 / #N/A / #N/A here. Codcel deliberately errors.
-        let err = codcel_h_stack(vec![vec![vec![Value::I32(1)]], column(&[1, 2, 3])]).unwrap_err();
-        assert!(err.to_string().contains("same number of rows"));
+    fn h_stack_scalar_with_column() {
+        // =HSTACK(1,{1;2;3})
+        let arrays = vec![vec![vec![Value::I32(1)]], column(&[1, 2, 3])];
+        let result = area(codcel_h_stack(arrays).unwrap());
+        assert_eq!(i(&result[0][0]), 1);
+        for row in &result[1..] {
+            assert!(matches!(row[0], Value::Error(ExcelError::Na)));
+        }
     }
 
     #[test]

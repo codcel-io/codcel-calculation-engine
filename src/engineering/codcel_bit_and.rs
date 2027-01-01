@@ -10,9 +10,10 @@ use std::error::Error;
 /// - `n1`: first non-negative integer.
 /// - `n2`: second non-negative integer.
 ///   Returns the bitwise AND result, or an error when either operand is negative.
-pub fn codcel_bit_and(n1: i32, n2: i32) -> Result<i32, Box<dyn Error + Send + Sync>> {
-    if n1 < 0 || n2 < 0 {
-        return Err("#NUM! BITAND: Both numbers must be non-negative".into());
+pub fn codcel_bit_and(n1: i64, n2: i64) -> Result<i64, Box<dyn Error + Send + Sync>> {
+    let allowed = 0..1 << 48;
+    if !allowed.contains(&n1) || !allowed.contains(&n2) {
+        return Err("#NUM! BITAND: Both numbers must be between 0 and 2^48 - 1".into());
     }
 
     Ok(n1 & n2)
@@ -21,7 +22,7 @@ pub fn codcel_bit_and(n1: i32, n2: i32) -> Result<i32, Box<dyn Error + Send + Sy
 /// Excel-compatible `BITAND` that accepts its arguments as a vector.
 /// - `inputs`: a vector containing exactly two non-negative integers.
 ///   Returns the bitwise AND result, or an error when the argument count differs from two or values are negative.
-pub fn codcel_bit_and_vec(inputs: Vec<i32>) -> Result<i32, Box<dyn Error + Send + Sync>> {
+pub fn codcel_bit_and_vec(inputs: Vec<i64>) -> Result<i64, Box<dyn Error + Send + Sync>> {
     if inputs.len() != 2 {
         return Err("BITAND: Must have 2 parameters".into());
     }

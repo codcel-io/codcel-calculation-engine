@@ -4,6 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
+use crate::engineering::places::with_places;
 use std::error::Error;
 
 /// Excel-compatible `DEC2BIN` that converts a decimal number to binary.
@@ -28,17 +29,7 @@ pub fn codcel_dec_2_bin(
         format!("{number:b}")
     };
 
-    // Apply zero-padding if 'places' is specified
-    let result = if let Some(p) = places {
-        if bin.len() > p as usize {
-            return Err("#NUM! DEC2BIN: Number exceeds specified places length".into());
-        }
-        format!("{:0>width$}", bin, width = p as usize)
-    } else {
-        bin
-    };
-
-    Ok(result)
+    with_places(bin, number < 0, places, "DEC2BIN")
 }
 
 #[cfg(test)]

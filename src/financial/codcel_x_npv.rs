@@ -37,6 +37,11 @@ pub fn codcel_x_npv(
     // Reference date (the first date in the series)
     let first_date = dates[0];
 
+    // Excel: a date before the first is #NUM! (=XNPV(0.1,{-100,60},{45000,44000})).
+    if dates.iter().any(|date| *date < first_date) {
+        return Err("#NUM! XNPV: A date is before the first date.".into());
+    }
+
     // Helper function: Calculate the difference in days between two DateTime values
     let days_between =
         |start: &DateTime<Utc>, end: &DateTime<Utc>| (*end - *start).num_days() as f64;

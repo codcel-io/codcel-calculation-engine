@@ -21,6 +21,9 @@ pub fn codcel_t_dot_dist(
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     // Excel truncates the degrees of freedom first: 0.5 is 0, #NUM!.
     let degrees_freedom = degrees_freedom.trunc();
+    if degrees_freedom == 0.0 && !cumulative {
+        return Err("#DIV/0! T.DIST: There are no degrees of freedom.".into());
+    }
     if degrees_freedom <= 0.0 {
         return Err("#NUM! T.DIST: Degrees of freedom must be greater than 0.".into());
     }

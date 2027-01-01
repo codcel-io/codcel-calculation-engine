@@ -4,27 +4,22 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
-use crate::date_and_time::parse_time_formats::parse_time_formats;
-use chrono::Timelike;
+use crate::date_and_time::codcel_date_value::date_of;
+use crate::date_and_time::typed_date_time::typed_date_and_time;
+use crate::value_format::ValueFormat;
 use std::error::Error;
 
 /// Excel-compatible `TIMEVALUE` that converts a time string to a decimal number.
-/// - `time_text`: a string representing a time in various formats (HH:MM:SS, HH:MM, AM/PM, etc.).
+/// - `time_text`: a string representing a time in various formats (HH:MM:SS, HH:MM, AM/PM, etc.),
+///   with or without a date, which is left out, as are whole days (`25:30` is 1:30).
 ///   Returns a decimal fraction of a day (0.0–1.0) or an error if the string cannot be parsed.
 pub fn codcel_time_value<S: AsRef<str>>(time_text: S) -> Result<f64, Box<dyn Error + Send + Sync>> {
-    let time_str = time_text.as_ref().trim();
-
-    // Try several common time formats
-    let time = parse_time_formats(time_str)?;
-
-    // Calculate the fraction of the day
-    let seconds_in_day = 24.0 * 60.0 * 60.0;
-    let time_seconds = time.hour() as f64 * 3600.0
-        + time.minute() as f64 * 60.0
-        + time.second() as f64
-        + time.nanosecond() as f64 / 1_000_000_000.0;
-
-    Ok(time_seconds / seconds_in_day)
+    let time_text = time_text.as_ref();
+    let dates = ValueFormat::default().date_semantics();
+    match typed_date_and_time(time_text, |text| date_of(text, dates, false)) {
+        Some((_, time)) => Ok(time.fract()),
+        None => Err(format!("TIMEVALUE: Could not parse '{time_text}' as a valid time").into()),
+    }
 }
 
 #[cfg(test)]

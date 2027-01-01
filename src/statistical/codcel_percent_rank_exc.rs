@@ -20,7 +20,7 @@ pub fn codcel_percent_rank_exc(
     significance: Option<i32>,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if array.is_empty() {
-        return Err("#NUM! PERCENTRANK.EXC: The array cannot be empty.".into());
+        return Err("#N/A PERCENTRANK.EXC: The array has no numbers.".into());
     }
 
     let significance = significance.unwrap_or(3);
@@ -39,6 +39,11 @@ pub fn codcel_percent_rank_exc(
 
     if value < sorted_array[0] || value > sorted_array[sorted_array.len() - 1] {
         return Err("#N/A PERCENTRANK.EXC: Value is out of the range of the array.".into());
+    }
+
+    // One number is all of its set.
+    if sorted_array.len() == 1 {
+        return Ok(1.0);
     }
 
     let n = sorted_array.len() as f64;

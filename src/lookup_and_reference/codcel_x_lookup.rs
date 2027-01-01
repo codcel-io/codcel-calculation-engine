@@ -39,9 +39,9 @@ pub fn codcel_x_lookup(
         return Err("XLOOKUP: Lookup array and return array must have the same length".into());
     }
 
-    if let Some(mode) = match_mode.filter(|mode| !(-1..=2).contains(mode)) {
+    if let Some(mode) = match_mode.filter(|mode| !(-1..=3).contains(mode)) {
         return Err(
-            format!("XLOOKUP: Invalid match_mode {mode}. Valid values are 0, -1, 1, 2").into(),
+            format!("XLOOKUP: Invalid match_mode {mode}. Valid values are 0, -1, 1, 2, 3").into(),
         );
     }
     if let Some(mode) = search_mode.filter(|mode| ![1, -1, 2, -2].contains(mode)) {
@@ -51,8 +51,13 @@ pub fn codcel_x_lookup(
     }
 
     // XLOOKUP finds what XMATCH does.
-    codcel_x_match(lookup_value, lookup_array, match_mode, search_mode)
-        .ok()
+    let position = match codcel_x_match(lookup_value, lookup_array, match_mode, search_mode) {
+        Ok(position) => Some(position),
+        // A pattern that is none, or one for a binary search.
+        Err(error) if error.to_string().starts_with("#VALUE!") => return Err(error),
+        Err(_) => None,
+    };
+    position
         .and_then(|position| {
             return_array
                 .into_iter()

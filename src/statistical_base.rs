@@ -9,9 +9,8 @@ use crate::aggregate_args::{
     collect_numbers_in_ref, for_each_number, ArgPolicy,
 };
 use crate::area::{
-    is_several, map_args,
-    process_area_float_bool_to_float, process_area_float_float_bool_to_float,
-    process_area_float_float_float_bool_to_float,
+    is_several, map_args, numbers_only, process_area_float_bool_to_float,
+    process_area_float_float_bool_to_float, process_area_float_float_float_bool_to_float,
     process_area_float_float_float_float_bool_to_float,
     process_area_float_float_float_opt_float_opt_float_to_float,
     process_area_float_float_int_to_float, process_area_float_multi_to_float,
@@ -55,7 +54,7 @@ use crate::statistical::codcel_gamma_ln::codcel_gamma_ln_vec;
 use crate::statistical::codcel_gamma_ln_precise::codcel_gamma_ln_precise_vec;
 use crate::statistical::codcel_gauss::codcel_gauss_vec;
 use crate::statistical::codcel_geo_mean::codcel_geo_mean;
-use crate::statistical::codcel_growth::codcel_growth;
+use crate::statistical::codcel_growth::codcel_growth_of_several;
 use crate::statistical::codcel_har_mean::codcel_har_mean;
 use crate::statistical::codcel_hypgeom_dot_dist::codcel_hypgeom_dot_dist;
 use crate::statistical::codcel_intercept::codcel_intercept;
@@ -100,7 +99,7 @@ use crate::statistical::codcel_t_dist_rt::codcel_t_dist_rt_vec;
 use crate::statistical::codcel_t_dot_dist::codcel_t_dot_dist;
 use crate::statistical::codcel_t_dot_inv::codcel_t_dot_inv_vec;
 use crate::statistical::codcel_t_dot_test::codcel_t_dot_test;
-use crate::statistical::codcel_trend::codcel_trend;
+use crate::statistical::codcel_trend::codcel_trend_of_several;
 use crate::statistical::codcel_trim_mean::codcel_trim_mean;
 use crate::statistical::codcel_var_dot_p::{codcel_var_dot_p, codcel_var_p};
 use crate::statistical::codcel_var_s::codcel_var_s;
@@ -108,7 +107,7 @@ use crate::statistical::codcel_vara::codcel_vara;
 use crate::statistical::codcel_varpa::codcel_varpa;
 use crate::statistical::codcel_weibull_dist::codcel_weibull_dist;
 use crate::statistical::codcel_z_dot_test::codcel_z_dot_test;
-use crate::value::{area_f64, flatten_value_to_vec_f64, Value};
+use crate::value::Value;
 use crate::value_format::ValueFormat;
 use std::error::Error;
 
@@ -134,19 +133,22 @@ pub fn beta_dist(
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     // A list or area gives the result for each cell, not for its first.
-    crate::area::map_args([x, alpha, beta, cumulative, a, b], |[x, alpha, beta, cumulative, a, b]| {
-        let x = x.f64(value_format)?;
-        let alpha = alpha.f64(value_format)?;
-        let beta = beta.f64(value_format)?;
-        let cumulative = cumulative.bool(value_format)?;
+    crate::area::map_args(
+        [x, alpha, beta, cumulative, a, b],
+        |[x, alpha, beta, cumulative, a, b]| {
+            let x = x.f64(value_format)?;
+            let alpha = alpha.f64(value_format)?;
+            let beta = beta.f64(value_format)?;
+            let cumulative = cumulative.bool(value_format)?;
 
-        let a = a.option_f64(value_format)?;
-        let b = b.option_f64(value_format)?;
+            let a = a.option_f64(value_format)?;
+            let b = b.option_f64(value_format)?;
 
-        Ok(Value::F64(codcel_beta_dist(
-            x, alpha, beta, cumulative, a, b,
-        )?))
-    })
+            Ok(Value::F64(codcel_beta_dist(
+                x, alpha, beta, cumulative, a, b,
+            )?))
+        },
+    )
 }
 
 /// Excel-compatible `BETA.INV` function.
@@ -852,6 +854,17 @@ pub fn forecast(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    if is_several(&x) {
+        return map_args([x], |[x]| {
+            forecast(
+                x,
+                known_ys.clone(),
+                known_xs.clone(),
+                strict_type_conversion,
+                value_format,
+            )
+        });
+    }
     let (known_ys, known_xs) = collect_number_pairs(
         &known_ys,
         &known_xs,
@@ -878,6 +891,17 @@ pub fn forecast_linear(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    if is_several(&x) {
+        return map_args([x], |[x]| {
+            forecast_linear(
+                x,
+                known_ys.clone(),
+                known_xs.clone(),
+                strict_type_conversion,
+                value_format,
+            )
+        });
+    }
     // FORECAST.LINEAR is the newer version of FORECAST, it is exactly the same
     let x = x.f64(value_format)?;
     let (known_ys, known_xs) = collect_number_pairs(
@@ -1075,33 +1099,90 @@ pub fn growth(
     const_b: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let shape = size_of(&new_x).or(size_of(&known_x)).or(size_of(&known_y));
-    let const_b = const_b.option_bool(value_format)?;
+    let const_b = const_b.option_bool(value_format)?.unwrap_or(true);
+    let line = |ys, xs, new_xs| codcel_growth_of_several(ys, xs, new_xs, const_b);
+    values_on_a_line("GROWTH", known_y, known_x, new_x, value_format, line)
+}
+
+/// TREND and GROWTH: the values that `line` gives at `new_x`, from the known y-values and the
+/// known and new x-values with one observation per row.
+///
+/// Excel reads the variables as it does for LINEST. x-values with as many cells as the y-values are
+/// one variable, and the result has the shape of `new_x`. Otherwise each column of `known_x` and
+/// `new_x` is a variable when the y-values are a column, and each row when they are a row, and the
+/// result has one value per observation in the same direction.
+fn values_on_a_line(
+    name: &str,
+    known_y: Value,
+    known_x: Value,
+    new_x: Value,
+    value_format: &ValueFormat,
+    line: impl Fn(
+        Vec<f64>,
+        Vec<Vec<f64>>,
+        Vec<Vec<f64>>,
+    ) -> Result<Vec<f64>, Box<dyn Error + Send + Sync>>,
+) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    numbers_only(&known_y)?;
+    for optional in [&known_x, &new_x] {
+        if !optional.is_none() {
+            numbers_only(optional)?;
+        }
+    }
+    let y_shape = size_of(&known_y);
+    let shape = size_of(&new_x).or(size_of(&known_x)).or(y_shape);
+    let ys_is_a_list = matches!(known_y, Value::VecValue(_) | Value::OptionVecValue(_));
+    let known_y = known_y.to_flatterned_vec_f64(value_format)?;
+    if known_y.is_empty() {
+        return Err(format!("{name}: known_y cannot be empty.").into());
+    }
+    let count = known_y.len();
     let known_x = known_x.option_area_of_f64(value_format)?;
     let new_x = new_x.option_area_of_f64(value_format)?;
 
-    let known_y_flattened = flatten_value_to_vec_f64(known_y, value_format)?;
-    let known_x_flattened = known_x.map(|value| {
-        value
-            .iter()
-            .flat_map(|row| row.iter().cloned())
-            .collect::<Vec<f64>>()
-    });
-    let new_x_flattened = new_x.map(|value| {
-        value
-            .iter()
-            .flat_map(|row| row.iter().cloned())
-            .collect::<Vec<f64>>()
-    });
+    let several = known_x
+        .as_ref()
+        .is_some_and(|rows| rows.iter().map(Vec::len).sum::<usize>() != count);
+    if !several {
+        let one_each = |rows: Vec<Vec<f64>>| -> Vec<Vec<f64>> {
+            rows.into_iter().flatten().map(|x| vec![x]).collect()
+        };
+        let known_x = match known_x {
+            Some(rows) => one_each(rows),
+            None => (1..=count).map(|i| vec![i as f64]).collect(),
+        };
+        let new_x = new_x.map_or_else(|| known_x.clone(), one_each);
+        return Ok(shaped_as(line(known_y, known_x, new_x)?, shape));
+    }
 
-    let result = codcel_growth(
-        known_y_flattened,
-        known_x_flattened,
-        new_x_flattened,
-        const_b,
-    )?;
-
-    Ok(shaped_as(result, shape))
+    let known_x = known_x.unwrap_or_default();
+    let wrong_size = || -> Box<dyn Error + Send + Sync> {
+        format!("#REF! {name}: known_x must have one value of each variable for each known_y.")
+            .into()
+    };
+    let y_is_a_row = y_shape.is_some_and(|(rows, columns)| rows == 1 && columns > 1);
+    let y_is_a_column = y_shape.is_some_and(|(_, columns)| columns == 1) || ys_is_a_list;
+    let by_columns = y_is_a_column && known_x.len() == count;
+    if !by_columns && !(y_is_a_row && known_x.iter().all(|row| row.len() == count)) {
+        return Err(wrong_size());
+    }
+    let turned = |rows: Vec<Vec<f64>>| -> Vec<Vec<f64>> {
+        if by_columns {
+            return rows;
+        }
+        (0..rows.first().map_or(0, Vec::len))
+            .map(|i| rows.iter().map(|row| row[i]).collect())
+            .collect()
+    };
+    let known_x = turned(known_x);
+    let new_x = new_x.map_or_else(|| known_x.clone(), turned);
+    let observations = new_x.len();
+    let shape = if by_columns {
+        (observations, 1)
+    } else {
+        (1, observations)
+    };
+    Ok(shaped_as(line(known_y, known_x, new_x)?, Some(shape)))
 }
 
 /// Excel-compatible `INTERCEPT` function.
@@ -1141,6 +1222,10 @@ fn regression_inputs(
     known_xs: Value,
     value_format: &ValueFormat,
 ) -> Result<RegressionInputs, Box<dyn Error + Send + Sync>> {
+    numbers_only(&known_ys)?;
+    if !known_xs.is_none() {
+        numbers_only(&known_xs)?;
+    }
     let ys_is_a_row =
         matches!(&known_ys, Value::AreaValue(rows) if rows.len() == 1 && rows[0].len() > 1);
     let known_ys = known_ys.to_flatterned_vec_f64(value_format)?;
@@ -1161,6 +1246,19 @@ fn regression_inputs(
     }
 
     Ok((known_ys, Some(xs)))
+}
+
+/// The array of LINEST or LOGEST. An infinite F statistic is `#NUM!`, as in Excel.
+fn regression_result(rows: Vec<Vec<f64>>) -> Value {
+    let cell = |value: f64| match value.is_infinite() {
+        true => Value::Error(ExcelError::Num),
+        false => Value::F64(value),
+    };
+    Value::AreaValue(
+        rows.into_iter()
+            .map(|row| row.into_iter().map(cell).collect())
+            .collect(),
+    )
 }
 
 /// Excel-compatible `LINEST` function.
@@ -1184,7 +1282,7 @@ pub fn linest(
 
     let result = codcel_linest(known_ys, known_xs, constant, stats)?;
 
-    Ok(area_f64(result))
+    Ok(regression_result(result))
 }
 
 /// Excel-compatible `LOGEST` function.
@@ -1208,7 +1306,7 @@ pub fn logest(
 
     let result = codcel_logest(known_ys, known_xs, constant, stats)?;
 
-    Ok(area_f64(result))
+    Ok(regression_result(result))
 }
 
 /// Excel-compatible `PEARSON` function.
@@ -1318,29 +1416,9 @@ pub fn trend(
     const_flag: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let shape = size_of(&new_x).or(size_of(&known_x)).or(size_of(&known_y));
-    let known_y = known_y.to_flatterned_vec_f64(value_format)?;
-
-    let known_x = known_x.option_area_of_f64(value_format)?;
-    let known_x_flattened = known_x.map(|value| {
-        value
-            .iter()
-            .flat_map(|row| row.iter().cloned())
-            .collect::<Vec<f64>>()
-    });
-
-    let new_x = new_x.option_area_of_f64(value_format)?;
-    let new_x_flattened = new_x.map(|value| {
-        value
-            .iter()
-            .flat_map(|row| row.iter().cloned())
-            .collect::<Vec<f64>>()
-    });
-
-    let const_flag = const_flag.option_bool(value_format)?;
-
-    let values = codcel_trend(known_y, known_x_flattened, new_x_flattened, const_flag)?;
-    Ok(shaped_as(values, shape))
+    let const_flag = const_flag.option_bool(value_format)?.unwrap_or(true);
+    let line = |ys, xs, new_xs| codcel_trend_of_several(ys, xs, new_xs, const_flag);
+    values_on_a_line("TREND", known_y, known_x, new_x, value_format, line)
 }
 
 // Descriptive Statistics & Analysis (42 functions)
@@ -1619,7 +1697,7 @@ fn column_of(cells: impl Iterator<Item = Value>) -> Value {
 }
 
 /// The rows and columns of an array. `None` for a single value and for an argument left out.
-fn size_of(value: &Value) -> Option<(usize, usize)> {
+pub(crate) fn size_of(value: &Value) -> Option<(usize, usize)> {
     match value {
         Value::VecValue(cells) | Value::OptionVecValue(Some(cells)) => Some((1, cells.len())),
         Value::AreaValue(rows) | Value::OptionAreaValue(Some(rows)) => {
@@ -1636,7 +1714,12 @@ fn shaped_as(results: Vec<f64>, shape: Option<(usize, usize)>) -> Value {
         _ => results.len(),
     };
     let cells: Vec<Value> = results.into_iter().map(Value::F64).collect();
-    Value::AreaValue(cells.chunks(columns.max(1)).map(<[Value]>::to_vec).collect())
+    Value::AreaValue(
+        cells
+            .chunks(columns.max(1))
+            .map(<[Value]>::to_vec)
+            .collect(),
+    )
 }
 
 /// Excel-compatible `FREQUENCY` function.
@@ -1751,7 +1834,9 @@ pub fn large(
         &ArgPolicy::new("LARGE", strict_type_conversion),
         value_format,
     )?;
-    let k = k.i32(value_format)?;
+    // Between two places it is the smaller value: =LARGE({1,2,3},1.2) is 2.
+    let k = k.f64(value_format)?;
+    let k = if k < 1.0 { 0 } else { k.ceil() as i32 };
 
     Ok(Value::F64(codcel_large(array, k)?))
 }
@@ -1832,6 +1917,17 @@ pub fn percent_rank_exc(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    if is_several(&x) {
+        return map_args([x], |[x]| {
+            percent_rank_exc(
+                array.clone(),
+                x,
+                significance.clone(),
+                strict_type_conversion,
+                value_format,
+            )
+        });
+    }
     let array = collect_numbers_in_ref(
         &array,
         &ArgPolicy::new("PERCENTRANK.EXC", strict_type_conversion),
@@ -1856,6 +1952,17 @@ pub fn percent_rank_inc(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    if is_several(&x) {
+        return map_args([x], |[x]| {
+            percent_rank_inc(
+                array.clone(),
+                x,
+                significance.clone(),
+                strict_type_conversion,
+                value_format,
+            )
+        });
+    }
     let array = collect_numbers_in_ref(
         &array,
         &ArgPolicy::new("PERCENTRANK.INC", strict_type_conversion),
@@ -1943,6 +2050,18 @@ pub fn prob(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    if is_several(&lower_limit) || is_several(&upper_limit) {
+        return map_args([lower_limit, upper_limit], |[lower_limit, upper_limit]| {
+            prob(
+                values.clone(),
+                probabilities.clone(),
+                lower_limit,
+                upper_limit,
+                strict_type_conversion,
+                value_format,
+            )
+        });
+    }
     let (values, probabilities) = collect_number_pairs(
         &values,
         &probabilities,
@@ -2027,7 +2146,13 @@ pub fn rank_avg(
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     if is_several(&value) {
         return map_args([value], |[value]| {
-            rank_avg(value, values.clone(), order.clone(), strict_type_conversion, value_format)
+            rank_avg(
+                value,
+                values.clone(),
+                order.clone(),
+                strict_type_conversion,
+                value_format,
+            )
         });
     }
     let value = value.f64(value_format)?;
@@ -2057,7 +2182,13 @@ pub fn rank_eq(
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     if is_several(&value) {
         return map_args([value], |[value]| {
-            rank_eq(value, values.clone(), order.clone(), strict_type_conversion, value_format)
+            rank_eq(
+                value,
+                values.clone(),
+                order.clone(),
+                strict_type_conversion,
+                value_format,
+            )
         });
     }
     let value = value.f64(value_format)?;
@@ -2133,7 +2264,10 @@ pub fn small(
         &ArgPolicy::new("SMALL", strict_type_conversion),
         value_format,
     )?;
-    let k = k.i32(value_format)?;
+    // Between two places it is the smaller value, and past the last one an error:
+    // =SMALL({1,2,3},1.9) is 1 and =SMALL({1,2,3},3.1) is #NUM!.
+    let k = k.f64(value_format)?;
+    let k = if k > array.len() as f64 { 0 } else { k as i32 };
 
     Ok(Value::F64(codcel_small(array, k)?))
 }
@@ -2379,6 +2513,11 @@ pub fn trim_mean(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    if is_several(&percent) {
+        return map_args([percent], |[percent]| {
+            trim_mean(data.clone(), percent, strict_type_conversion, value_format)
+        });
+    }
     let data = collect_numbers_in_ref(
         &data,
         &ArgPolicy::new("TRIMMEAN", strict_type_conversion),
@@ -2503,6 +2642,17 @@ pub fn z_dot_test(
     strict_type_conversion: bool,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    if is_several(&hyp_mean) {
+        return map_args([hyp_mean], |[hyp_mean]| {
+            z_dot_test(
+                data.clone(),
+                hyp_mean,
+                sigma.clone(),
+                strict_type_conversion,
+                value_format,
+            )
+        });
+    }
     let data = collect_numbers_in_ref(
         &data,
         &ArgPolicy::new("Z.TEST", strict_type_conversion),
@@ -3058,14 +3208,26 @@ mod range_skipping_tests {
             other => panic!("{other:?}"),
         };
         assert_eq!(size(st::frequency(row(), row(), false, f).unwrap()), (5, 1));
-        assert_eq!(size(st::mode_mult(vec![row(), row()], false, f).unwrap()), (4, 1));
+        assert_eq!(
+            size(st::mode_mult(vec![row(), row()], false, f).unwrap()),
+            (4, 1)
+        );
         for of in [st::trend, st::growth] {
-            assert_eq!(size(of(column(), none(), none(), none(), f).unwrap()), (4, 1));
+            assert_eq!(
+                size(of(column(), none(), none(), none(), f).unwrap()),
+                (4, 1)
+            );
             assert_eq!(size(of(row(), none(), none(), none(), f).unwrap()), (1, 4));
             // The new x values give the shape.
-            assert_eq!(size(of(column(), column(), row(), none(), f).unwrap()), (1, 4));
+            assert_eq!(
+                size(of(column(), column(), row(), none(), f).unwrap()),
+                (1, 4)
+            );
             let block = Value::AreaValue(vec![vec![n(1.0), n(2.0), n(3.0)]; 2]);
-            assert_eq!(size(of(column(), column(), block, none(), f).unwrap()), (2, 3));
+            assert_eq!(
+                size(of(column(), column(), block, none(), f).unwrap()),
+                (2, 3)
+            );
         }
     }
 }

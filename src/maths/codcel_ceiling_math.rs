@@ -4,6 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
+use super::significant::times;
 use crate::maths::check_values::check_value_f64;
 use std::error::Error;
 
@@ -27,9 +28,9 @@ pub fn codcel_ceiling_math(
     }
 
     Ok(if mode.unwrap_or(0) != 0 && number < 0.0 {
-        (number / significance.abs()).floor() * significance.abs()
+        times(number, significance.abs()).floor() * significance.abs()
     } else {
-        (number / significance.abs()).ceil() * significance.abs()
+        times(number, significance.abs()).ceil() * significance.abs()
     })
 }
 

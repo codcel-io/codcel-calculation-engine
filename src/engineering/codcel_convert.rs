@@ -110,7 +110,7 @@ mod tests {
         assert!((result - 24.0).abs() < 0.0001);
 
         let result = codcel_convert(1.0, "yr", "day").unwrap();
-        assert!((result - 365.0).abs() < 0.0001);
+        assert!((result - 365.25).abs() < 0.0001);
 
         let result = codcel_convert(1.0, "min", "sec").unwrap();
         assert!((result - 60.0).abs() < 0.0001);
@@ -368,9 +368,9 @@ mod tests {
         let result = codcel_convert(1.0, "MTON", "ft3").unwrap();
         assert!((result - 40.0).abs() < 0.01);
 
-        // tspm alias for teaspoon
-        let result = codcel_convert(1.0, "tspm", "tsp").unwrap();
-        assert!((result - 1.0).abs() < 0.0001);
+        // A metric teaspoon is 5 ml
+        let result = codcel_convert(1.0, "tspm", "ml").unwrap();
+        assert!((result - 5.0).abs() < 0.0001);
     }
 
     // ========== New units: Area ==========
@@ -437,8 +437,8 @@ mod tests {
         let result = codcel_convert(1.0, "survey_mi", "m").unwrap();
         assert!((result - 1609.347).abs() < 0.001);
 
-        // Picapt alias for pica
-        let result = codcel_convert(1.0, "Picapt", "m").unwrap();
+        // A Picapt is 1/72 inch and a pica 1/6 inch
+        let result = codcel_convert(12.0, "Picapt", "m").unwrap();
         let result2 = codcel_convert(1.0, "pica", "m").unwrap();
         assert!((result - result2).abs() < 0.0000001);
     }

@@ -11,12 +11,12 @@ use std::error::Error;
 /// - `max`: the largest integer to return.
 ///
 /// Returns a random integer in [min, max] or an error when min > max.
-pub fn codcel_rand_between(min: i32, max: i32) -> Result<i32, Box<dyn Error + Send + Sync>> {
+pub fn codcel_rand_between(min: i64, max: i64) -> Result<i64, Box<dyn Error + Send + Sync>> {
     if min > max {
         return Err("#NUM! RANDBETWEEN: Minimum value cannot be greater than maximum value".into());
     }
 
-    Ok(fastrand::i32(min..=max))
+    Ok(fastrand::i64(min..=max))
 }
 
 #[cfg(test)]

@@ -4,6 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
+use super::significant::times;
 use crate::maths::check_values::check_value_f64;
 use std::error::Error;
 
@@ -31,7 +32,7 @@ pub fn codcel_floor_precise(
     let abs_significance = significance.abs();
 
     // Calculate the floor based on Excel's FLOOR.PRECISE logic
-    let result = (value / abs_significance).floor() * abs_significance;
+    let result = times(value, abs_significance).floor() * abs_significance;
 
     Ok(result)
 }

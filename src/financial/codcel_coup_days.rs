@@ -4,7 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Months, NaiveDate, Utc};
 use std::error::Error;
 
 /// Calculates the number of days in a coupon period.
@@ -44,29 +44,36 @@ pub fn codcel_coup_days(
         return Err("#NUM! COUPDAYS: Basis must be between 0 and 4".into());
     }
 
-    // Find the next and previous coupon dates to get actual period for basis 1.
-    // Use non-EOM mode (eom=false) so that day-of-month clamping propagates naturally,
-    // matching Excel's day count for COUPDAYS.
-    let next_coupon =
-        crate::financial::helpers::get_next_coupon_date(settlement_date, maturity_date, frequency)?;
-    let previous_coupon = crate::financial::helpers::get_previous_coupon_date_eom(
-        settlement_date,
-        maturity_date,
-        frequency,
-        false,
-    )?;
-
     match basis {
         0 => Ok(360.0 / frequency as f64), // 30/360 basis
         1 => {
             // Actual/Actual basis - use actual days between coupon dates
-            let days = (next_coupon - previous_coupon).num_days();
-            Ok(days as f64)
+            days_of_period(settlement_date, maturity_date, frequency)
         }
         2 => Ok(360.0 / frequency as f64), // Actual/360 basis
         3 => Ok(365.0 / frequency as f64), // Actual/365 basis
         4 => Ok(360.0 / frequency as f64), // European 30/360 basis
         _ => unreachable!(),
+    }
+}
+
+/// The days between the coupon dates around the settlement, each counted back from the one after it:
+/// after a February, a coupon on the 30th stays on the 28th. Excel does so here alone, and not for every
+/// settlement date: a maturity on the 29th to 31st can differ from it by a day or two.
+fn days_of_period(
+    settlement: NaiveDate,
+    maturity: NaiveDate,
+    frequency: i32,
+) -> Result<f64, Box<dyn Error + Send + Sync>> {
+    let mut next = maturity;
+    loop {
+        let previous = next
+            .checked_sub_months(Months::new(12 / frequency as u32))
+            .ok_or("#NUM! COUPDAYS: The date is out of range")?;
+        if previous <= settlement {
+            return Ok((next - previous).num_days() as f64);
+        }
+        next = previous;
     }
 }
 

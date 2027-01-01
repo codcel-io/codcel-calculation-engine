@@ -4,6 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
+use super::significant::times;
 use std::error::Error;
 
 /// Excel-compatible `FLOOR.MATH` that rounds a number down to the nearest integer or multiple.
@@ -30,13 +31,13 @@ pub fn codcel_floor_math(
     let significance = significance.abs();
     let result = if number >= 0.0 {
         // For non-negative numbers, always round down
-        (number / significance).floor() * significance
+        times(number, significance).floor() * significance
     } else if mode == 0 {
         // Mode 0: Round towards negative infinity
-        (number / significance).floor() * significance
+        times(number, significance).floor() * significance
     } else {
         // Mode 1: Round towards zero
-        (number / significance).ceil() * significance
+        times(number, significance).ceil() * significance
     };
 
     Ok(result)

@@ -5,7 +5,7 @@
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
 use crate::area::{is_several, map_args};
-use crate::excel_error::{chosen_cell, err_to_box, ExcelError};
+use crate::excel_error::{chosen_cell, coercion_error, err_to_box, ExcelError};
 use crate::lookup_and_reference::codcel_choose::codcel_choose;
 use crate::lookup_and_reference::codcel_h_lookup::h_lookup_in;
 use crate::lookup_and_reference::codcel_index::codcel_index;
@@ -14,6 +14,7 @@ use crate::lookup_and_reference::codcel_v_lookup::v_lookup_in;
 use crate::lookup_and_reference::codcel_x_lookup::codcel_x_lookup;
 use crate::lookup_and_reference::codcel_x_match::codcel_x_match;
 use crate::lookup_and_reference::lookup_match::{approximate_match, LookupMatcher};
+use crate::statistical_base::size_of;
 use crate::value::Value::VecValue;
 use crate::value::{FlatRef, Value};
 use crate::value_format::ValueFormat;
@@ -198,7 +199,7 @@ pub fn match_array_ref(
             match_array_ref(lookup_value, lookup_array, match_type.clone(), value_format)
         });
     }
-    let lookup_value = blank_as_zero(searched_value(lookup_value)?);
+    let lookup_value = blank_as_zero(searched_value(lookup_value, value_format)?);
     // Excel searches one row or one column, never a block.
     if let Value::AreaValue(rows) | Value::OptionAreaValue(Some(rows)) = lookup_array {
         if rows.len() > 1 && rows.iter().any(|row| row.len() > 1) {
@@ -216,6 +217,13 @@ pub fn match_array_ref(
     let cells: Vec<&Value> = match &lookup_array {
         FlatRef::Borrowed(cells) => cells.clone(),
         FlatRef::Owned(cells) => cells.iter().collect(),
+    };
+    let numbers;
+    let cells = if cells.iter().any(|cell| is_date(cell)) {
+        numbers = dates_as_numbers(cells.into_iter().cloned().collect(), value_format)?;
+        numbers.iter().collect()
+    } else {
+        cells
     };
     if cells.is_empty() {
         return Err("#N/A MATCH: Array cannot be empty".into());
@@ -235,11 +243,50 @@ pub fn match_array_ref(
 
 /// The one value a lookup looks for. An error is never found, even among the same errors: it is
 /// the result, whatever the lookup gives when nothing is found.
-fn searched_value(lookup_value: Value) -> Result<Value, Box<dyn Error + Send + Sync>> {
+fn searched_value(
+    lookup_value: Value,
+    value_format: &ValueFormat,
+) -> Result<Value, Box<dyn Error + Send + Sync>> {
     match lookup_value.into_single_value() {
         Value::Error(error) => Err(err_to_box(error)),
-        value => Ok(value),
+        value => date_as_number(value, value_format),
     }
+}
+
+/// Whether a cell is a date or time, which a lookup finds by its number.
+fn is_date(cell: &Value) -> bool {
+    matches!(
+        cell,
+        Value::ChronoDateTime(_)
+            | Value::Time(_)
+            | Value::OptionChronoDateTime(Some(_))
+            | Value::OptionTime(Some(_))
+    )
+}
+
+/// A date or time as its number, and any other value as it is.
+fn date_as_number(
+    cell: Value,
+    value_format: &ValueFormat,
+) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    if is_date(&cell) {
+        return Ok(Value::F64(cell.f64(value_format)?));
+    }
+    Ok(cell)
+}
+
+/// The cells that a lookup searches, with a date or time as its number.
+fn dates_as_numbers(
+    cells: Vec<Value>,
+    value_format: &ValueFormat,
+) -> Result<Vec<Value>, Box<dyn Error + Send + Sync>> {
+    if !cells.iter().any(is_date) {
+        return Ok(cells);
+    }
+    cells
+        .into_iter()
+        .map(|cell| date_as_number(cell, value_format))
+        .collect()
 }
 
 /// The value `MATCH`, `VLOOKUP`, `HLOOKUP` and `LOOKUP` look for: 0 for a blank one.
@@ -274,10 +321,13 @@ pub fn v_lookup_array(
     range_lookup: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let lookup_array = lookup_array.into_area_of_value()?;
+    let mut lookup_array = lookup_array.into_area_of_value()?;
+    for searched in lookup_array.iter_mut().filter_map(|row| row.first_mut()) {
+        *searched = date_as_number(std::mem::replace(searched, Value::None), value_format)?;
+    }
     let range_lookup = range_lookup.option_bool(value_format)?;
     let find = |lookup_value: Value, index: Value| {
-        let lookup_value = blank_as_zero(searched_value(lookup_value)?);
+        let lookup_value = blank_as_zero(searched_value(lookup_value, value_format)?);
         v_lookup_in(
             &lookup_value,
             &lookup_array,
@@ -357,15 +407,22 @@ pub fn lookup_array(
             )
         });
     }
-    let lookup_value = blank_as_zero(searched_value(lookup_value)?);
+    let lookup_value = blank_as_zero(searched_value(lookup_value, value_format)?);
     let result_vector = result_vector.option_vec_of_value()?;
     // Without results, a block is searched in its first column (or row) and gives its last one's.
     let is_block = matches!(&lookup_array, Value::AreaValue(rows)
         if rows.len() > 1 && rows.first().is_some_and(|row| row.len() > 1));
     if is_block && result_vector.is_none() {
-        return codcel_lookup_array(lookup_value, lookup_array.into_area_of_value()?);
+        let mut block = lookup_array.into_area_of_value()?;
+        if let Some(row) = block.first_mut() {
+            *row = dates_as_numbers(std::mem::take(row), value_format)?;
+        }
+        for cell in block.iter_mut().filter_map(|row| row.first_mut()) {
+            *cell = date_as_number(std::mem::replace(cell, Value::None), value_format)?;
+        }
+        return codcel_lookup_array(lookup_value, block);
     }
-    let lookup_array = lookup_array.into_flattened_vec_value()?;
+    let lookup_array = dates_as_numbers(lookup_array.into_flattened_vec_value()?, value_format)?;
     codcel_lookup(lookup_value, lookup_array, result_vector)
 }
 
@@ -392,10 +449,13 @@ pub fn h_lookup_array(
     range_lookup: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let lookup_array = lookup_array.into_area_of_value()?;
+    let mut lookup_array = lookup_array.into_area_of_value()?;
+    if let Some(searched) = lookup_array.first_mut() {
+        *searched = dates_as_numbers(std::mem::take(searched), value_format)?;
+    }
     let range_lookup = range_lookup.option_bool(value_format)?;
     let find = |lookup_value: Value, index: Value| {
-        let lookup_value = blank_as_zero(searched_value(lookup_value)?);
+        let lookup_value = blank_as_zero(searched_value(lookup_value, value_format)?);
         h_lookup_in(
             &lookup_value,
             &lookup_array,
@@ -446,12 +506,12 @@ pub fn x_lookup_array(
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let return_array = x_lookup_return_entries(&lookup_array, return_array)?;
-    let lookup_array = lookup_array.into_flattened_vec_value()?;
+    let lookup_array = dates_as_numbers(lookup_array.into_flattened_vec_value()?, value_format)?;
     let match_mode = match_mode.option_i32(value_format)?;
     let search_mode = search_mode.option_i32(value_format)?;
     let find = |lookup_value: Value, lookup_array, return_array, if_not_found: Value| {
         codcel_x_lookup(
-            searched_value(lookup_value)?,
+            searched_value(lookup_value, value_format)?,
             lookup_array,
             return_array,
             if_not_found.option_value()?,
@@ -542,8 +602,12 @@ pub fn x_match_array(
             )
         });
     }
-    let lookup_value = searched_value(lookup_value)?;
-    let lookup_array = lookup_array.into_flattened_vec_value()?;
+    let lookup_value = searched_value(lookup_value, value_format)?;
+    // MATCH finds nothing in a block.
+    if matches!(size_of(&lookup_array), Some((rows, columns)) if rows > 1 && columns > 1) {
+        return Err(err_to_box(ExcelError::Value));
+    }
+    let lookup_array = dates_as_numbers(lookup_array.into_flattened_vec_value()?, value_format)?;
     let match_mode = match_mode.option_i32(value_format)?;
     let search_mode = search_mode.option_i32(value_format)?;
 
@@ -555,9 +619,24 @@ pub fn x_match_array(
     )?))
 }
 
+/// Whether a value of FILTER's `include` keeps its row or column. An error in it, and a text that is
+/// not TRUE, FALSE or a number, is the error of the whole FILTER.
+fn is_included(
+    include: &Value,
+    value_format: &ValueFormat,
+) -> Result<bool, Box<dyn Error + Send + Sync>> {
+    if include.is_none() {
+        return Ok(false);
+    }
+    include
+        .bool(value_format)
+        .map_err(|_| coercion_error(include))
+}
+
 /// FILTER on a grid, keeping its shape as Excel does: an include row as wide as the grid keeps
 /// the columns where it is true (a row stays a row), and an include column as tall as the grid
-/// keeps the rows where it is true. `None` when the include fits neither way.
+/// keeps the rows where it is true. `None` for a list as long as a single
+/// row or column, and `#VALUE!` when the include fits neither way.
 fn filter_area(
     array: &Value,
     include: &Value,
@@ -567,12 +646,12 @@ fn filter_area(
     let mask_grid = include.clone().into_area_of_value()?;
     let rows = grid.len();
     let columns = grid.first().map_or(0, Vec::len);
-    let truthy = |v: &Value| v.bool(value_format).unwrap_or_default();
+    let truthy = |v: &Value| is_included(v, value_format);
     // One include per column: a single include row as wide as the grid (not also as tall, which
     // is the include column case below).
     let by_columns = mask_grid.len() == 1 && mask_grid[0].len() == columns && columns > 1;
     if by_columns {
-        let keep: Vec<bool> = mask_grid[0].iter().map(truthy).collect();
+        let keep: Vec<bool> = mask_grid[0].iter().map(truthy).collect::<Result<_, _>>()?;
         let result = grid
             .iter()
             .map(|row| {
@@ -587,13 +666,20 @@ fn filter_area(
     }
     // One include per row: an include column as tall as the grid.
     if mask_grid.len() == rows && mask_grid.iter().all(|r| r.len() == 1) {
-        let result = grid
-            .into_iter()
-            .zip(mask_grid.iter())
-            .filter(|(_, m)| truthy(&m[0]))
-            .map(|(row, _)| row)
-            .collect();
+        let mut result = Vec::new();
+        for (row, m) in grid.into_iter().zip(mask_grid.iter()) {
+            if truthy(&m[0])? {
+                result.push(row);
+            }
+        }
         return Ok(Some(result));
+    }
+    // A list has no direction, so one as long as a single row or column is for its cells.
+    let cells = |grid: &[Vec<Value>]| grid.iter().map(Vec::len).sum::<usize>();
+    let is_line = rows == 1 || columns == 1;
+    let is_list = |v: &Value| !matches!(v, Value::AreaValue(_) | Value::OptionAreaValue(_));
+    if !is_line || cells(&grid) != cells(&mask_grid) || !(is_list(array) || is_list(include)) {
+        return Err(err_to_box(ExcelError::Value));
     }
     Ok(None)
 }
@@ -625,6 +711,18 @@ pub fn filter_array(
     if_empty: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    // One condition is that of every cell: `FILTER(A1:A9,B1="all")`.
+    if !is_several(&include) {
+        // Only a single row or column: one condition is not for the rows of a block.
+        if matches!(size_of(&array), Some((rows, columns)) if rows > 1 && columns > 1) {
+            return Err(err_to_box(ExcelError::Value));
+        }
+        return if is_included(&include.into_single_value(), value_format)? {
+            Ok(array)
+        } else {
+            if_empty_or_no_match(if_empty)
+        };
+    }
     let is_area = |v: &Value| matches!(v, Value::AreaValue(_) | Value::OptionAreaValue(Some(_)));
     if is_area(&array) || is_area(&include) {
         if let Some(result) = filter_area(&array, &include, value_format)? {
@@ -638,11 +736,13 @@ pub fn filter_array(
     let array_elements = array.into_flattened_vec_value()?;
     let include_elements = include.into_flattened_vec_value()?;
 
+    if array_elements.len() != include_elements.len() {
+        return Err(err_to_box(ExcelError::Value));
+    }
+
     let mut results: Vec<Value> = Vec::new();
     for (elem, inc) in array_elements.into_iter().zip(include_elements) {
-        // Check if include value is truthy (non-zero number, true boolean, non-empty string)
-        let is_truthy: bool = inc.bool(value_format).unwrap_or_default();
-        if is_truthy {
+        if is_included(&inc, value_format)? {
             results.push(elem);
         }
     }
@@ -681,6 +781,63 @@ pub fn if_empty_or_no_match(if_empty: Value) -> Result<Value, Box<dyn Error + Se
 #[cfg(test)]
 mod filter_array_shape_tests {
     use super::*;
+
+    /// `DATE(1900,1,5)` is 5 and `TIME(12,0,0)` is 0.5, whichever of the two is a date.
+    #[test]
+    fn a_date_or_time_is_found_by_its_number() {
+        let format = ValueFormat::default();
+        let one = || Value::I32(1);
+        let date = |day: i32| {
+            crate::date_time_base::date(Value::I32(1900), one(), Value::I32(day), &format).unwrap()
+        };
+        let noon =
+            crate::date_time_base::time(Value::I32(12), Value::I32(0), Value::I32(0), &format);
+        let numbers = || Value::VecValue(vec![Value::I32(2), Value::I32(5), Value::I32(8)]);
+        let exact = || Value::Bool(false);
+        let found = match_array(date(5), numbers(), Value::I32(0), &format).unwrap();
+        assert_eq!(found, Value::I32(2));
+        let found = match_array(
+            Value::I32(5),
+            Value::VecValue(vec![date(2), date(5)]),
+            Value::I32(0),
+            &format,
+        );
+        assert_eq!(found.unwrap(), Value::I32(2));
+        let times = Value::VecValue(vec![Value::F64(0.25), Value::F64(0.5)]);
+        let found = x_match_array(noon.unwrap(), times, Value::None, Value::None, &format);
+        assert_eq!(found.unwrap(), Value::I32(2));
+        let block = || {
+            Value::AreaValue(vec![
+                vec![date(2), Value::I32(3)],
+                vec![date(5), Value::I32(7)],
+            ])
+        };
+        let found = v_lookup_array(Value::I32(5), block(), Value::I32(2), exact(), &format);
+        assert_eq!(found.unwrap(), Value::I32(7));
+        let found = lookup_array(Value::I32(6), block(), Value::None, &format);
+        assert_eq!(found.unwrap(), Value::I32(7));
+    }
+
+    /// One condition is for every cell of a row or column, and for no block.
+    #[test]
+    fn one_condition_keeps_or_drops_a_whole_list() {
+        let format = ValueFormat::default();
+        let list = || Value::VecValue(vec![Value::I32(1), Value::I32(2)]);
+        let keep = |array, condition| {
+            filter_array(
+                array,
+                Value::Bool(condition),
+                filter_without_if_empty(),
+                &format,
+            )
+        };
+        assert_eq!(keep(list(), true).unwrap(), list());
+        let error = keep(list(), false).unwrap_err();
+        assert_eq!(ExcelError::from_err(error.as_ref()), ExcelError::Calc);
+        let block = Value::AreaValue(vec![vec![Value::I32(1); 2]; 2]);
+        let error = keep(block, true).unwrap_err();
+        assert_eq!(ExcelError::from_err(error.as_ref()), ExcelError::Value);
+    }
 
     #[test]
     fn an_error_looked_for_is_the_result() {

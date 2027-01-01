@@ -4,7 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
-use nalgebra::{DMatrix, DVector};
+use crate::statistical::codcel_trend::codcel_trend_of_several;
 use std::error::Error;
 
 /// Excel-compatible `GROWTH` that calculates predicted exponential growth using existing data.
@@ -62,61 +62,33 @@ pub fn codcel_growth(
         None => x_values.clone(),
     };
 
-    // Take natural log of y values
-    let ln_y: Vec<f64> = known_y
-        .iter()
-        .map(|&y| {
-            if y <= 0.0 {
-                return Err(
-                    "#NUM! GROWTH: All y values must be positive for logarithmic regression".into(),
-                );
-            }
-            Ok(crate::portable_math::ln(y))
-        })
-        .collect::<Result<Vec<f64>, Box<dyn Error + Send + Sync>>>()?;
+    let one_each = |values: Vec<f64>| values.into_iter().map(|x| vec![x]).collect::<Vec<_>>();
+    codcel_growth_of_several(
+        known_y,
+        one_each(x_values),
+        one_each(new_x_values),
+        const_b.unwrap_or(true),
+    )
+}
 
-    // Create matrices for linear regression
-    let n = x_values.len();
-    let mut x_matrix = if const_b.unwrap_or(true) {
-        DMatrix::from_element(n, 2, 1.0)
-    } else {
-        DMatrix::from_element(n, 1, 1.0)
-    };
-
-    // Fill in x values
-    if const_b.unwrap_or(true) {
-        for i in 0..n {
-            x_matrix[(i, 1)] = x_values[i];
-        }
-    } else {
-        for i in 0..n {
-            x_matrix[(i, 0)] = x_values[i];
-        }
+/// [`codcel_growth`] with any number of variables: each row of `known_x` and `new_x` is one
+/// observation, with a value for each variable. As Excel defines it, this is TREND of ln(y),
+/// exponentiated.
+pub fn codcel_growth_of_several(
+    known_y: Vec<f64>,
+    known_x: Vec<Vec<f64>>,
+    new_x: Vec<Vec<f64>>,
+    const_b: bool,
+) -> Result<Vec<f64>, Box<dyn Error + Send + Sync>> {
+    if known_y.iter().any(|&y| y <= 0.0) {
+        return Err(
+            "#NUM! GROWTH: All y values must be positive for logarithmic regression".into(),
+        );
     }
-
-    let y_vector = DVector::from_vec(ln_y);
-
-    // Calculate coefficients using least squares method
-    let coefficients = (x_matrix.transpose() * &x_matrix)
-        .try_inverse()
-        .ok_or("Matrix inverse calculation failed")?
-        * x_matrix.transpose()
-        * y_vector;
-
-    // Calculate predicted values for all new_x values
-    let predicted_values = new_x_values
-        .iter()
-        .map(|&x| {
-            let predicted = if const_b.unwrap_or(true) {
-                coefficients[0] + coefficients[1] * x
-            } else {
-                coefficients[0] * x
-            };
-            crate::portable_math::exp(predicted)
-        })
-        .collect();
-
-    Ok(predicted_values)
+    let ln_y = known_y.into_iter().map(crate::portable_math::ln).collect();
+    let line = codcel_trend_of_several(ln_y, known_x, new_x, const_b)
+        .map_err(|e| e.to_string().replacen("TREND", "GROWTH", 1))?;
+    Ok(line.into_iter().map(crate::portable_math::exp).collect())
 }
 
 #[cfg(test)]

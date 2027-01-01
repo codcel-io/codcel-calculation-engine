@@ -6,7 +6,7 @@
 
 use crate::area::{is_several, map_args};
 use crate::codcel_information;
-use crate::excel_error::{coercion_error, is_error, ExcelError};
+use crate::excel_error::{coercion_error, error_type as excel_error, is_error, ExcelError};
 use crate::information::codcel_cell::codcel_cell;
 use crate::lookup_and_reference::codcel_address::codcel_address;
 use crate::lookup_and_reference::codcel_areas::codcel_areas;
@@ -81,10 +81,10 @@ pub fn sort_by(
         let cells: Vec<Value> = cells.into_iter().flatten().collect();
         let fits_columns = is_one_row && cells.len() == columns;
         let sorts_rows = cells.len() == rows && (is_list || !fits_columns);
-        if !sorts_rows && !fits_columns
-            || *by_rows.get_or_insert(sorts_rows) != sorts_rows
-        {
-            return Err(wrong("the cells to sort by must match the size of the array."));
+        if !sorts_rows && !fits_columns || *by_rows.get_or_insert(sorts_rows) != sorts_rows {
+            return Err(wrong(
+                "the cells to sort by must match the size of the array.",
+            ));
         }
         keys.push((cells, descending));
     }
@@ -128,8 +128,10 @@ fn sort_order(a: &Value, b: &Value, descending: bool) -> Ordering {
         (false, true) => return Ordering::Less,
         (false, false) => {}
     }
+    // Errors come after everything else, in the order of their ERROR.TYPE.
+    let error = |cell| excel_error(cell).map_or(0.0, |error| error.to_type_code());
     let order = if is_error(a) || is_error(b) {
-        is_error(a).cmp(&is_error(b))
+        error(a).total_cmp(&error(b))
     } else {
         lookup_order(a, b).unwrap_or(Ordering::Equal)
     };
@@ -152,14 +154,8 @@ pub fn sort(
     // Determine if the 'by_col' parameter is set to true
     let by_col = by_col.option_bool(format)?.unwrap_or_default();
 
-    // Determine the sorting index (default to 0 if not provided or invalid)
-    let sort_index: usize = if let Some(sort) = sort_index.option_i32(format)? {
-        sort as usize - 1 // It is necessary to subtract 1 from the index
-    } else {
-        0
-    };
-
-    let descending = sort_order.option_i32(format)?.unwrap_or(1) == -1;
+    let keys: Vec<Value> = sort_index.into_area_of_value()?.concat();
+    let orders: Vec<Value> = sort_order.into_area_of_value()?.concat();
 
     // Transpose the matrix if by_col is true
     let transposed_values = if by_col {
@@ -168,8 +164,28 @@ pub fn sort(
         values
     };
 
+    let columns = transposed_values.first().map_or(0, Vec::len);
+    // One order is that of every key.
+    if orders.len() != 1 && orders.len() != keys.len() {
+        return Err("#VALUE! SORT: there must be one sort_order for each sort_index".into());
+    }
+    let keys = keys
+        .into_iter()
+        .enumerate()
+        .map(|(position, key)| {
+            let index = key.option_i32(format)?.unwrap_or(1);
+            let order = orders.get(position).or(orders.first()).cloned();
+            let order = order.unwrap_or(Value::None).option_i32(format)?;
+            let descending = is_descending("SORT", order.unwrap_or(1))?;
+            match usize::try_from(index) {
+                Ok(index) if (1..=columns.max(1)).contains(&index) => Ok((index - 1, descending)),
+                _ => Err("#VALUE! SORT: sort_index is not a row or column of the array".into()),
+            }
+        })
+        .collect::<Result<Vec<_>, Box<dyn Error + Send + Sync>>>()?;
+
     // Create a new sorted matrix
-    let sorted_values = sort_row(transposed_values, sort_index, descending);
+    let sorted_values = sort_rows(transposed_values, &keys);
 
     // Transpose back if by_col is true to restore original structure
     let final_values = if by_col {
@@ -180,6 +196,15 @@ pub fn sort(
 
     // Return as AreaValue in the same format (rows/columns) as input
     Ok(Value::AreaValue(final_values))
+}
+
+/// The order that SORT takes: 1 is ascending and -1 descending.
+fn is_descending(function: &str, order: i32) -> Result<bool, Box<dyn Error + Send + Sync>> {
+    match order {
+        1 => Ok(false),
+        -1 => Ok(true),
+        _ => Err(format!("#VALUE! {function}: The sort order must be 1 or -1").into()),
+    }
 }
 
 // Helper function to transpose a 2D vector of owned values
@@ -242,6 +267,9 @@ pub fn unique(
         }
     }
 
+    if unique_rows.is_empty() && !keys.is_empty() {
+        return Err("#CALC! UNIQUE: No value is there only once".into());
+    }
     Ok(Value::AreaValue(if unique_rows.is_empty() {
         Vec::new()
     } else if is_list {
@@ -254,7 +282,7 @@ pub fn unique(
 }
 
 /// A cell as `unique` compares it.
-fn caseless(value: &Value) -> Value {
+pub(crate) fn caseless(value: &Value) -> Value {
     match value {
         Value::String(text) | Value::OptionString(Some(text)) => Value::String(text.to_lowercase()),
         other => other.clone(),
@@ -370,12 +398,18 @@ pub fn address(
     sheet_text: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let row_num = row_num.i32(value_format)?;
-    let col_num = col_num.i32(value_format)?;
-    let abs_num = abs_num.option_i32(value_format)?;
-    let a1 = a1.option_bool(value_format)?;
-    let sheet_text = sheet_text.option_string(value_format)?;
-    codcel_address(row_num, col_num, abs_num, a1, sheet_text)
+    // A list or area gives the address for each cell, not for its first.
+    crate::area::map_args(
+        [row_num, col_num, abs_num, a1, sheet_text],
+        |[row_num, col_num, abs_num, a1, sheet_text]| {
+            let row_num = row_num.i32(value_format)?;
+            let col_num = col_num.i32(value_format)?;
+            let abs_num = abs_num.option_i32(value_format)?;
+            let a1 = a1.option_bool(value_format)?;
+            let sheet_text = sheet_text.option_string(value_format)?;
+            codcel_address(row_num, col_num, abs_num, a1, sheet_text)
+        },
+    )
 }
 
 pub fn cell(
@@ -528,9 +562,7 @@ fn stack_arguments(values: Value) -> Result<Vec<Vec<Vec<Value>>>, Box<dyn Error 
 /// Returns a `Value::AreaValue` containing the combined array.
 ///
 /// # Errors
-/// Returns an error when no arrays are supplied, when any array is empty, or
-/// when the arrays do not all have the same number of rows. Note that Excel
-/// pads ragged input with `#N/A`; Codcel returns an error instead.
+/// Returns an error when no arrays are supplied or when any array is empty.
 pub fn h_stack(
     values: Value,
     _value_format: &ValueFormat,
@@ -549,9 +581,7 @@ pub fn h_stack(
 /// Returns a `Value::AreaValue` containing the combined array.
 ///
 /// # Errors
-/// Returns an error when no arrays are supplied, when any array is empty, or
-/// when the arrays do not all have the same number of columns. Note that Excel
-/// pads ragged input with `#N/A`; Codcel returns an error instead.
+/// Returns an error when no arrays are supplied or when any array is empty.
 pub fn v_stack(
     values: Value,
     _value_format: &ValueFormat,
@@ -618,9 +648,22 @@ pub fn array_cells(
     let lines = top..top + rows;
     let across_lines = left..left + columns;
     Ok(Value::AreaValue(match order.i32(value_format)? {
-        1 => vec![across_lines.flat_map(|column| lines.clone().map(move |row| (row, column))).map(|(row, column)| cell(row, column)).collect()],
-        2 => vec![lines.flat_map(|row| across_lines.clone().map(move |column| (row, column))).map(|(row, column)| cell(row, column)).collect()],
-        _ => lines.map(|row| across_lines.clone().map(|column| cell(row, column)).collect()).collect(),
+        1 => vec![across_lines
+            .flat_map(|column| lines.clone().map(move |row| (row, column)))
+            .map(|(row, column)| cell(row, column))
+            .collect()],
+        2 => vec![lines
+            .flat_map(|row| across_lines.clone().map(move |column| (row, column)))
+            .map(|(row, column)| cell(row, column))
+            .collect()],
+        _ => lines
+            .map(|row| {
+                across_lines
+                    .clone()
+                    .map(|column| cell(row, column))
+                    .collect()
+            })
+            .collect(),
     }))
 }
 
@@ -689,8 +732,18 @@ pub fn excel_mod(
         for value in row.iter() {
             let number = value.f64(value_format).map_err(|_| coercion_error(value))?;
 
-            // Excel MOD: n - d * INT(n/d) where INT = floor
-            let result = number - divisor * (number / divisor).floor();
+            // Excel gives up on a quotient this large.
+            if (number / divisor).abs() >= 1.1259e12 {
+                return Err("#NUM! MOD: The number is too large for the divisor".into());
+            }
+            // The exact remainder, with the sign of the divisor: MOD(5.5, 0.1) is
+            // 0.0999999999999997, as 0.1 is stored as a little more.
+            let remainder = number % divisor;
+            let result = if remainder != 0.0 && (remainder < 0.0) != (divisor < 0.0) {
+                remainder + divisor
+            } else {
+                remainder + 0.0
+            };
 
             // Add the processed result to the result row
             result_row.push(Value::F64(result));
@@ -783,21 +836,33 @@ pub fn lenb(
     Ok(Value::AreaValue(result))
 }
 
-// Function to create a sorted copy of a vector of values based on sort_index
-fn sort_row(area: Vec<Vec<Value>>, sort_index: usize, descending: bool) -> Vec<Vec<Value>> {
-    let (valid_rows, invalid_rows): (Vec<_>, Vec<_>) =
-        area.into_iter().partition(|row| row.len() > sort_index);
+/// The rows of `area` in the order of `keys`: the position of a column, and whether it is
+/// descending. Rows that are equal in a key are in the order of the next one.
+fn sort_rows(area: Vec<Vec<Value>>, keys: &[(usize, bool)]) -> Vec<Vec<Value>> {
+    let (valid_rows, invalid_rows): (Vec<_>, Vec<_>) = area
+        .into_iter()
+        .partition(|row| keys.iter().all(|(index, _)| row.len() > *index));
 
     // Text is sorted ignoring case: each key is lowercased once, not on every comparison. The sort
-    // is stable, so rows with the same key keep their order.
-    let mut keyed: Vec<(Value, Vec<Value>)> = valid_rows
+    // is stable, so rows with the same keys keep their order.
+    let mut keyed: Vec<(Vec<Value>, Vec<Value>)> = valid_rows
         .into_iter()
-        .map(|row| (caseless(&row[sort_index]), row))
+        .map(|row| {
+            let cells = keys.iter().map(|(index, _)| caseless(&row[*index]));
+            (cells.collect(), row)
+        })
         .collect();
-    keyed.sort_by(|(a, _), (b, _)| match (a, b) {
-        (Value::String(a), Value::String(b)) if descending => b.cmp(a),
-        (Value::String(a), Value::String(b)) => a.cmp(b),
-        _ => sort_order(a, b, descending),
+    keyed.sort_by(|(a, _), (b, _)| {
+        a.iter()
+            .zip(b)
+            .zip(keys)
+            .map(|((a, b), (_, descending))| match (a, b) {
+                (Value::String(a), Value::String(b)) if *descending => b.cmp(a),
+                (Value::String(a), Value::String(b)) => a.cmp(b),
+                _ => sort_order(a, b, *descending),
+            })
+            .find(|order| order.is_ne())
+            .unwrap_or(Ordering::Equal)
     });
     let mut valid_rows: Vec<Vec<Value>> = keyed.into_iter().map(|(_, row)| row).collect();
 
@@ -891,10 +956,11 @@ mod tests {
     }
 
     #[test]
-    fn h_stack_ragged_envelope_errors() {
+    fn h_stack_ragged_envelope_is_filled() {
         let envelope = Value::VecValue(vec![column_area(&[1, 2, 3]), column_area(&[4, 5])]);
-        let err = h_stack(envelope, &create_value_format()).unwrap_err();
-        assert!(err.to_string().contains("same number of rows"));
+        let result = area(h_stack(envelope, &create_value_format()).unwrap());
+        assert_eq!(result.len(), 3);
+        assert!(matches!(result[2][1], Value::Error(ExcelError::Na)));
     }
 
     #[test]
@@ -938,13 +1004,14 @@ mod tests {
     }
 
     #[test]
-    fn v_stack_ragged_envelope_errors() {
+    fn v_stack_ragged_envelope_is_filled() {
         let envelope = Value::VecValue(vec![
             Value::AreaValue(vec![vec![Value::I32(1), Value::I32(2)]]),
             Value::AreaValue(vec![vec![Value::I32(3)]]),
         ]);
-        let err = v_stack(envelope, &create_value_format()).unwrap_err();
-        assert!(err.to_string().contains("same number of columns"));
+        let result = area(v_stack(envelope, &create_value_format()).unwrap());
+        assert_eq!(result.len(), 2);
+        assert!(matches!(result[1][1], Value::Error(ExcelError::Na)));
     }
 
     fn strings(values: &[&str]) -> Vec<Value> {
@@ -963,7 +1030,12 @@ mod tests {
     #[test]
     fn sort_puts_blanks_last_and_numbers_before_text() {
         let format = create_value_format();
-        let cells = [Value::None, Value::I32(2), strings(&["a"]).remove(0), Value::F64(1.5)];
+        let cells = [
+            Value::None,
+            Value::I32(2),
+            strings(&["a"]).remove(0),
+            Value::F64(1.5),
+        ];
         let column = Value::AreaValue(cells.into_iter().map(|cell| vec![cell]).collect());
         let sorted = |order: i32| {
             let order = Value::I32(order);
@@ -971,7 +1043,10 @@ mod tests {
             area(rows).concat()
         };
         let (number, text) = (Value::F64(1.5), strings(&["a"]).remove(0));
-        assert_eq!(sorted(1), [number.clone(), Value::I32(2), text.clone(), Value::None]);
+        assert_eq!(
+            sorted(1),
+            [number.clone(), Value::I32(2), text.clone(), Value::None]
+        );
         assert_eq!(sorted(-1), [text, Value::I32(2), number, Value::None]);
     }
 
@@ -1034,6 +1109,35 @@ mod tests {
     }
 
     #[test]
+    fn sort_takes_several_keys_each_with_its_order() {
+        let list = |numbers: &[i32]| {
+            Value::AreaValue(vec![numbers.iter().map(|n| Value::I32(*n)).collect()])
+        };
+        let rows = || {
+            Value::AreaValue(vec![
+                vec![Value::I32(1), Value::I32(5)],
+                vec![Value::I32(2), Value::I32(7)],
+                vec![Value::I32(1), Value::I32(9)],
+            ])
+        };
+        let format = create_value_format();
+        let sorted = |keys: &[i32], orders: &[i32]| {
+            let result = sort(rows(), list(keys), list(orders), Value::None, &format);
+            result.map(|value| area(value).iter().map(|row| i(&row[1])).collect::<Vec<_>>())
+        };
+        assert_eq!(sorted(&[1, 2], &[1, -1]).unwrap(), [9, 5, 7]);
+        // One order is that of every key.
+        assert_eq!(sorted(&[1, 2], &[-1]).unwrap(), [7, 9, 5]);
+        for (keys, orders) in [
+            (&[1, 2, 1][..], &[1, 1][..]),
+            (&[1, 2], &[1, 0]),
+            (&[1, 9], &[1]),
+        ] {
+            assert!(sorted(keys, orders).is_err(), "{keys:?} {orders:?}");
+        }
+    }
+
+    #[test]
     fn sort_by_orders_text_keys_ignoring_case() {
         let values = Value::AreaValue(vec![strings(&["one", "two", "three"])]);
         let keys = Value::AreaValue(vec![strings(&["MG", "Mazda", "audi"])]);
@@ -1061,7 +1165,11 @@ mod tests {
             let rows = column(strings(&["text", "blank", "number", "error", "true"]));
             let format = create_value_format();
             let sorted = area(sort_by(rows, vec![(keys(), Value::I32(order))], &format).unwrap());
-            sorted.concat().iter().flat_map(|cell| texts(std::slice::from_ref(cell))).collect::<Vec<_>>()
+            sorted
+                .concat()
+                .iter()
+                .flat_map(|cell| texts(std::slice::from_ref(cell)))
+                .collect::<Vec<_>>()
         };
         assert_eq!(sorted(1), ["number", "text", "true", "error", "blank"]);
         assert_eq!(sorted(-1), ["error", "true", "text", "number", "blank"]);
@@ -1069,9 +1177,7 @@ mod tests {
 
     #[test]
     fn sort_by_a_row_sorts_the_columns_and_by_a_column_the_rows() {
-        let square = || {
-            Value::AreaValue(vec![strings(&["b", "a"]), strings(&["d", "c"])])
-        };
+        let square = || Value::AreaValue(vec![strings(&["b", "a"]), strings(&["d", "c"])]);
         let row = Value::AreaValue(vec![vec![Value::I32(2), Value::I32(1)]]);
         let format = create_value_format();
         let sorted = area(sort_by(square(), vec![(row, Value::None)], &format).unwrap());
@@ -1162,13 +1268,30 @@ mod unique_tests {
         let number = |n: i32| Value::F64(f64::from(n));
         let get = |array: &Value, at: [i32; 4], fixed: bool, across: bool| {
             let [row, column, rows, columns] = at.map(Value::I32);
-            array_cells(array.clone(), row, column, rows, columns, Value::Bool(fixed), Value::Bool(across), Value::I32(0), &format).unwrap()
+            array_cells(
+                array.clone(),
+                row,
+                column,
+                rows,
+                columns,
+                Value::Bool(fixed),
+                Value::Bool(across),
+                Value::I32(0),
+                &format,
+            )
+            .unwrap()
         };
-        let grid = Value::AreaValue(vec![vec![number(1), number(2)], vec![number(3), Value::None]]);
+        let grid = Value::AreaValue(vec![
+            vec![number(1), number(2)],
+            vec![number(3), Value::None],
+        ]);
         assert_eq!(get(&grid, [2, 1, 1, 1], true, false), number(3));
         // A blank cell is 0. Past the end is #N/A, or blank for a dynamic array.
         assert_eq!(get(&grid, [2, 2, 1, 1], true, false), number(0));
-        assert_eq!(get(&grid, [3, 1, 1, 1], true, false), Value::Error(ExcelError::Na));
+        assert_eq!(
+            get(&grid, [3, 1, 1, 1], true, false),
+            Value::Error(ExcelError::Na)
+        );
         assert_eq!(get(&grid, [3, 1, 1, 1], false, false), Value::None);
         assert_eq!(
             get(&grid, [1, 1, 3, 1], false, false),
@@ -1179,16 +1302,36 @@ mod unique_tests {
         assert_eq!(get(&number(7), [2, 1, 1, 1], false, false), Value::None);
         let row = Value::AreaValue(vec![vec![number(1), number(2)]]);
         assert_eq!(get(&row, [3, 2, 1, 1], true, false), number(2));
-        assert_eq!(get(&row, [1, 1, 2, 2], true, false), Value::AreaValue(vec![vec![number(1), number(2)]; 2]));
+        assert_eq!(
+            get(&row, [1, 1, 2, 2], true, false),
+            Value::AreaValue(vec![vec![number(1), number(2)]; 2])
+        );
         assert_eq!(get(&row, [2, 1, 1, 1], false, false), Value::None);
         // For a function that takes a list: by column, or by row.
         let in_order = |order: i32| {
             let [one, two] = [1, 2].map(Value::I32);
             let no = Value::Bool(false);
-            array_cells(grid.clone(), one.clone(), one, two.clone(), two, no.clone(), no, Value::I32(order), &format).unwrap()
+            array_cells(
+                grid.clone(),
+                one.clone(),
+                one,
+                two.clone(),
+                two,
+                no.clone(),
+                no,
+                Value::I32(order),
+                &format,
+            )
+            .unwrap()
         };
-        assert_eq!(in_order(1), Value::AreaValue(vec![vec![number(1), number(3), number(2), number(0)]]));
-        assert_eq!(in_order(2), Value::AreaValue(vec![vec![number(1), number(2), number(3), number(0)]]));
+        assert_eq!(
+            in_order(1),
+            Value::AreaValue(vec![vec![number(1), number(3), number(2), number(0)]])
+        );
+        assert_eq!(
+            in_order(2),
+            Value::AreaValue(vec![vec![number(1), number(2), number(3), number(0)]])
+        );
         // A list goes the way of the cells.
         let list = Value::VecValue(vec![number(1), number(2)]);
         assert_eq!(get(&list, [2, 1, 1, 1], true, false), number(2));

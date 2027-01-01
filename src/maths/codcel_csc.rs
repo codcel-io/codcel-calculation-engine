@@ -4,6 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
+use crate::maths::check_values::check_angle;
 use std::error::Error;
 
 /// Excel-compatible `CSC` that returns the cosecant of an angle.
@@ -11,6 +12,7 @@ use std::error::Error;
 ///
 /// Returns the cosecant (1/sin) or an error when sin(angle) is zero.
 pub fn codcel_csc(angle_in_radians: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
+    check_angle("CSC", angle_in_radians)?;
     let sine = crate::portable_math::sin(angle_in_radians);
     if sine == 0.0 {
         return Err("#DIV/0! CSC is undefined when sine of the angle is exactly zero".into());

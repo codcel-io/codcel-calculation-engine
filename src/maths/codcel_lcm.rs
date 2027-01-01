@@ -7,20 +7,23 @@
 use crate::maths::codcel_gcd::gcd;
 use std::error::Error;
 
+/// The largest whole number of which a cell holds every digit.
+const LARGEST: f64 = 9_007_199_254_740_991.0;
+
 /// Excel-compatible `LCM` that returns the least common multiple of one or more numbers.
 /// - `numbers`: a list of numbers to find the LCM for (decimals are truncated).
 ///
 /// Returns the least common multiple or an error for empty list, zeros, or overflow.
-pub fn codcel_lcm(numbers: Vec<f64>) -> Result<i32, Box<dyn Error + Send + Sync>> {
+pub fn codcel_lcm(numbers: Vec<f64>) -> Result<i64, Box<dyn Error + Send + Sync>> {
     // Handle empty input
     if numbers.is_empty() {
         return Err("LCM: Cannot calculate LCM of an empty list".into());
     }
 
-    // Convert f64 to i32 (truncate decimal parts as Excel does)
+    // Convert f64 to i64 (truncate decimal parts as Excel does)
     let mut integers = Vec::with_capacity(numbers.len());
     for &num in &numbers {
-        // Handle values that can't be converted to i32
+        // Handle values that can't be converted to i64
         if !num.is_finite() {
             return Err("LCM: Cannot calculate LCM with non-finite values".into());
         }
@@ -30,12 +33,12 @@ pub fn codcel_lcm(numbers: Vec<f64>) -> Result<i32, Box<dyn Error + Send + Sync>
             return Err(format!("#NUM! LCM: {num} is negative").into());
         }
 
-        if num.abs() > i32::MAX as f64 {
-            return Err("#NUM! LCM: Input value too large for i32 representation".into());
+        if num.abs() > LARGEST {
+            return Err("#NUM! LCM: A number is too large".into());
         }
 
         // Truncate to integer as Excel does
-        let int_val = num.trunc() as i32;
+        let int_val = num.trunc() as i64;
 
         // Excel: LCM with a 0 among the numbers is 0.
         if int_val == 0 {
@@ -46,7 +49,7 @@ pub fn codcel_lcm(numbers: Vec<f64>) -> Result<i32, Box<dyn Error + Send + Sync>
     }
 
     // Take absolute values since LCM works with positive numbers
-    let integers: Vec<i32> = integers.iter().map(|&n| n.abs()).collect();
+    let integers: Vec<i64> = integers.iter().map(|&n| n.abs()).collect();
 
     // Calculate the LCM
     let mut result = 1;
@@ -54,7 +57,7 @@ pub fn codcel_lcm(numbers: Vec<f64>) -> Result<i32, Box<dyn Error + Send + Sync>
         result = lcm(result, num);
 
         // Check for potential overflow
-        if result <= 0 {
+        if result as f64 > LARGEST {
             return Err("#NUM! LCM: Calculation resulted in integer overflow".into());
         }
     }
@@ -63,13 +66,13 @@ pub fn codcel_lcm(numbers: Vec<f64>) -> Result<i32, Box<dyn Error + Send + Sync>
 }
 
 /// Calculates the Least Common Multiple (LCM) of two numbers
-fn lcm(a: i32, b: i32) -> i32 {
+fn lcm(a: i64, b: i64) -> i64 {
     if a == 0 || b == 0 {
         0
     } else {
         let gcd_value = gcd(a, b);
         // Use checked multiplication to handle potential overflow
-        (a / gcd_value).checked_mul(b).unwrap_or(i32::MAX)
+        (a / gcd_value).saturating_mul(b)
     }
 }
 
@@ -148,12 +151,16 @@ mod tests {
         // =LCM(1071; 462) in German format
         let result = codcel_lcm(vec![1071.0, 462.0]).unwrap();
         assert_eq!(result, 23562);
+        assert_eq!(
+            codcel_lcm(vec![100000.0, 1000003.0]).unwrap(),
+            100_000_300_000
+        );
     }
 
     #[test]
     fn failing_input_gives_the_excel_error_kind() {
         use crate::excel_error::ExcelError;
-        let err = codcel_lcm(vec![1e10]).unwrap_err();
+        let err = codcel_lcm(vec![1e16]).unwrap_err();
         assert_eq!(ExcelError::from_err(err.as_ref()), ExcelError::Num, "{err}");
     }
 }

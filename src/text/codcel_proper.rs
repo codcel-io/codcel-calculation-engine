@@ -34,7 +34,12 @@ pub fn codcel_proper<S: AsRef<str>>(text: S) -> Result<String, Box<dyn Error + S
         // digit: "123main" gives "123Main") starts a word.
         if first_char.is_alphabetic() {
             if capitalize_next {
-                result.extend(first_char.to_uppercase());
+                // A letter whose upper case is several (`ß`) stays as it is.
+                let mut upper = first_char.to_uppercase();
+                result.push(match (upper.next(), upper.next()) {
+                    (Some(upper), None) => upper,
+                    _ => first_char,
+                });
             } else {
                 result.extend(first_char.to_lowercase());
             }

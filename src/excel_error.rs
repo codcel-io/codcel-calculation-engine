@@ -285,11 +285,17 @@ pub fn replace_errors(value: Value, replacement: &Value, only_na: bool) -> Value
     }
     // A cell past the end of `value` is `#N/A`, and replaced as such.
     for row in &mut rows {
-        row.resize(row.len().max(replacement_width), Value::Error(ExcelError::Na));
+        row.resize(
+            row.len().max(replacement_width),
+            Value::Error(ExcelError::Na),
+        );
     }
     let width = rows.first().map_or(0, Vec::len);
     if !is_list && rows.len() < replacements.len() {
-        rows.resize(replacements.len(), vec![Value::Error(ExcelError::Na); width]);
+        rows.resize(
+            replacements.len(),
+            vec![Value::Error(ExcelError::Na); width],
+        );
     }
     let mut rows: Vec<Vec<Value>> = rows
         .into_iter()
@@ -542,7 +548,11 @@ mod replace_errors_tests {
         );
         // =IFERROR(A1:A2,{10;20;30})
         assert_eq!(
-            replace_errors(number(&[&[1], &[3]]), &number(&[&[10], &[20], &[30]]), false),
+            replace_errors(
+                number(&[&[1], &[3]]),
+                &number(&[&[10], &[20], &[30]]),
+                false
+            ),
             number(&[&[1], &[3], &[30]]),
         );
         // =IFERROR(5,{10;20}) is 5

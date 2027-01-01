@@ -572,7 +572,9 @@ impl Input {
             Some(Value::None | Value::OptionAreaValue(None) | Value::OptionVecValue(None)) => None,
             Some(value) => (row == 0 && column == 0).then_some(value),
             None => {
-                return Err(format!("{} does not exist on {}", name, self.input_struct_name).into());
+                return Err(
+                    format!("{} does not exist on {}", name, self.input_struct_name).into(),
+                );
             }
         };
         Ok(cell.cloned().unwrap_or(Value::None))
@@ -667,7 +669,10 @@ mod live_cells_tests {
         // Both kinds of clone read them too.
         for input in [&input, &input.clone(), &input.clone_sharing_caches()] {
             assert_eq!(input.live_cell("Data", 3, 1).unwrap(), Value::F64(3.0));
-            assert_eq!(input.written_cell("Data", 1, 1).unwrap(), Some(Value::F64(1.0)));
+            assert_eq!(
+                input.written_cell("Data", 1, 1).unwrap(),
+                Some(Value::F64(1.0))
+            );
             assert_eq!(input.written_cell("Data", 2, 1).unwrap(), None);
         }
         drop(cells);

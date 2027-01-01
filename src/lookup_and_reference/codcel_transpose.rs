@@ -23,8 +23,8 @@ pub fn codcel_transpose(array: Vec<Vec<Value>>) -> Result<Value, Box<dyn Error +
 
     for row in array {
         for (col_idx, value) in row.into_iter().enumerate() {
-            // A blank cell is 0, as Excel shows it in an array result.
-            transposed[col_idx].push(crate::lookup_and_reference::codcel_tocol::kept(&value));
+            // A blank cell stays blank: `=COUNT(TRANSPOSE(A1:A3))` does not count it.
+            transposed[col_idx].push(value);
         }
     }
 

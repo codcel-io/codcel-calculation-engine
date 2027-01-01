@@ -7,10 +7,10 @@
 use crate::area::{is_several, map_args};
 use crate::arithmetic_base::float;
 use crate::date_and_time::{
+    calendar_day::{week_of_year, CalendarDay},
     codcel_date::{codcel_date, date_number},
     codcel_date_dif::date_dif_of,
-    codcel_date_value::codcel_date_value,
-    calendar_day::{week_of_year, CalendarDay},
+    codcel_date_value::codcel_date_value_in,
     codcel_days_360::days_360_between,
     codcel_e_date::codcel_e_date,
     codcel_eo_month::codcel_eo_month,
@@ -371,6 +371,17 @@ fn working_date(
     )
 }
 
+/// The days of WORKDAY, rounded down: -0.5 is the working day before. (EDATE rounds towards 0.)
+fn working_days(
+    days: &Value,
+    value_format: &ValueFormat,
+) -> Result<i32, Box<dyn Error + Send + Sync>> {
+    match days.f64(value_format)?.floor() {
+        days if days.abs() <= f64::from(i32::MAX) => Ok(days as i32),
+        _ => Err("#NUM! WORKDAY: The date is out of range".into()),
+    }
+}
+
 /// The date that a [`working_date`] stands for.
 fn worked_date(
     date: DateTime<Utc>,
@@ -419,7 +430,8 @@ fn months_later(
     // Day 0 is in January 1900, the day before its first.
     let is_day_0 = start.year() == 1899;
     // Day 60 is 29 February, which the calendar has as the 28th.
-    let is_day_60 = dates.lotus_1900_bug && serial_of(start_date, Takes::Dates, value_format)?.floor() == 60.0;
+    let is_day_60 =
+        dates.lotus_1900_bug && serial_of(start_date, Takes::Dates, value_format)?.floor() == 60.0;
     let (from, months) = if is_day_0 {
         (start + Duration::days(1), months)
     } else if is_day_60 {
@@ -600,7 +612,11 @@ pub fn week_day(
         let return_type = return_type.option_i32(value_format)?;
         // Excel's first days of 1900 are one weekday off.
         let dates = value_format.date_semantics();
-        let number = if dates.lotus_1900_bug { day.number } else { day.number - 1 };
+        let number = if dates.lotus_1900_bug {
+            day.number
+        } else {
+            day.number - 1
+        };
         let same = excel_to_date_time((number + TEN_THOUSAND_WEEKS) as f64, dates)?;
         Ok(Value::I32(codcel_week_day(same, return_type)?))
     })
@@ -660,38 +676,36 @@ pub fn date_value(
     date_text: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let date_value = date_text.area_of_string(value_format)?;
-
-    let values: Result<Vec<Vec<Value>>, Box<dyn Error + Send + Sync>> = date_value
-        .into_iter()
-        .map(|inner| {
-            inner
-                .into_iter()
-                .map(|text| codcel_date_value(text, value_format.date_semantics()).map(Value::F64))
-                .collect::<Result<Vec<Value>, Box<dyn Error + Send + Sync>>>()
-        })
-        .collect();
-
-    Ok(Value::AreaValue(values?))
+    // Each cell of a list or area has its own result or error.
+    let result = crate::area::map_cells(vec![crate::area::as_row(date_text)], |cells| {
+        let text = cells[0].string(value_format)?;
+        Ok(Value::F64(codcel_date_value_in(
+            text,
+            value_format.date_semantics(),
+            value_format.month_first(),
+        )?))
+    })?;
+    // One value is an area of one cell, as before.
+    Ok(match result {
+        value @ (Value::AreaValue(_) | Value::VecValue(_)) => value,
+        value => Value::AreaValue(vec![vec![value]]),
+    })
 }
 
 pub fn time_value(
     time_text: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let time_value = time_text.area_of_string(value_format)?;
-
-    let values: Result<Vec<Vec<Value>>, Box<dyn Error + Send + Sync>> = time_value
-        .into_iter()
-        .map(|inner| {
-            inner
-                .into_iter()
-                .map(|text| codcel_time_value(text).map(Value::F64))
-                .collect::<Result<Vec<Value>, Box<dyn Error + Send + Sync>>>()
-        })
-        .collect();
-
-    Ok(Value::AreaValue(values?))
+    // Each cell of a list or area has its own result or error.
+    let result = crate::area::map_cells(vec![crate::area::as_row(time_text)], |cells| {
+        let text = cells[0].string(value_format)?;
+        Ok(Value::F64(codcel_time_value(text)?))
+    })?;
+    // One value is an area of one cell, as before.
+    Ok(match result {
+        value @ (Value::AreaValue(_) | Value::VecValue(_)) => value,
+        value => Value::AreaValue(vec![vec![value]]),
+    })
 }
 
 pub(crate) fn thirty_360_days(start_date: DateTime<Utc>, end_date: DateTime<Utc>) -> f64 {
@@ -760,24 +774,6 @@ pub(crate) fn calculate_actual_days(start: DateTime<Utc>, end: DateTime<Utc>) ->
 // Helper function to check if a year is a leap year
 pub(crate) fn is_leap_year(year: i32) -> bool {
     year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
-}
-
-pub(crate) fn calculate_30_360_days(start_date: NaiveDate, end_date: NaiveDate) -> i32 {
-    let mut d1 = start_date.day() as i32;
-    let mut d2 = end_date.day() as i32;
-    let m1 = start_date.month() as i32;
-    let m2 = end_date.month() as i32;
-    let y1 = start_date.year();
-    let y2 = end_date.year();
-
-    if d1 == 31 {
-        d1 = 30;
-    }
-    if d2 == 31 && d1 == 30 {
-        d2 = 30;
-    }
-
-    360 * (y2 - y1) + 30 * (m2 - m1) + (d2 - d1)
 }
 
 pub(crate) fn calculate_30e_360_days(start_date: NaiveDate, end_date: NaiveDate) -> i32 {
@@ -994,7 +990,7 @@ pub fn workday(
         });
     }
     let start = working_date(&start_date, value_format)?;
-    let d = days.i32(value_format)?;
+    let d = working_days(&days, value_format)?;
     let hols = holiday_dates(holidays, value_format)?;
     worked_date(codcel_workday(start, d, hols)?, value_format)
 }
@@ -1012,7 +1008,7 @@ pub fn workday_intl(
         });
     }
     let start = working_date(&start_date, value_format)?;
-    let d = days.i32(value_format)?;
+    let d = working_days(&days, value_format)?;
     // Excel returns the start date for 0 days without reading the weekend
     // (=WORKDAY.INTL(DATE(2024,3,1), 0, 0) is 2024-03-01).
     if d == 0 {
@@ -1387,7 +1383,9 @@ mod tests {
                 .map(|arg| match arg {
                     "?" => given(parts[1]),
                     "#" => given(parts[2]),
-                    text if text.starts_with('"') => Value::String(text.trim_matches('"').to_string()),
+                    text if text.starts_with('"') => {
+                        Value::String(text.trim_matches('"').to_string())
+                    }
                     other => given(other),
                 })
                 .collect();
@@ -1425,9 +1423,17 @@ mod tests {
                 _ => result == expected,
             };
             if !is_same {
-                wrong.push(format!("{formula} {} {}: {result}, Excel {expected}", parts[1], parts[2]));
+                wrong.push(format!(
+                    "{formula} {} {}: {result}, Excel {expected}",
+                    parts[1], parts[2]
+                ));
             }
         }
-        assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));
+        assert!(
+            wrong.is_empty(),
+            "{} wrong:\n{}",
+            wrong.len(),
+            wrong.join("\n")
+        );
     }
 }

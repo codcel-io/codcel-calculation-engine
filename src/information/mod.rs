@@ -18,5 +18,4 @@ pub mod codcel_iserr;
 pub mod codcel_iserror;
 pub mod codcel_isna;
 pub mod codcel_n;
-pub mod codcel_na;
 pub mod codcel_type;

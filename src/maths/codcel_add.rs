@@ -4,7 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
-use crate::maths::check_values::check_bin_op;
+use crate::maths::check_values::{check_bin_op, not_too_large};
 use std::error::Error;
 
 /// Excel-compatible addition that mirrors the `+` operator.
@@ -14,7 +14,7 @@ use std::error::Error;
 /// Returns the sum of the two numbers or an error when inputs are NaN or infinite.
 pub fn codcel_add(lhs: f64, rhs: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
     check_bin_op(lhs, rhs, "ADD")?;
-    Ok(lhs + rhs)
+    not_too_large("ADD", lhs + rhs)
 }
 
 #[cfg(test)]

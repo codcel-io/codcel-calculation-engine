@@ -14,7 +14,7 @@ use std::error::Error;
 /// or an error when the array is empty or contains non-positive values.
 pub fn codcel_har_mean(values: Vec<f64>) -> Result<f64, Box<dyn Error + Send + Sync>> {
     if values.is_empty() {
-        return Err("HARMEAN: Input vector must not be empty.".into());
+        return Err("#N/A HARMEAN: There are no numbers.".into());
     }
     if values.iter().any(|&x| x <= 0.0) {
         return Err("#NUM! HARMEAN: All input values must be greater than 0.".into());

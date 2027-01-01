@@ -49,8 +49,8 @@ pub fn codcel_vdb(
     if start_period < 0.0 || end_period < start_period {
         return Err("#NUM! VDB: Start period must be non-negative, and end period must not be before start period.".into());
     }
-    if factor <= 0.0 {
-        return Err("#NUM! VDB: Factor must be greater than zero.".into());
+    if factor < 0.0 {
+        return Err("#NUM! VDB: Factor must not be negative.".into());
     }
 
     // Excel walks the life in whole periods. The book value at a fractional start period is the
@@ -151,8 +151,17 @@ mod tests {
         assert!(codcel_vdb(10000.0, 1000.0, 10.0, -1.0, 1.0, None, None).is_err());
         assert!(codcel_vdb(10000.0, 1000.0, 10.0, 2.0, 1.0, None, None).is_err());
 
-        // Factor must be greater than zero
-        assert!(codcel_vdb(10000.0, 1000.0, 10.0, 0.0, 1.0, Some(0.0), None).is_err());
+        // Factor must not be negative. One of 0 leaves straight-line depreciation.
+        assert!(codcel_vdb(10000.0, 1000.0, 10.0, 0.0, 1.0, Some(-1.0), None).is_err());
+        // =VDB(1000,100,5,0,1,0) and =VDB(1000,100,5,1,3,0)
+        assert_eq!(
+            codcel_vdb(1000.0, 100.0, 5.0, 0.0, 1.0, Some(0.0), None).unwrap(),
+            180.0
+        );
+        assert_eq!(
+            codcel_vdb(1000.0, 100.0, 5.0, 1.0, 3.0, Some(0.0), None).unwrap(),
+            360.0
+        );
     }
 
     #[test]

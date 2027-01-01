@@ -4,21 +4,15 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
-use crate::maths::check_values::check_value_f64;
+use crate::maths::check_values::check_angle;
 use std::error::Error;
-use std::f64::consts::PI;
 
 /// Excel-compatible `COT` that returns the cotangent of an angle.
 /// - `angle_in_radians`: the angle in radians for which you want the cotangent.
 ///
 /// Returns the cotangent or an error when the angle is a multiple of π.
 pub fn codcel_cot(angle_in_radians: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
-    check_value_f64("COT", angle_in_radians)?;
-
-    // Check if the angle is a multiple of π (undefined cotangent)
-    if angle_in_radians % PI == 0.0 {
-        return Err("#DIV/0! COT: Cotangent is undefined for multiples of π".into());
-    }
+    check_angle("COT", angle_in_radians)?;
 
     // Calculate cotangent as 1 / tan(angle)
     let tangent = crate::portable_math::tan(angle_in_radians);
@@ -86,15 +80,15 @@ mod tests {
 
     #[test]
     fn test_cot_multiple_of_pi() {
-        // =COT(PI()) in US format - should return an error
-        // =COT(PI()) in German format - should return an error
+        // =COT(PI()) in US format - a large number, not an error
+        // =COT(PI()) in German format - a large number, not an error
         let result = codcel_cot(PI);
-        assert!(result.is_err());
+        assert!(result.unwrap().abs() > 1e15);
 
-        // =COT(2*PI()) in US format - should return an error
-        // =COT(2*PI()) in German format - should return an error
+        // =COT(2*PI()) in US format - a large number, not an error
+        // =COT(2*PI()) in German format - a large number, not an error
         let result = codcel_cot(2.0 * PI);
-        assert!(result.is_err());
+        assert!(result.unwrap().abs() > 1e15);
     }
 
     #[test]

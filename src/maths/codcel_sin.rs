@@ -4,7 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
-use crate::maths::check_values::check_value_f64;
+use crate::maths::check_values::check_angle;
 use std::error::Error;
 
 /// Excel-compatible `SIN` that returns the sine of an angle.
@@ -12,7 +12,7 @@ use std::error::Error;
 ///
 /// Returns the sine of the angle.
 pub fn codcel_sin(x: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
-    check_value_f64("SIN", x)?;
+    check_angle("SIN", x)?;
     Ok(crate::portable_math::sin(x))
 }
 

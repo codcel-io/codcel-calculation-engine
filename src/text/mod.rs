@@ -53,3 +53,4 @@ pub mod codcel_upper;
 pub mod codcel_value_to_text;
 pub mod dbcs_utils;
 pub mod delimiters;
+pub(crate) mod typed_number;

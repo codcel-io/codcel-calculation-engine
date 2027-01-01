@@ -7,6 +7,7 @@
 use crate::engineering::complex::{
     format_complex, format_complex_with_precision, number_to_string, parse_complex,
 };
+use crate::to_f64::number_in;
 use std::error::Error;
 
 /// Excel-compatible `IMPOWER` that returns a complex number raised to a power.
@@ -23,17 +24,14 @@ pub fn codcel_im_power(
     let complex = complex.replace(" ", "");
 
     // Parse the power
-    let n = power
-        .trim()
-        .parse::<f64>()
-        .map_err(|_| "IMPOWER: Invalid power format")?;
+    let n = number_in(power.trim()).map_err(|_| "IMPOWER: Invalid power format")?;
 
     // Determine which imaginary symbol is used (default to 'i' if no imaginary part)
     let im_symbol = if complex.contains('j') { 'j' } else { 'i' };
 
     // For a purely real number
     if !complex.contains('i') && !complex.contains('j') {
-        if let Ok(real) = complex.parse::<f64>() {
+        if let Ok(real) = number_in(&complex) {
             return if real < 0.0 && n.fract() == 0.0 {
                 // Handle negative real numbers with integer powers
                 return Ok(number_to_string(

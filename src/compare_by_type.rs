@@ -17,6 +17,7 @@
 use crate::area::{is_several, map_args};
 use crate::excel_error::{err_to_box, ExcelError};
 use crate::lookup_and_reference::codcel_x_match::{lookup_order, rank};
+use crate::to_f64::number_in;
 use crate::value::Value;
 use crate::value_format::ValueFormat;
 use std::cmp::Ordering;
@@ -89,7 +90,7 @@ fn has_mixed_column(value: &Value) -> bool {
                 (Some(1), Value::String(written)) => match written.to_lowercase().as_str() {
                     "" => {}
                     "true" | "false" => booleans = true,
-                    written if written.parse::<f64>().is_ok() => numbers = true,
+                    written if number_in(written).is_ok() => numbers = true,
                     _ => text = true,
                 },
                 _ => {}

@@ -4,6 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
+use super::significant::rounded_with;
 use std::error::Error;
 
 /// Excel-compatible `ROUNDDOWN` that rounds a number down toward zero.
@@ -15,9 +16,7 @@ pub fn codcel_round_down(
     value: f64,
     decimal_places: i32,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
-    let multiplier = 10_f64.powi(decimal_places);
-    let rounded = (value * multiplier).trunc() / multiplier;
-    Ok(rounded)
+    Ok(rounded_with(value, decimal_places, f64::trunc))
 }
 
 #[cfg(test)]

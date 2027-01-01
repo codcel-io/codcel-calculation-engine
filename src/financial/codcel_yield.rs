@@ -5,8 +5,10 @@
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
 use super::codcel_price::price_any_yield;
+use super::helpers::{coupon_days_30_360, coupon_period, CouponPeriod};
+use crate::date_time_base::calculate_30e_360_days;
 use crate::financial::root_finding::solve_rate_numeric;
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use std::error::Error;
 
 /// Calculates the yield on a security that pays periodic interest.
@@ -50,6 +52,19 @@ pub fn codcel_yield(
         return Err("#NUM! YIELD: Maturity date must be after settlement date.".into());
     }
 
+    let period = coupon_period(settlement.date_naive(), maturity.date_naive(), frequency)?;
+    if period.coupons == 1 && price > 0.0 {
+        return Ok(yield_in_last_period(
+            &period,
+            settlement.date_naive(),
+            rate,
+            price,
+            redemption,
+            frequency,
+            basis_val,
+        ));
+    }
+
     // Initial guess: simple current yield approximation
     let coupon = 100.0 * rate;
     let mut yield_guess = (coupon + (redemption - price) / 5.0) / ((price + redemption) / 2.0);
@@ -79,6 +94,34 @@ pub fn codcel_yield(
     let scale = price.abs() + redemption.abs();
 
     solve_rate_numeric(price_delta, yield_guess, scale, "YIELD")
+}
+
+/// The yield when only the coupon at the maturity is left, which has simple interest. The days are
+/// real ones for bases 1 to 3, those of the coupon period too.
+fn yield_in_last_period(
+    period: &CouponPeriod,
+    settlement: NaiveDate,
+    rate: f64,
+    price: f64,
+    redemption: f64,
+    frequency: i32,
+    basis: i32,
+) -> f64 {
+    let year = f64::from(frequency);
+    let real_days = |start: NaiveDate, end: NaiveDate| (end - start).num_days() as f64;
+    let days = |start: NaiveDate, end: NaiveDate| match basis {
+        1..=3 => real_days(start, end),
+        4 => f64::from(calculate_30e_360_days(start, end)),
+        _ => f64::from(coupon_days_30_360(start, end, false)),
+    };
+    let period_days = match basis {
+        1..=3 => real_days(period.previous, period.next),
+        _ => 360.0 / year,
+    };
+    let coupon = rate / year;
+    let paid = price / 100.0 + days(period.previous, settlement) / period_days * coupon;
+    let received = redemption / 100.0 + coupon;
+    (received / paid - 1.0) * year * period_days / days(settlement, period.next)
 }
 
 #[cfg(test)]

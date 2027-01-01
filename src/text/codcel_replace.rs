@@ -12,7 +12,8 @@ use std::error::Error;
 /// - `num_chars`: the number of characters to replace.
 /// - `new_text`: the text that will replace characters in `old_text`.
 ///   Returns the modified text with the specified portion replaced.
-///   Returns an error if `start_position` < 1, `num_chars` < 0, or `start_position` exceeds the text length.
+///   Returns an error if `start_position` < 1, `num_chars` < 0.
+///   A `start_position` past the end adds the new text at the end.
 ///   Handles Unicode characters correctly by counting characters, not bytes.
 pub fn codcel_replace<S: AsRef<str>>(
     old_text: S,
@@ -29,12 +30,10 @@ pub fn codcel_replace<S: AsRef<str>>(
 
     let start_position = start_position as usize - 1; // Convert to 0-based index
 
-    // Positions count characters, not bytes; the text is sliced where they fall. The start may
-    // be just past the last character.
+    // Positions count characters, not bytes; the text is sliced where they fall.
     let start = match old_text.char_indices().nth(start_position) {
         Some((i, _)) => i,
-        None if old_text.chars().count() == start_position => old_text.len(),
-        None => return Err("REPLACE: Start position is out of bounds.".into()),
+        None => old_text.len(),
     };
     let rest = &old_text[start..];
     let end = rest
@@ -124,9 +123,9 @@ mod tests {
 
     #[test]
     fn test_replace_start_position_out_of_bounds() {
-        // This should return an error
-        let result = codcel_replace("abcdefghijk", 15, 3, "XYZ");
-        assert!(result.is_err());
+        // =REPLACE("abcdefghijk", 15, 3, "XYZ") adds the text at the end
+        let result = codcel_replace("abcdefghijk", 15, 3, "XYZ").unwrap();
+        assert_eq!(result, "abcdefghijkXYZ");
     }
 
     #[test]

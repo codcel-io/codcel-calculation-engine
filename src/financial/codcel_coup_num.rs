@@ -4,9 +4,8 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
-use crate::date_time_base::get_days_in_month;
-use crate::financial::helpers::get_next_coupon_date_coup_num;
-use chrono::{DateTime, Datelike, NaiveDate, Utc};
+use crate::financial::helpers::coupon_period;
+use chrono::{DateTime, Utc};
 use std::error::Error;
 
 /// Calculates the number of coupon payments between the settlement date and maturity date.
@@ -42,35 +41,7 @@ pub fn codcel_coup_num(
         return Err("#NUM! COUPNUM: Basis must be between 0 and 4".into());
     }
 
-    let months_between = 12 / frequency;
-
-    // Find the first coupon date after settlement
-    let first_coupon = get_next_coupon_date_coup_num(settlement_date, maturity_date, frequency)?;
-
-    // Calculate number of full periods between first coupon and maturity
-    let mut num_coupons = 1; // Include the final payment at maturity
-    let mut current = first_coupon;
-
-    while current < maturity_date {
-        // Move forward by one period
-        let new_month = ((current.month() as i32 + months_between - 1) % 12 + 1) as u32;
-        let new_year = current.year() + (current.month() as i32 + months_between - 1) / 12;
-
-        if let Some(new_date) = NaiveDate::from_ymd_opt(
-            new_year,
-            new_month,
-            std::cmp::min(current.day(), get_days_in_month(new_year, new_month)),
-        ) {
-            current = new_date;
-            if current <= maturity_date {
-                num_coupons += 1;
-            }
-        } else {
-            return Err("COUPNUM: Invalid date calculation".into());
-        }
-    }
-
-    Ok(num_coupons)
+    Ok(coupon_period(settlement_date, maturity_date, frequency)?.coupons)
 }
 
 #[cfg(test)]

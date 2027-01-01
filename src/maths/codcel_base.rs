@@ -13,19 +13,19 @@ use std::error::Error;
 ///
 /// Returns the text representation or an error when radix is outside 2–36.
 pub fn codcel_base(
-    number: i32,
+    number: i64,
     radix: i32,
     min_length: Option<i32>,
 ) -> Result<String, Box<dyn Error + Send + Sync>> {
-    // Excel: a negative number is #NUM! (it wrapped to 4294967295 as a u32).
+    // Excel: a negative number is #NUM!.
     if number < 0 {
         return Err(format!("#NUM! BASE: The number {number} is negative").into());
     }
     if radix < 0 {
         return Err(format!("#NUM! BASE: Radix must be between 2 and 36, got {radix}").into());
     }
-    let number = number as u32;
-    let radix = radix as u32;
+    let number = number as u64;
+    let radix = radix as u64;
 
     if !(2..=36).contains(&radix) {
         return Err(format!("#NUM! BASE: Radix must be between 2 and 36, got {radix}").into());

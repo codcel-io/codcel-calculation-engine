@@ -263,6 +263,12 @@ impl ValueFormat {
         }
     }
 
+    /// Whether the month is first in a typed date (`1/2/2024`), as in the United States. Without a
+    /// region the day is.
+    pub(crate) fn month_first(&self) -> bool {
+        matches!(self.region.as_str(), "US" | "PH")
+    }
+
     /// Whether `c` is a space that may be typed for this thousands separator:
     /// any space where it is one, as keyboards don't have the no-break ones.
     pub(crate) fn is_typed_group_space(thousands_separator: &str, c: char) -> bool {

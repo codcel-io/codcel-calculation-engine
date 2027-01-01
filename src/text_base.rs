@@ -5,36 +5,61 @@
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
 use crate::area::{
-    is_several, map_args,
-    process_area_f64_opt_int_opt_bool_to_string, process_area_float_op_int_to_string_value_format,
-    process_area_float_string_to_string, process_area_generic, process_area_int_to_string,
-    process_area_string_int_int_string_to_string, process_area_string_int_int_to_string,
-    process_area_string_int_to_string, process_area_string_multi_to_bool,
-    process_area_string_multi_to_float, process_area_string_opt_int_to_string,
-    process_area_string_string_string_opt_int_to_string, process_area_string_to_int,
-    process_area_string_to_string,
-    process_area_value_to_float, process_area_value_to_string,
+    is_array, is_several, map_args, process_area_f64_opt_int_opt_bool_to_string,
+    process_area_float_op_int_to_string_value_format, process_area_float_string_to_string,
+    process_area_generic, process_area_int_to_string, process_area_string_int_int_string_to_string,
+    process_area_string_int_int_to_string, process_area_string_int_to_string,
+    process_area_string_multi_to_bool, process_area_string_multi_to_float,
+    process_area_string_opt_int_to_string, process_area_string_string_string_opt_int_to_string,
+    process_area_string_to_int, process_area_string_to_string, process_area_value_to_string,
 };
+use crate::date_and_time::{codcel_date_value::date_of, typed_date_time::typed_date_and_time};
 use crate::excel_error::{coercion_error, err_to_box, error_type, ExcelError};
 use crate::text::{
-    character_set::CharacterSet, codcel_array_to_text::codcel_array_to_text,
-    codcel_asc::codcel_asc, codcel_bahttext::codcel_bahttext, codcel_clean::codcel_clean,
-    codcel_dbcs::codcel_dbcs, codcel_dollar::codcel_dollar,
-    codcel_encode_url::codcel_encode_url, codcel_exact::codcel_exact_vec,
-    codcel_find::codcel_find, codcel_findb::codcel_findb, codcel_fixed::codcel_fixed,
-    codcel_jis::codcel_jis, codcel_left::codcel_left, codcel_leftb::codcel_leftb,
-    codcel_lower::codcel_lower, codcel_mid::codcel_mid, codcel_midb::codcel_midb,
-    codcel_number_value::codcel_number_value_vec, codcel_phonetic::codcel_phonetic,
-    codcel_proper::codcel_proper, codcel_regexextract::codcel_regexextract,
-    codcel_regexreplace::codcel_regexreplace, codcel_regextest::codcel_regextest,
-    codcel_replace::codcel_replace, codcel_replaceb::codcel_replaceb, codcel_rept::codcel_rept,
-    codcel_right::codcel_right, codcel_rightb::codcel_rightb, codcel_search::codcel_search,
-    codcel_searchb::codcel_searchb, codcel_substitute::codcel_substitute, codcel_t::codcel_t,
-    codcel_text::codcel_text, codcel_text_after::codcel_text_after,
-    codcel_text_before::codcel_text_before, codcel_text_split::codcel_text_split,
-    codcel_trim::codcel_trim, codcel_uni_char::codcel_uni_char, codcel_unicode::codcel_unicode,
-    codcel_upper::codcel_upper, codcel_value_to_text::{codcel_value_to_text, is_strict},
+    character_set::CharacterSet,
+    codcel_array_to_text::codcel_array_to_text,
+    codcel_asc::codcel_asc,
+    codcel_bahttext::codcel_bahttext,
+    codcel_clean::codcel_clean,
+    codcel_dbcs::codcel_dbcs,
+    codcel_dollar::codcel_dollar,
+    codcel_encode_url::codcel_encode_url,
+    codcel_exact::codcel_exact_vec,
+    codcel_find::codcel_find,
+    codcel_findb::codcel_findb,
+    codcel_fixed::codcel_fixed,
+    codcel_jis::codcel_jis,
+    codcel_left::codcel_left,
+    codcel_leftb::codcel_leftb,
+    codcel_lower::codcel_lower,
+    codcel_mid::codcel_mid,
+    codcel_midb::codcel_midb,
+    codcel_number_value::codcel_number_value_vec,
+    codcel_phonetic::codcel_phonetic,
+    codcel_proper::codcel_proper,
+    codcel_regexextract::codcel_regexextract,
+    codcel_regexreplace::codcel_regexreplace,
+    codcel_regextest::codcel_regextest,
+    codcel_replace::codcel_replace,
+    codcel_replaceb::codcel_replaceb,
+    codcel_rept::codcel_rept,
+    codcel_right::codcel_right,
+    codcel_rightb::codcel_rightb,
+    codcel_search::codcel_search,
+    codcel_searchb::codcel_searchb,
+    codcel_substitute::codcel_substitute,
+    codcel_t::codcel_t,
+    codcel_text::codcel_text,
+    codcel_text_after::codcel_text_after,
+    codcel_text_before::codcel_text_before,
+    codcel_text_split::codcel_text_split,
+    codcel_trim::codcel_trim,
+    codcel_uni_char::codcel_uni_char,
+    codcel_unicode::codcel_unicode,
+    codcel_upper::codcel_upper,
+    codcel_value_to_text::{codcel_value_to_text, is_strict},
     delimiters::DelimiterSearch,
+    typed_number::{is_currency_symbol, typed_number},
 };
 use crate::value::{area_string, Value};
 use crate::value_format::ValueFormat;
@@ -217,14 +242,21 @@ pub fn regexextract(
     case_sensitivity: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let text = text.string(value_format)?;
-    let pattern = pattern.string(value_format)?;
-    let return_mode = return_mode.option_i32(value_format)?;
-    let case_sensitivity = case_sensitivity.option_i32(value_format)?;
-
-    let matches = codcel_regexextract(&text, &pattern, return_mode, case_sensitivity)?;
-
-    Ok(area_string(vec![matches]))
+    // Each text of an array gives its first match.
+    let several = is_array(&text) || is_array(&pattern);
+    let args = [text, pattern, return_mode, case_sensitivity];
+    map_args(args, |[text, pattern, return_mode, case_sensitivity]| {
+        let mut matches = codcel_regexextract(
+            &text.string(value_format)?,
+            &pattern.string(value_format)?,
+            return_mode.option_i32(value_format)?,
+            case_sensitivity.option_i32(value_format)?,
+        )?;
+        if several && !matches.is_empty() {
+            return Ok(Value::String(matches.swap_remove(0)));
+        }
+        Ok(area_string(vec![matches]))
+    })
 }
 
 /// Excel-compatible `REGEXREPLACE` function (Microsoft 365).
@@ -245,21 +277,20 @@ pub fn regexreplace(
     case_sensitivity: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let text = text.string(value_format)?;
-    let pattern = pattern.string(value_format)?;
-    let replacement = replacement.string(value_format)?;
-    let instance_num = instance_num.option_i32(value_format)?;
-    let case_sensitivity = case_sensitivity.option_i32(value_format)?;
-
-    let result = codcel_regexreplace(
-        &text,
-        &pattern,
-        &replacement,
-        instance_num,
-        case_sensitivity,
-    )?;
-
-    Ok(Value::String(result))
+    let args = [text, pattern, replacement, instance_num, case_sensitivity];
+    map_args(
+        args,
+        |[text, pattern, replacement, instance_num, case_sensitivity]| {
+            let result = codcel_regexreplace(
+                &text.string(value_format)?,
+                &pattern.string(value_format)?,
+                &replacement.string(value_format)?,
+                instance_num.option_i32(value_format)?,
+                case_sensitivity.option_i32(value_format)?,
+            )?;
+            Ok(Value::String(result))
+        },
+    )
 }
 
 /// Excel-compatible `REGEXTEST` function (Microsoft 365).
@@ -276,13 +307,17 @@ pub fn regextest(
     case_sensitivity: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let text = text.string(value_format)?;
-    let pattern = pattern.string(value_format)?;
-    let case_sensitivity = case_sensitivity.option_i32(value_format)?;
-
-    let result = codcel_regextest(&text, &pattern, case_sensitivity)?;
-
-    Ok(Value::Bool(result))
+    map_args(
+        [text, pattern, case_sensitivity],
+        |[text, pattern, case_sensitivity]| {
+            let result = codcel_regextest(
+                &text.string(value_format)?,
+                &pattern.string(value_format)?,
+                case_sensitivity.option_i32(value_format)?,
+            )?;
+            Ok(Value::Bool(result))
+        },
+    )
 }
 
 /// Excel-compatible `CHAR` function.
@@ -395,7 +430,11 @@ pub fn array_to_text(
     if let Some(error) = error_type(&array) {
         return Err(err_to_box(error));
     }
-    Ok(Value::String(codcel_array_to_text(&array.into_area_of_value()?, strict, value_format)?))
+    Ok(Value::String(codcel_array_to_text(
+        &array.into_area_of_value()?,
+        strict,
+        value_format,
+    )?))
 }
 
 /// Excel-compatible `CLEAN` function.
@@ -525,38 +564,53 @@ pub fn value(
     area: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    process_area_value_to_float(area, value_format, xlsx_value)
+    let area = match area {
+        Value::OptionVecValue(None) | Value::OptionAreaValue(None) => Value::F64(0.0),
+        area => crate::area::as_row(area),
+    };
+    crate::area::map_cells(vec![area], |cells| {
+        Ok(Value::F64(xlsx_value(&cells[0], value_format)?))
+    })
 }
 
 pub(crate) fn xlsx_value(
     value: &Value,
     value_format: &ValueFormat,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
-    if let Ok(val) = value.f64(value_format) {
-        return Ok(val);
-    }
-
-    let value_string = value.string(value_format)?;
-
-    // Remove the first character if it is not a "-" or a number
-    // as it could be a currency symbol
-    let value_string = if let Some(first_char) = value_string.chars().next() {
-        if !first_char.is_numeric() && first_char != '-' {
-            // Safely skip the first character
-            value_string[first_char.len_utf8()..].trim().to_string()
-        } else {
-            value_string
-        }
-    } else {
-        value_string
+    let text = match value {
+        Value::String(text) | Value::OptionString(Some(text)) => text,
+        // VALUE(TRUE) is #VALUE! in Excel.
+        Value::Bool(_) | Value::OptionBool(Some(_)) => return Err(err_to_box(ExcelError::Value)),
+        value => return value.f64(value_format),
     };
+    let number = typed_number(
+        text,
+        &value_format.decimal_separator,
+        &value_format.thousands_separator,
+        &value_format.currency_symbol,
+        true,
+    );
+    number
+        .or_else(|| typed_date_or_time(text, value_format))
+        .ok_or_else(|| format!("#VALUE! VALUE: '{text}' is not a number, a date or a time").into())
+}
 
-    let value_string =
-        ValueFormat::without_thousands_separators(&value_string, &value_format.thousands_separator);
+/// Whether a text holds a number, a date or a time, as `COUNT` reads a text given to it directly.
+pub(crate) fn is_number_or_date(text: &str, value_format: &ValueFormat) -> bool {
+    !text.trim().is_empty() && xlsx_value(&Value::String(text.to_string()), value_format).is_ok()
+}
 
-    let val = Value::String(value_string);
-
-    val.f64(value_format)
+/// The number of a date (`2024-01-02`), a time (`10:30`) or both, as `DATEVALUE` and `TIMEVALUE`
+/// read them.
+pub(crate) fn typed_date_or_time(text: &str, value_format: &ValueFormat) -> Option<f64> {
+    let date = |text: &str| {
+        date_of(
+            text,
+            value_format.date_semantics(),
+            value_format.month_first(),
+        )
+    };
+    typed_date_and_time(text, date).map(|(date, time)| date.unwrap_or(0.0) + time)
 }
 
 /// Excel-compatible `CONCATENATE` function.
@@ -681,6 +735,20 @@ pub fn text_join(
     Ok(Value::String(result_string))
 }
 
+/// A number of characters. One between -1 and 0 is negative, which Excel refuses, and not 0.
+fn count(characters: Value) -> Value {
+    match characters {
+        Value::F64(number) if number > -1.0 && number < 0.0 => Value::I32(-1),
+        Value::VecValue(cells) => Value::VecValue(cells.into_iter().map(count).collect()),
+        Value::AreaValue(rows) => Value::AreaValue(
+            rows.into_iter()
+                .map(|row| row.into_iter().map(count).collect())
+                .collect(),
+        ),
+        other => other,
+    }
+}
+
 /// Excel-compatible `MID` function.
 /// Extracts a substring from the middle of a text string.
 /// - `text`: the text string to extract from.
@@ -695,6 +763,7 @@ pub fn mid(
     num_chars: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    let num_chars = count(num_chars);
     process_area_string_int_int_to_string(
         text,
         start_num,
@@ -720,6 +789,7 @@ pub fn midb(
     num_bytes: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    let num_bytes = count(num_bytes);
     process_area_string_int_int_to_string(
         text,
         start_num,
@@ -746,6 +816,7 @@ pub fn replace(
     replace: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    let num_chars = count(num_chars);
     process_area_string_int_int_string_to_string(
         text,
         start_num,
@@ -766,6 +837,7 @@ pub fn replaceb(
     replace: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    let num_bytes = count(num_bytes);
     process_area_string_int_int_string_to_string(
         text,
         start_num,
@@ -843,8 +915,16 @@ pub fn text(
     // Text that isn't a number: =TEXT("x", "0.00") is "x", and =TEXT("x", "0;;;""is ""@") is "is x".
     if let Value::String(text) = &value {
         if text.is_empty() || value.f64(value_format).is_err() {
+            // A date or a number as it is typed is one: =TEXT("2024-05-01","d mmm") is "1 May".
+            if text.bytes().any(|b| b.is_ascii_digit()) && !text.contains(is_currency_symbol) {
+                if let Ok(number) = xlsx_value(&value, value_format) {
+                    return self::text(Value::F64(number), format_string, value_format);
+                }
+            }
             let format = format_string.string(value_format)?;
-            return Ok(Value::String(crate::text_function::format_text(text, &format)?));
+            return Ok(Value::String(crate::text_function::format_text(
+                text, &format,
+            )?));
         }
     }
     process_area_float_string_to_string(value, format_string, value_format, "TEXT", |v, s| {
@@ -866,30 +946,17 @@ pub fn number_value(
     group_separator: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let decimal_separator = decimal_separator.into_option_area_of_value()?;
-    let decimal_separator = if let Some(value) = decimal_separator {
-        value
-    } else {
-        vec![vec![Value::String(
-            value_format.decimal_separator.to_string(),
-        )]]
+    let given_or = |separator: Value, usual: &str| -> Result<Value, Box<dyn Error + Send + Sync>> {
+        Ok(match separator.option_area_of_value()? {
+            Some(_) => separator,
+            None => Value::String(usual.to_string()),
+        })
     };
-
-    let group_separator = group_separator.into_option_area_of_value()?;
-    let group_separator = if let Some(value) = group_separator {
-        value
-    } else {
-        vec![vec![Value::String(
-            value_format.thousands_separator.to_string(),
-        )]]
-    };
+    let decimal_separator = given_or(decimal_separator, &value_format.decimal_separator)?;
+    let group_separator = given_or(group_separator, &value_format.thousands_separator)?;
 
     process_area_string_multi_to_float(
-        vec![
-            text,
-            Value::AreaValue(decimal_separator),
-            Value::AreaValue(group_separator),
-        ],
+        vec![text, decimal_separator, group_separator],
         value_format,
         "NUMBERVALUE",
         codcel_number_value_vec,
@@ -936,6 +1003,7 @@ pub fn rept(
     number_times: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    let number_times = count(number_times);
     process_area_string_int_to_string(text, number_times, value_format, "REPT", codcel_rept)
 }
 
@@ -975,6 +1043,7 @@ pub fn left(
     num_chars: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    let num_chars = count(num_chars);
     process_area_string_opt_int_to_string(text, num_chars, value_format, "LEFT", codcel_left)
 }
 
@@ -993,6 +1062,7 @@ pub fn leftb(
     num_bytes: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    let num_bytes = count(num_bytes);
     process_area_string_opt_int_to_string(text, num_bytes, value_format, "LEFTB", codcel_leftb)
 }
 
@@ -1008,6 +1078,7 @@ pub fn right(
     num_chars: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    let num_chars = count(num_chars);
     process_area_string_opt_int_to_string(text, num_chars, value_format, "RIGHT", codcel_right)
 }
 
@@ -1026,6 +1097,7 @@ pub fn rightb(
     num_bytes: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    let num_bytes = count(num_bytes);
     process_area_string_opt_int_to_string(text, num_bytes, value_format, "RIGHTB", codcel_rightb)
 }
 
@@ -1051,7 +1123,14 @@ pub fn text_after(
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let search = [instance_number, match_mode, match_end];
-    text_beside(text, delimiter, search, not_found, value_format, codcel_text_after)
+    text_beside(
+        text,
+        delimiter,
+        search,
+        not_found,
+        value_format,
+        codcel_text_after,
+    )
 }
 
 /// Excel-compatible `TEXTBEFORE` function.
@@ -1076,11 +1155,48 @@ pub fn text_before(
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let search = [instance_number, match_mode, match_end];
-    text_beside(text, delimiter, search, not_found, value_format, codcel_text_before)
+    text_beside(
+        text,
+        delimiter,
+        search,
+        not_found,
+        value_format,
+        codcel_text_before,
+    )
 }
 
 /// The text on one side of a delimiter, or `None` when it is not there.
-type TextPart = fn(&str, &[String], DelimiterSearch) -> Result<Option<String>, Box<dyn Error + Send + Sync>>;
+type TextPart =
+    fn(&str, &[String], DelimiterSearch) -> Result<Option<String>, Box<dyn Error + Send + Sync>>;
+
+/// Each text in the cells of a delimiter argument.
+fn delimiter_texts(
+    delimiter: &Value,
+    value_format: &ValueFormat,
+) -> Result<Vec<String>, Box<dyn Error + Send + Sync>> {
+    delimiter
+        .area_of_value()?
+        .iter()
+        .flatten()
+        .map(|delimiter| match delimiter {
+            Value::Error(e) => Err(err_to_box(*e)),
+            delimiter => Ok(delimiter.option_string(value_format)?.unwrap_or_default()),
+        })
+        .collect()
+}
+
+/// An argument that is 0 (also when left out) or 1.
+fn zero_or_one(
+    value: &Value,
+    name: &str,
+    value_format: &ValueFormat,
+) -> Result<bool, Box<dyn Error + Send + Sync>> {
+    match value.option_i32(value_format)? {
+        None | Some(0) => Ok(false),
+        Some(1) => Ok(true),
+        Some(other) => Err(format!("#VALUE! {name} is 0 or 1, not {other}").into()),
+    }
+}
 
 /// `TEXTBEFORE` and `TEXTAFTER`: `part` gives the text on their side of the delimiter.
 fn text_beside(
@@ -1091,15 +1207,7 @@ fn text_beside(
     value_format: &ValueFormat,
     part: TextPart,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let delimiters = delimiter
-        .area_of_value()?
-        .iter()
-        .flatten()
-        .map(|delimiter| match delimiter {
-            Value::Error(e) => Err(err_to_box(*e)),
-            delimiter => Ok(delimiter.option_string(value_format)?.unwrap_or_default()),
-        })
-        .collect::<Result<Vec<String>, _>>()?;
+    let delimiters = delimiter_texts(&delimiter, value_format)?;
 
     // An error in `not_found` is only given where the delimiter is missing, so its cells go
     // through `map_args` as their positions in this list.
@@ -1120,17 +1228,15 @@ fn text_beside(
         value => position(value),
     };
 
-    let zero_or_one = |value: &Value, name: &str| match value.option_i32(value_format)? {
-        None | Some(0) => Ok(false),
-        Some(1) => Ok(true),
-        Some(other) => Err::<bool, Box<dyn Error + Send + Sync>>(
-            format!("#VALUE! {name} is 0 or 1, not {other}").into(),
-        ),
-    };
+    let zero_or_one = |value: &Value, name: &str| zero_or_one(value, name, value_format);
     crate::area::map_args(
         [text, instance_number, match_mode, match_end, not_found],
         |[text, instance_number, match_mode, match_end, not_found]| {
-            let text = if text.is_none() { String::new() } else { text.string(value_format)? };
+            let text = if text.is_none() {
+                String::new()
+            } else {
+                text.string(value_format)?
+            };
             let search = DelimiterSearch {
                 instance: instance_number.option_i32(value_format)?.unwrap_or(1),
                 ignore_case: zero_or_one(&match_mode, "match_mode")?,
@@ -1168,7 +1274,11 @@ pub fn encode_url(
     crate::area::map_args([text], |[text]| match text {
         Value::Error(e) => Err(err_to_box(e)),
         text => {
-            let text = if text.is_none() { String::new() } else { text.string(value_format)? };
+            let text = if text.is_none() {
+                String::new()
+            } else {
+                text.string(value_format)?
+            };
             Ok(Value::String(codcel_encode_url(&text)))
         }
     })
@@ -1176,9 +1286,9 @@ pub fn encode_url(
 
 /// Excel-compatible `TEXTSPLIT` function.
 /// Splits text into columns and/or rows using specified delimiters.
-/// - `text`: the text to split.
-/// - `col_delimiter`: the delimiter for splitting into columns.
-/// - `row_delimiter`: optional delimiter for splitting into rows.
+/// - `text`: the text to split. Each text of an array gives only its first part, as in Excel.
+/// - `col_delimiter`: the delimiter for splitting into columns, or several. `Value::None` for none.
+/// - `row_delimiter`: the delimiter for splitting into rows, or several. `Value::None` for none.
 /// - `ignore_empty`: optional; `true` to skip empty values, `false` (default) to include them.
 /// - `match_mode`: optional; `0` for case-sensitive (default), `1` for case-insensitive.
 /// - `pad_with`: optional value to pad shorter rows (defaults to #N/A).
@@ -1194,21 +1304,44 @@ pub fn text_split(
     pad_with: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
-    let text = text.string(value_format)?;
-    let col_delimiter = col_delimiter.string(value_format)?;
-    let row_delimiter = row_delimiter.option_string(value_format)?;
-    let ignore_empty = ignore_empty.option_bool(value_format)?;
-    let match_mode = match_mode.option_i32(value_format)?;
-    let pad_with = pad_with.option_string(value_format)?;
+    let delimiters = |value: Value| match value {
+        value if value.is_none() => Ok(vec![]),
+        value => delimiter_texts(&value, value_format),
+    };
+    let columns = delimiters(col_delimiter)?;
+    let rows = delimiters(row_delimiter)?;
+    let padding = match pad_with {
+        value if crate::area::is_several(&value) => return Err(err_to_box(ExcelError::Value)),
+        value if value.is_none() => Value::Error(ExcelError::Na),
+        value => value.to_single_value(),
+    };
+    let parts = |text: &Value, ignore_empty: &Value, match_mode: &Value| {
+        let text = match text {
+            Value::Error(e) => return Err(err_to_box(*e)),
+            text => text.option_string(value_format)?.unwrap_or_default(),
+        };
+        let ignore_empty = ignore_empty.option_bool(value_format)?.unwrap_or(false);
+        let ignore_case = zero_or_one(match_mode, "match_mode", value_format)?;
+        codcel_text_split(&text, &columns, &rows, ignore_empty, ignore_case)
+    };
+    let arguments = [text, ignore_empty, match_mode];
+    if arguments.iter().any(crate::area::is_several) {
+        return crate::area::map_args(arguments, |[text, ignore_empty, match_mode]| {
+            let parts = parts(&text, &ignore_empty, &match_mode)?;
+            let first = parts.into_iter().flatten().next().unwrap_or_default();
+            Ok(Value::String(first))
+        });
+    }
 
-    Ok(area_string(codcel_text_split(
-        text,
-        col_delimiter,
-        row_delimiter,
-        ignore_empty,
-        match_mode,
-        pad_with,
-    )?))
+    let [text, ignore_empty, match_mode] = arguments.map(|argument| argument.to_single_value());
+    let rows = parts(&text, &ignore_empty, &match_mode)?;
+    let width = rows.iter().map(Vec::len).max().unwrap_or(0);
+    let cells = rows.into_iter().map(|row| {
+        let mut cells: Vec<Value> = row.into_iter().map(Value::String).collect();
+        cells.resize(width, padding.clone());
+        cells
+    });
+    Ok(Value::AreaValue(cells.collect()))
 }
 
 /// Excel-compatible `VALUETOTEXT` function.
@@ -1225,7 +1358,11 @@ pub fn value_to_text(
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
     crate::area::map_cells_and_errors(vec![value, format], |values| {
         let strict = is_strict(&values[1], value_format)?;
-        Ok(Value::String(codcel_value_to_text(&values[0], strict, value_format)?))
+        Ok(Value::String(codcel_value_to_text(
+            &values[0],
+            strict,
+            value_format,
+        )?))
     })
 }
 
@@ -1245,6 +1382,31 @@ mod positions_in_arrays_tests {
     use super::*;
 
     /// Excel: `=SEARCH("c",{"abc";"x"})` is 3 and #VALUE!, and for one text it is #VALUE!.
+    #[test]
+    fn text_reads_a_typed_date_or_number() {
+        let format = ValueFormat::default();
+        let result = |value: &str, pattern: &str| {
+            let value = Value::String(value.to_string());
+            let pattern = Value::String(pattern.to_string());
+            let result = text(value, pattern, &format).unwrap().into_single_value();
+            result.string(&format).unwrap()
+        };
+        // Excel's results.
+        for (value, pattern, expected) in [
+            ("2024-01-01", "dd mmm yyyy", "01 Jan 2024"),
+            ("1,234.5", "#,##0.00", "1,234.50"),
+            ("(5)", "0", "-5"),
+            ("10:30", "0.00", "0.44"),
+            ("50%", "0%", "50%"),
+            ("1 1/2", "0.0", "1.5"),
+            ("5 apples", "0", "5 apples"),
+            ("abc", "0", "abc"),
+            ("$5", "0.00", "$5"),
+        ] {
+            assert_eq!(result(value, pattern), expected, "{value} {pattern}");
+        }
+    }
+
     #[test]
     fn a_cell_without_the_text_is_an_error_on_its_own() {
         let format = ValueFormat::default();
@@ -1300,7 +1462,15 @@ mod delimiter_tests {
         let before = |match_mode: i32| {
             let options = (Value::I32(2), Value::I32(match_mode), Value::None);
             let given = text("Red-Blue-red");
-            text_before(given, marks.clone(), options.0, options.1, options.2, Value::None, &format)
+            text_before(
+                given,
+                marks.clone(),
+                options.0,
+                options.1,
+                options.2,
+                Value::None,
+                &format,
+            )
         };
         assert_eq!(before(0).unwrap(), text("Red-Blue"));
         assert_eq!(before(1).unwrap(), text("Red"));
@@ -1334,9 +1504,19 @@ mod text_join_tests {
 
     #[test]
     fn several_delimiters_are_used_in_turn() {
-        let list = |texts: &[&str]| texts.iter().map(|t| Value::String(t.to_string())).collect::<Vec<_>>();
+        let list = |texts: &[&str]| {
+            texts
+                .iter()
+                .map(|t| Value::String(t.to_string()))
+                .collect::<Vec<_>>()
+        };
         let delimiters = Value::VecValue(list(&["a", "b", "c"]));
-        let joined = text_join(delimiters, Value::Bool(false), list(&["x", "", "y", "", "z"]), &ValueFormat::default());
+        let joined = text_join(
+            delimiters,
+            Value::Bool(false),
+            list(&["x", "", "y", "", "z"]),
+            &ValueFormat::default(),
+        );
         assert_eq!(joined.unwrap(), Value::String("xabycaz".to_string()));
     }
 }
@@ -1348,7 +1528,10 @@ mod concatenate_tests {
     fn joined(cells: Vec<Value>) -> Result<Value, Box<dyn Error + Send + Sync>> {
         let column = cells.into_iter().map(|cell| vec![cell]).collect();
         let dash = Value::String("-".to_string());
-        concatenate(vec![Value::AreaValue(column), dash], &ValueFormat::default())
+        concatenate(
+            vec![Value::AreaValue(column), dash],
+            &ValueFormat::default(),
+        )
     }
 
     #[test]
@@ -1361,7 +1544,10 @@ mod concatenate_tests {
 
     #[test]
     fn one_cell_gives_one_value() {
-        assert_eq!(joined(vec![Value::F64(1.0)]).unwrap(), Value::String("1-".to_string()));
+        assert_eq!(
+            joined(vec![Value::F64(1.0)]).unwrap(),
+            Value::String("1-".to_string())
+        );
         assert!(joined(vec![Value::F64(f64::NAN)]).is_err());
     }
 

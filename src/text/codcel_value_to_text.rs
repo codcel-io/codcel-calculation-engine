@@ -31,7 +31,11 @@ pub fn codcel_value_to_text(
         return Ok(text.replace('.', &value_format.decimal_separator));
     }
     let text = value.string(value_format)?;
-    Ok(if strict && value.is_string() { format!("\"{}\"", text.replace('"', "\"\"")) } else { text })
+    Ok(if strict && value.is_string() {
+        format!("\"{}\"", text.replace('"', "\"\""))
+    } else {
+        text
+    })
 }
 
 /// The `format` argument of `VALUETOTEXT` and `ARRAYTOTEXT`: 0 or nothing for the values alone, and 1
@@ -61,7 +65,11 @@ mod tests {
     fn only_text_is_quoted_when_strict() {
         let format = ValueFormat::default();
         for (value, plain, strict) in [
-            (Value::F64(1.0 / 3.0), "0.333333333333333", "0.333333333333333"),
+            (
+                Value::F64(1.0 / 3.0),
+                "0.333333333333333",
+                "0.333333333333333",
+            ),
             (Value::I32(123), "123", "123"),
             (Value::Bool(true), "TRUE", "TRUE"),
             (Value::None, "", ""),

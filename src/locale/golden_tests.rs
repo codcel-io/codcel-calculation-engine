@@ -47,16 +47,54 @@ fn month_and_weekday_names_follow_the_language() {
         ("en-GB", "May 15, 2023", "Monday", "May"),
         ("de-DE", "Mai 15, 2023", "Montag", "Mai"),
         ("fr-FR", "mai 15, 2023", "lundi", "mai"),
-        ("pt-BR", "maio 15, 2023", "segunda-feira", "mai."),
-        ("ja-JP", "5月 15, 2023", "月曜日", "5月"),
+        ("pt-BR", "maio 15, 2023", "segunda-feira", "mai"),
+        ("ja-JP", "5月 15, 2023", "月曜日", "5"),
         ("hi-IN", "मई 15, 2023", "सोमवार", "मई"),
-        ("ar-EG", "مايو 15, 2023", "الاثنين", "مايو"),
+        ("ar-EG", "مايو 15, 2023", "الإثنين", "مايو"),
     ];
     for (tag, long, weekday, short) in cases {
         assert_eq!(text(tag, "mmmm d, yyyy"), long, "{tag} mmmm");
         assert_eq!(text(tag, "dddd"), weekday, "{tag} dddd");
         assert_eq!(text(tag, "mmm"), short, "{tag} mmm");
     }
+}
+
+/// Excel has its own short names, and the month on its own, where CLDR has the form beside a day.
+#[cfg(feature = "locale-data")]
+#[test]
+fn month_and_weekday_names_are_those_of_excel() {
+    let september = 45174.0;
+    for (tag, format, expected) in [
+        ("en-GB", "d mmm", "5 Sep"),
+        ("en-AU", "d mmm", "5 Sep"),
+        ("de-DE", "ddd d. mmm", "Di 5. Sep"),
+        ("da-DK", "ddd d. mmm", "ti 5. sep"),
+        ("es-ES", "ddd d mmm", "ma. 5 sep."),
+        ("pt-PT", "ddd d mmm", "ter 5 set"),
+        ("sv-SE", "ddd d mmm", "tis 5 sep"),
+        ("pl-PL", "d mmmm yyyy", "5 wrzesień 2023"),
+        ("fi-FI", "dddd d. mmmm", "tiistai 5. syyskuu"),
+        ("ru-RU", "d mmm", "5 сен"),
+    ] {
+        assert_eq!(number(tag, september, format), expected, "{tag} {format}");
+    }
+}
+
+/// A format can name the language itself.
+#[cfg(feature = "locale-data")]
+#[test]
+fn a_format_names_its_language() {
+    for (format, expected) in [
+        ("[$-407]ddd d. mmmm", "Di 5. September"),
+        ("[$-40C]dddd d mmmm yyyy", "mardi 5 septembre 2023"),
+        ("[$-415]mmmm", "wrzesień"),
+        ("[$-809]mmm", "Sep"),
+        ("[$-de-DE]dddd", "Dienstag"),
+        ("[$-F800]dddd", "Tuesday"),
+    ] {
+        assert_eq!(number("en-US", 45174.0, format), expected, "{format}");
+    }
+    assert_eq!(number("en-US", 1234.5, "[$-407]#,##0.00"), "1,234.50");
 }
 
 /// `mmmmm` is not the first letter of `mmmm`: CLDR gives Japanese a digit and

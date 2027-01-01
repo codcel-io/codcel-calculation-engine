@@ -26,6 +26,91 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 
 ### Fixed
 
+- `TEXT` gives the month and weekday names of Excel, where those of CLDR are others: `TEXT(A1,"mmm")` is `Sep` in the
+  United Kingdom, not `Sept`, `Mrz` in Germany, not `März`, and `mmmm` is `wrzesień` in Poland, not `września`.
+- `TEXT` takes the language of the names from the format: `TEXT(A1,"[$-407]dddd")` is German. It was ignored.
+- A date in text can have the first three letters of a month or more: `DATEVALUE("5 Sept 2023")`.
+- `COUNT` and `COUNTA` of a range that a function gives, next to other arguments or not: `COUNT(OFFSET(A1,0,0,4,2))`
+  was 0.
+- `DAVERAGE` without a number to average is `#DIV/0!`, not 0.
+- `TRANSPOSE`, `TOCOL` and `TOROW` keep a blank cell blank, not 0: `COUNT(TRANSPOSE(A1:A3))` counted it.
+- `TEXTSPLIT` splits as in Excel. It takes rows without a column delimiter, and any of several delimiters. It keeps the
+  spaces around each part and the case of a delimiter matters, unless match mode is 1. Shorter rows end with `#N/A`,
+  and `pad_with` keeps its type. An empty text or delimiter is `#VALUE!`. `codcel_text_split` has other arguments.
+- `INT`, `TRUNC`, `ROUNDDOWN`, `ROUNDUP` and the `FLOOR` and `CEILING` functions work with 15 significant digits, as
+  Excel does. `INT(19.99*100)` is 1999, not 1998, and `ROUNDUP(0.1+0.2,1)` is 0.3, not 0.4. Very large and very
+  negative numbers of places give what Excel gives.
+- Results over 2,147,483,647 are right in `INT`, `ODD`, `QUOTIENT`, `GCD`, `LCM`, `BASE`, `DECIMAL`, `RANDBETWEEN` and
+  the `BIT…` functions. They were 2,147,483,647 or an error. The `codcel_…` functions for these take and return
+  `i64` (`codcel_decimal` returns `f64`).
+- `NA()` is the error `#N/A` and not a number that is NaN, so `COUNT` doesn't count it and text doesn't show `NaN`.
+  `codcel_na` is gone.
+- An error in a cell stays in that cell: `VALUE`, `TRIM`, `ROUND` and other functions of one value give a result for
+  each cell of an array, where one bad cell made all of it an error.
+- `LINEST`, `LOGEST`, `TREND` and `GROWTH` follow Excel for several columns of x, for a constant of FALSE and for x
+  values that depend on each other.
+- `VSTACK` and `HSTACK` fill shorter arrays with `#N/A`, as do `EXPAND`, `WRAPROWS` and `WRAPCOLS` without `pad_with`.
+- `REDUCE` and `SCAN` without an initial value start from the first element.
+- `GROUPBY` puts text that differs only in case in one group. It sorts numbers, text, logical values, then blanks.
+  Sorting by a column of values or by a second column of keys keeps the groups of the first column together, and
+  `sort_order` can have several columns. One of 0, or past the last column, is `#VALUE!`. `codcel_groupby` takes them
+  as a slice.
+- `REGEXTEST`, `REGEXEXTRACT` and `REGEXREPLACE` give a result for each text and pattern of an array. They used only
+  the first. So do `FORECAST`, `PERCENTRANK`, `PROB`, `TRIMMEAN`, `Z.TEST`, `NPV`, `SUBTOTAL`, `AGGREGATE` and
+  `RANDBETWEEN` for an argument that is one number: `AGGREGATE(14,6,A1:A9,{1;2;3})`.
+- `TOCOL`, `TOROW` and `TRIMRANGE` keep a cell whose formula gives `""`: it is not blank.
+- `AVERAGEA`, `MAXA`, `STDEVA` and the like count such a cell as 0.
+- `SEQUENCE`, `SORT` and `UNIQUE` refuse the arguments that Excel refuses, with the same error.
+- Dates and times in text are read as Excel reads them when typed: `MONTH("1 May 2024")`, `HOUR("1:45 PM")`,
+  `DATEVALUE` and `TIMEVALUE`.
+- `VALUE` and `NUMBERVALUE` read the texts that Excel reads, among them `"1e3"`, `"50%"` and `"(5)"`.
+- `TRIM` removes only spaces. A tab, a line break and a non-breaking space stay.
+- `REPT` of more than 32,767 characters is `#VALUE!`.
+- `REGEXREPLACE` counts a negative instance from the end.
+- `ADDRESS` checks its limits, puts quotes around sheet names that need them and writes relative `R[1]C[1]`.
+- `0^0` is `#NUM!`, and results too large for a number are `#NUM!` and not infinity.
+- `FACT`, `FACTDOUBLE`, `ROMAN`, `ARABIC`, `MOD`, `N`, `TYPE`, `UPPER`, `PROPER`, `REPLACE`, `SUBSTITUTE`, `MID`,
+  `DATEDIF` with `"YD"`, `T.TEST`, `ODDFPRICE`, `ODDLPRICE`, `XNPV`, `NETWORKDAYS.INTL`, `WORKDAY.INTL` and
+  `SUMPRODUCT` give Excel's results in cases where they differed.
+- `LARGE` rounds a fraction in `k` up: `LARGE({1,2,3},1.2)` is 2. `SMALL` past the last number is `#NUM!`.
+- `SORT` takes several keys, each with its order: `SORT(A1:C9,{2,3},{1,-1})`. It used only the first. Errors are in
+  the order of `ERROR.TYPE`, in `SORTBY` too.
+- The criteria of `COUNTIF`, `SUMIFS`, `DSUM` and the like read dates, times and numbers as they are typed:
+  `">=9 Jan 2024"`, `"10:30"`, `"80%"`, `"(15)"`. They found nothing. A text cell with such a date or number is equal
+  to it too.
+- `TEXT` reads a date or a number in text: `TEXT("2024-05-01","d mmm")` is `1 May`. It gave the text back.
+- `COUNT` counts a logical value, and text with a number or a date, when it is given directly: `COUNT("5",TRUE)` is 2.
+- `IMSUM`, `IMPRODUCT`, `IMSUB` and `IMDIV` of numbers with `i` and others with `j` are an error.
+- An error of the `LAMBDA` in `BYROW`, `BYCOL`, `MAP`, `SCAN`, `MAKEARRAY` and `GROUPBY` is the result of that row or
+  cell only.
+- `ADDRESS` gives a result for each cell of an array. `TOCOL` and `TOROW` refuse an `ignore` that is not 0 to 3.
+- `MATCH`, `XMATCH`, `LOOKUP`, `VLOOKUP`, `HLOOKUP` and `XLOOKUP` in an array find a date or a time by its number:
+  `MATCH(TIME(12,0,0),{0.25;0.5;0.75},0)` is 2. They found nothing.
+- A date or time is TRUE where a logical value is expected (`IF(DATE(2024,1,1),1,2)`, `AND`, `OR`, `NOT`), and FALSE
+  at midnight on day 0. It was an error.
+- `XLOOKUP` and `XMATCH` have match mode 3, a regular expression. A pattern has no binary search (`#VALUE!`), and
+  `XMATCH` in a block of cells is `#VALUE!`.
+- `FILTER` takes one condition for a whole row or column: `FILTER(A1:A9,B1="all")`.
+- The coupon functions, `PRICE`, `YIELD`, `DURATION`, `MDURATION` and `ACCRINT` count each coupon date back from the
+  maturity, so a bond that matures at the end of a month has Excel's dates and days. `YIELD` in the last coupon period
+  has Excel's days for bases 1 to 3.
+- `MMULT`, `MDETERM`, `MINVERSE`, `LINEST`, `LOGEST`, `TREND` and `GROWTH` with a blank cell, text or a logical value
+  among the numbers are `#VALUE!`, as in Excel.
+- Text such as `nan`, `inf` and `infinity` is text. It was read as a number.
+- `LEFT`, `RIGHT`, `MID`, `REPLACE` and `REPT` refuse a length between -1 and 0. `FIND`, `FINDB`, `SEARCH` and
+  `SEARCHB` refuse a start position below 1, where they panicked. `SUBSTITUTE` refuses an instance below 1.
+- `DEC2BIN`, `HEX2OCT` and the other conversions between number bases take 1 to 10 places, and none for a negative
+  number.
+- `WORKDAY` and `WORKDAY.INTL` round a negative fraction of a day down. `VDB` takes a factor of 0.
+- `HARMEAN` and `PERCENTRANK` without numbers are `#N/A`, and the density of `T.DIST` with less than one degree of
+  freedom is `#DIV/0!`.
+- `GAMMA.DIST` and `WEIBULL.DIST` at 0, `TRIMMEAN` of 100%, `PERCENTRANK` of one number, `COVARIANCE.S` of one pair and
+  `SKEW` of equal numbers give what Excel gives.
+- Empty text is 0 in `BIN2DEC`, `HEX2DEC`, `OCT2DEC` and their relatives. `IMARGUMENT(0)` is `#DIV/0!`.
+- `CONVERT` has Excel's units, sizes and prefixes, all compared with Excel. `yr` is 365.25 days and not 365, `ton` and
+  `cwt` are the US ones and not the UK ones, `pt` is a pint and not a point, and `Pica` is 1/72 inch. `kK`, `Mm2`,
+  `dm3`, `kibyte`, `uk_cwt`, `brton`, `ly2`, `Nmi3` and others are new. An unknown unit is `#N/A`.
+- Criteria such as `"<b"` don't find blank cells.
 - `FREQUENCY`, `MODE.MULT`, `BYROW`, `TREND`, `GROWTH` and `MAP` of several arrays give a column where Excel does, and
   not a list, which `TAKE`, `ROWS` and `HSTACK` read as one row. `BYCOL` gives a row, and its LAMBDA gets a column.
 - `TAKE` of more rows or columns than there are gives all of them, and `DROP` of 0 drops nothing, as in Excel. Both

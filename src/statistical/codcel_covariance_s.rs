@@ -22,6 +22,10 @@ pub fn codcel_covariance_s(x: Vec<f64>, y: Vec<f64>) -> Result<f64, Box<dyn Erro
         return Err("#N/A COVARIANCE.S: Input arrays must have the same length.".into());
     }
 
+    if x.len() == 1 {
+        return Err("#DIV/0! COVARIANCE.S: At least two pairs of numbers are needed.".into());
+    }
+
     // Calculate means
     let x_mean = x.iter().compensated_sum() / x.len() as f64;
     let y_mean = y.iter().compensated_sum() / y.len() as f64;

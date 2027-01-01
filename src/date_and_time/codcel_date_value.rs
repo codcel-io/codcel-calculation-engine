@@ -7,18 +7,30 @@
 use crate::date_and_time::try_parse_excel_formats::try_parse_excel_formats;
 use crate::date_and_time::try_parse_month_day_formats::try_parse_month_day_formats;
 use crate::date_and_time::try_parse_standard_formats::try_parse_standard_formats;
+use crate::date_and_time::typed_date_time::{typed_date, typed_date_and_time};
 use crate::date_system::DateSemantics;
 use crate::date_time_base::date_time_to_excel;
+use chrono::{Datelike, NaiveTime, TimeZone, Utc};
 use std::error::Error;
 
 /// Excel-compatible `DATEVALUE` that converts a date string to an Excel serial number.
 /// - `date_text`: a string representing a date in various formats (ISO, US, Excel, etc.).
 /// - `dates`: the serial convention to encode into.
 ///
-/// Returns the Excel serial number or an error if the string cannot be parsed.
+/// Returns the Excel serial number or an error if the string cannot be parsed. `1/2/2024` is
+/// 1 February; [`codcel_date_value_in`] can read it as in the United States.
 pub fn codcel_date_value<S: AsRef<str>>(
     date_text: S,
     dates: DateSemantics,
+) -> Result<f64, Box<dyn Error + Send + Sync>> {
+    codcel_date_value_in(date_text, dates, false)
+}
+
+/// [`codcel_date_value`], with `1/2/2024` as 2 January when `month_first`.
+pub fn codcel_date_value_in<S: AsRef<str>>(
+    date_text: S,
+    dates: DateSemantics,
+    month_first: bool,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     let date_text = date_text.as_ref().trim();
 
@@ -26,19 +38,23 @@ pub fn codcel_date_value<S: AsRef<str>>(
         return Err("DATEVALUE: Date text is empty".into());
     }
 
-    // Try different date formats to get a DateTime first
-    let dt = if let Some(dt) = try_parse_standard_formats(date_text) {
-        dt
-    } else if let Some(dt) = try_parse_month_day_formats(date_text) {
-        dt
-    } else if let Some(dt) = try_parse_excel_formats(date_text) {
-        dt
-    } else {
-        return Err(format!("DATEVALUE: Could not parse date string: {date_text}").into());
-    };
+    // A time alone is day 0, and `25:00` after a date is on the next day.
+    let day = |text: &str| date_of(text, dates, month_first);
+    match typed_date_and_time(date_text, day) {
+        Some((day, time)) => Ok((day.unwrap_or(0.0) + time).floor()),
+        None => Err(format!("DATEVALUE: Could not parse date string: {date_text}").into()),
+    }
+}
 
-    // Convert DateTime to Excel date serial number
-    date_time_to_excel(&dt, dates)
+/// The serial number of a text that is only a date.
+pub(crate) fn date_of(date_text: &str, dates: DateSemantics, month_first: bool) -> Option<f64> {
+    let dt = typed_date(date_text, month_first)
+        .map(|date| Utc.from_utc_datetime(&date.and_time(NaiveTime::MIN)))
+        .or_else(|| try_parse_standard_formats(date_text))
+        .or_else(|| try_parse_month_day_formats(date_text))
+        .or_else(|| try_parse_excel_formats(date_text))
+        .filter(|date| (1900..=9999).contains(&date.year()))?;
+    date_time_to_excel(&dt, dates).ok()
 }
 
 #[cfg(test)]
@@ -58,6 +74,16 @@ mod tests {
         let result = codcel_date_value_excel_1900("2023-05-20").unwrap();
         println!("{result}");
         assert!((result - 45066.0).abs() < 0.0001);
+    }
+
+    #[test]
+    fn the_month_can_be_first() {
+        let date = |text, month_first| {
+            codcel_date_value_in(text, DateSemantics::EXCEL_1900, month_first).unwrap()
+        };
+        assert_eq!(date("1/2/2024", false), 45323.0);
+        assert_eq!(date("1/2/2024", true), 45293.0);
+        assert_eq!(date("20/5/2023", true), 45066.0);
     }
 
     #[test]

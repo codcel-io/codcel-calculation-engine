@@ -89,3 +89,4 @@ pub mod codcel_sum_xmy2;
 pub mod codcel_tan;
 pub mod codcel_tanh;
 pub mod codcel_trunc;
+pub(crate) mod significant;

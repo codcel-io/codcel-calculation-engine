@@ -4,7 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
-use crate::lookup_and_reference::codcel_tocol::{kept, should_include};
+use crate::lookup_and_reference::codcel_tocol::should_include;
 use crate::value::Value;
 use std::error::Error;
 
@@ -25,6 +25,9 @@ pub fn codcel_torow(
     }
 
     let ignore = ignore.unwrap_or(0);
+    if !(0..=3).contains(&ignore) {
+        return Err("#VALUE! TOROW: ignore must be 0, 1, 2 or 3".into());
+    }
     let scan_by_col = scan_by_column.unwrap_or(false);
 
     let mut result: Vec<Value> = Vec::new();
@@ -34,7 +37,7 @@ pub fn codcel_torow(
         for col in 0..col_count {
             for row in &array {
                 if col < row.len() && should_include(&row[col], ignore) {
-                    result.push(kept(&row[col]));
+                    result.push(row[col].clone());
                 }
             }
         }
@@ -42,7 +45,7 @@ pub fn codcel_torow(
         for row in &array {
             for value in row {
                 if should_include(value, ignore) {
-                    result.push(kept(value));
+                    result.push(value.clone());
                 }
             }
         }
@@ -138,8 +141,8 @@ mod tests {
     #[test]
     fn torow_ignore_blanks() {
         let array = vec![
-            vec![Value::I32(1), Value::String("".to_string()), Value::I32(3)],
-            vec![Value::I32(4), Value::I32(5), Value::String("".to_string())],
+            vec![Value::I32(1), Value::None, Value::I32(3)],
+            vec![Value::I32(4), Value::I32(5), Value::OptionString(None)],
         ];
         let result = area(codcel_torow(array, Some(1), None).unwrap());
         assert_eq!(result.len(), 1);

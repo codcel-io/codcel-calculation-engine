@@ -23,6 +23,9 @@ pub fn codcel_regextest(
     case_sensitivity: Option<i32>,
 ) -> Result<bool, Box<dyn Error + Send + Sync>> {
     let case_sensitivity = case_sensitivity.unwrap_or(0);
+    if !matches!(case_sensitivity, 0 | 1) {
+        return Err("#VALUE! REGEXTEST: case_sensitivity must be 0 or 1".into());
+    }
 
     let regex_pattern = if case_sensitivity == 1 {
         format!("(?i){pattern}")

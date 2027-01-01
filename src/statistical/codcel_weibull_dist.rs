@@ -35,6 +35,9 @@ pub fn codcel_weibull_dist(
         // result keeps its digits (1 - exp(..) loses them): WEIBULL.DIST(0.5, 3, 4, TRUE).
         let cumulative_result = -libm::expm1(-crate::portable_math::powf(x / beta, alpha));
         Ok(cumulative_result)
+    } else if x == 0.0 {
+        // Excel gives 0 for every shape.
+        Ok(0.0)
     } else {
         // Probability density function
         let pdf_result = (alpha / beta)

@@ -4,23 +4,18 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
+use crate::excel_error::ExcelError;
 use crate::value::Value;
 use std::error::Error;
 
 /// Stacks arrays vertically (one on top of another), like Excel's `VSTACK`.
 ///
-/// Every row of every array is appended in order. All arrays must have the same
-/// number of columns.
-///
-/// # Divergence from Excel
-/// Excel right-pads narrower rows with `#N/A`. Codcel rejects mismatched widths
-/// instead: an `#N/A` cell cannot be converted back into a numeric spill without
-/// panicking, so a clear error is preferable to an unrepresentable value. A
-/// scalar argument is a 1x1 array, so `VSTACK(A1:C1, "x")` is ragged and errors.
+/// Every row of every array is appended in order. An array with fewer columns than the
+/// widest is filled with `#N/A`, as in Excel, so `VSTACK(A1:C1, "x")` has two after the x.
 ///
 /// # Errors
-/// Returns an error when no arrays are supplied, when any array is empty, or
-/// when the arrays do not all have the same number of columns.
+/// Returns an error when no arrays are supplied, or when any array is empty or
+/// non-rectangular.
 pub fn codcel_v_stack(arrays: Vec<Vec<Vec<Value>>>) -> Result<Value, Box<dyn Error + Send + Sync>> {
     if arrays.is_empty() {
         return Err("VSTACK: At least one array is required".into());
@@ -30,22 +25,23 @@ pub fn codcel_v_stack(arrays: Vec<Vec<Vec<Value>>>) -> Result<Value, Box<dyn Err
         if array.is_empty() || array[0].is_empty() {
             return Err("VSTACK: Array cannot be empty".into());
         }
-    }
-
-    // A single width check covers both a non-rectangular argument and a
-    // mismatch between arguments.
-    let columns = arrays[0][0].len();
-    for array in &arrays {
+        let columns = array[0].len();
         if array.iter().any(|row| row.len() != columns) {
-            return Err("VSTACK: All arrays must have the same number of columns".into());
+            return Err("VSTACK: Array rows must all be the same length".into());
         }
     }
 
+    let columns = arrays
+        .iter()
+        .map(|array| array[0].len())
+        .max()
+        .unwrap_or_default();
     let height: usize = arrays.iter().map(|array| array.len()).sum();
 
     let mut result: Vec<Vec<Value>> = Vec::with_capacity(height);
     for array in arrays {
-        for row in array {
+        for mut row in array {
+            row.resize(columns, Value::Error(ExcelError::Na));
             result.push(row);
         }
     }
@@ -177,16 +173,22 @@ mod tests {
     }
 
     #[test]
-    fn v_stack_mismatched_columns_error() {
-        let err = codcel_v_stack(vec![row(&[1, 2, 3]), row(&[4, 5])]).unwrap_err();
-        assert!(err.to_string().contains("same number of columns"));
+    fn v_stack_fills_a_narrower_array_with_na() {
+        // =VSTACK({1,2,3},{4,5})
+        let result = area(codcel_v_stack(vec![row(&[1, 2, 3]), row(&[4, 5])]).unwrap());
+        assert_eq!(i(&result[0][2]), 3);
+        assert_eq!(i(&result[1][1]), 5);
+        assert!(matches!(result[1][2], Value::Error(ExcelError::Na)));
     }
 
     #[test]
-    fn v_stack_scalar_with_row_is_ragged_error() {
-        // Excel returns a padded row here. Codcel deliberately errors.
-        let err = codcel_v_stack(vec![row(&[1, 2, 3]), vec![vec![text("x")]]]).unwrap_err();
-        assert!(err.to_string().contains("same number of columns"));
+    fn v_stack_scalar_with_row() {
+        // =VSTACK({1,2,3},"x")
+        let result = area(codcel_v_stack(vec![row(&[1, 2, 3]), vec![vec![text("x")]]]).unwrap());
+        assert_eq!(result[1].len(), 3);
+        for cell in &result[1][1..] {
+            assert!(matches!(cell, Value::Error(ExcelError::Na)));
+        }
     }
 
     #[test]
@@ -205,6 +207,6 @@ mod tests {
     fn v_stack_non_rectangular_argument_error() {
         let ragged = vec![vec![Value::I32(1), Value::I32(2)], vec![Value::I32(3)]];
         let err = codcel_v_stack(vec![ragged]).unwrap_err();
-        assert!(err.to_string().contains("same number of columns"));
+        assert!(err.to_string().contains("same length"));
     }
 }

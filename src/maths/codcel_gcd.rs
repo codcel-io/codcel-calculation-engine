@@ -10,7 +10,7 @@ use std::error::Error;
 /// - `numbers`: a list of integers to find the GCD for.
 ///
 /// Returns the greatest common divisor (0 when every number is 0), or #NUM! for a negative.
-pub fn codcel_gcd(numbers: Vec<i32>) -> Result<i32, Box<dyn Error + Send + Sync>> {
+pub fn codcel_gcd(numbers: Vec<i64>) -> Result<i64, Box<dyn Error + Send + Sync>> {
     // Check if the vector is empty
     if numbers.is_empty() {
         return Err("GCD: Requires at least one number".into());
@@ -22,7 +22,7 @@ pub fn codcel_gcd(numbers: Vec<i32>) -> Result<i32, Box<dyn Error + Send + Sync>
     }
 
     // Excel's GCD ignores zeros
-    let integers: Vec<i32> = numbers
+    let integers: Vec<i64> = numbers
         .into_iter()
         .filter_map(|n| {
             // Skip zeros, take absolute value as GCD is always positive
@@ -50,7 +50,7 @@ pub fn codcel_gcd(numbers: Vec<i32>) -> Result<i32, Box<dyn Error + Send + Sync>
     Ok(result)
 }
 
-pub(crate) fn gcd(a: i32, b: i32) -> i32 {
+pub(crate) fn gcd(a: i64, b: i64) -> i64 {
     if b == 0 {
         a
     } else {

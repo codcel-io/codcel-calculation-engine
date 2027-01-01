@@ -5,9 +5,11 @@
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
 use crate::lookup_and_reference::lookup_match::{
-    LookupMatcher, excel_equals, lookup_number, lookup_text,
+    excel_equals, lookup_number, lookup_text, LookupMatcher,
 };
 use crate::value::Value;
+use crate::value_format::ValueFormat;
+use regex::Regex;
 use std::cmp::Ordering;
 use std::error::Error;
 
@@ -17,6 +19,7 @@ pub enum XMatchMode {
     ExactMatchOrNextSmaller = -1,
     ExactMatchOrNextLarger = 1,
     WildcardMatch = 2,
+    RegexMatch = 3,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -27,10 +30,16 @@ pub enum SearchMode {
     BinarySearchDescending = -2,
 }
 
+/// The text of a value, as a regular expression sees it.
+fn text_of(value: &Value) -> String {
+    value.string(&ValueFormat::default()).unwrap_or_default()
+}
+
 /// Returns the 1-based position of `lookup_value` in `lookup_array`, mirroring Excel's `XMATCH`.
 ///
 /// `match_mode` defaults to `0` (exact). Use `-1` for exact or next smaller, `1` for exact or next
-/// larger, and `2` for wildcard pattern matching. Text ignores case.
+/// larger, `2` for wildcard pattern matching, and `3` for a regular expression. Text ignores case,
+/// except with a regular expression.
 /// `search_mode` defaults to `1` (first to last) but also supports `-1` (last to first),
 /// `2` (binary search on ascending data), and `-2` (binary search on descending data). Only
 /// the binary searches need sorted cells.
@@ -52,7 +61,8 @@ pub fn codcel_x_match(
         -1 => XMatchMode::ExactMatchOrNextSmaller,
         1 => XMatchMode::ExactMatchOrNextLarger,
         2 => XMatchMode::WildcardMatch,
-        _ => return Err("XMATCH: Match mode must be 0, 1, -1, or 2".into()),
+        3 => XMatchMode::RegexMatch,
+        _ => return Err("XMATCH: Match mode must be 0, 1, -1, 2 or 3".into()),
     };
     let search_mode = match search_mode.unwrap_or(1) {
         1 => SearchMode::FirstToLast,
@@ -63,12 +73,25 @@ pub fn codcel_x_match(
     };
 
     let position = match (match_mode, search_mode) {
+        // A pattern has no place in sorted cells.
+        (
+            XMatchMode::WildcardMatch | XMatchMode::RegexMatch,
+            SearchMode::BinarySearchAscending | SearchMode::BinarySearchDescending,
+        ) => return Err("#VALUE! XMATCH: A pattern match has no binary search".into()),
+        (XMatchMode::RegexMatch, _) => {
+            let pattern = Regex::new(&text_of(&lookup_value))
+                .map_err(|e| format!("#VALUE! XMATCH: Invalid regular expression: {e}"))?;
+            let found = |cell: &Value| !cell.is_none() && pattern.is_match(&text_of(cell));
+            match search_mode {
+                SearchMode::LastToFirst => lookup_array.iter().rposition(found),
+                _ => lookup_array.iter().position(found),
+            }
+        }
         (XMatchMode::WildcardMatch, _) => {
             let matcher = LookupMatcher::new(&lookup_value)?;
             let found = |cell: &Value| are_blank(&lookup_value, cell) || matcher.matches(cell);
             match search_mode {
                 SearchMode::LastToFirst => lookup_array.iter().rposition(found),
-                // A pattern has no place in sorted cells, so there is no binary search for one.
                 _ => lookup_array.iter().position(found),
             }
         }
@@ -83,6 +106,7 @@ pub fn codcel_x_match(
             XMatchMode::ExactMatch => "#N/A XMATCH: Exact match not found",
             XMatchMode::ExactMatchOrNextSmaller => "#N/A XMATCH: No smaller or equal match found",
             XMatchMode::ExactMatchOrNextLarger => "#N/A XMATCH: No larger or equal match found",
+            XMatchMode::RegexMatch => "#N/A XMATCH: No match for the regular expression found",
             XMatchMode::WildcardMatch => "#N/A XMATCH: No wildcard match found",
         }
         .into()
@@ -202,7 +226,7 @@ fn binary_search(
 mod tests {
     use super::*;
 
-    /// Excel's results (codcel-tests/range-inputs, `Mixed...`) for numbers, text, a blank and a
+    /// Excel's results (range-inputs, `Mixed...`) for numbers, text, a blank and a
     /// boolean in one range.
     #[test]
     fn mixed_cells_are_ordered_as_in_excel() {
@@ -417,7 +441,49 @@ mod tests {
         assert!(result
             .unwrap_err()
             .to_string()
-            .contains("Match mode must be 0, 1, -1, or 2"));
+            .contains("Match mode must be 0, 1, -1, 2 or 3"));
+    }
+
+    /// The results are Excel's.
+    #[test]
+    fn a_regular_expression_is_found_in_the_text_of_a_cell() {
+        let texts = |cells: &[&str]| -> Vec<Value> {
+            cells
+                .iter()
+                .map(|cell| Value::String((*cell).to_string()))
+                .collect()
+        };
+        let found = |pattern: &str, cells: Vec<Value>, search_mode| {
+            codcel_x_match(
+                Value::String(pattern.to_string()),
+                cells,
+                Some(3),
+                search_mode,
+            )
+        };
+        // =XMATCH("^b",{"abc";"bcd";"B"},3), and the case counts
+        assert_eq!(found("^b", texts(&["abc", "bcd", "B"]), None).unwrap(), 2);
+        assert_eq!(found("^B$", texts(&["abc", "b", "B"]), None).unwrap(), 3);
+        assert_eq!(
+            found("^b", texts(&["abc", "bcd", "b"]), Some(-1)).unwrap(),
+            3
+        );
+        // A number is its text: =XLOOKUP("5",{15;5},{1;2},"n",3)
+        assert_eq!(
+            found("5", vec![Value::I32(15), Value::I32(5)], None).unwrap(),
+            1
+        );
+        for (pattern, search_mode, error) in [
+            ("(", None, "#VALUE!"),
+            ("b", Some(2), "#VALUE!"),
+            ("z", None, "#N/A"),
+        ] {
+            let result = found(pattern, texts(&["abc"]), search_mode);
+            assert!(
+                result.unwrap_err().to_string().starts_with(error),
+                "{pattern}"
+            );
+        }
     }
 
     #[test]

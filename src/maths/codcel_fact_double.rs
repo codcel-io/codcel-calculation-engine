@@ -7,66 +7,48 @@
 use std::error::Error;
 
 /// Excel-compatible `FACTDOUBLE` that returns the double factorial of a number.
-/// - `n`: a non-negative integer.
+/// - `n`: a number from -1. What is after its decimal point is left out.
 ///
-/// Returns n!! (n × (n-2) × (n-4) × ... × 2 or 1).
-pub fn codcel_fact_double(n: i32) -> Result<i32, Box<dyn Error + Send + Sync>> {
-    if n <= 1 {
-        Ok(1)
-    } else {
-        Ok(n * codcel_fact_double(n - 2)?)
+/// Returns n!! (n × (n-2) × (n-4) × ... × 2 or 1) or `#NUM!` for a number under -1 or over 300.
+pub fn codcel_fact_double(n: f64) -> Result<f64, Box<dyn Error + Send + Sync>> {
+    if n < -1.0 {
+        return Err(format!("#NUM! FACTDOUBLE: {n} is negative").into());
     }
+    if n.trunc() > 300.0 {
+        return Err(format!("#NUM! FACTDOUBLE: the double factorial of {n} is too large").into());
+    }
+    let n = n as i32;
+    Ok((1..=n).rev().step_by(2).map(f64::from).product())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// Excel's `FACTDOUBLE` of each.
     #[test]
-    fn test_fact_double_zero() {
-        // =FACTDOUBLE(0) in US format
-        // =FACTDOUBLE(0) in German format
-        let result = codcel_fact_double(0).unwrap();
-        assert_eq!(result, 1);
+    fn double_factorials_up_to_300() {
+        for (value, result) in [
+            (-1.0, 1.0),
+            (-0.5, 1.0),
+            (0.0, 1.0),
+            (1.0, 1.0),
+            (6.0, 48.0),
+            (7.9, 105.0),
+            (20.0, 3_715_891_200.0),
+        ] {
+            assert_eq!(codcel_fact_double(value).unwrap(), result);
+        }
+        assert!(codcel_fact_double(300.0).unwrap() > 8.1e307);
     }
 
     #[test]
-    fn test_fact_double_one() {
-        // =FACTDOUBLE(1) in US format
-        // =FACTDOUBLE(1) in German format
-        let result = codcel_fact_double(1).unwrap();
-        assert_eq!(result, 1);
-    }
-
-    #[test]
-    fn test_fact_double_odd() {
-        // =FACTDOUBLE(5) in US format
-        // =FACTDOUBLE(5) in German format
-        let result = codcel_fact_double(5).unwrap();
-        assert_eq!(result, 15); // 5!! = 5 * 3 * 1 = 15
-    }
-
-    #[test]
-    fn test_fact_double_even() {
-        // =FACTDOUBLE(6) in US format
-        // =FACTDOUBLE(6) in German format
-        let result = codcel_fact_double(6).unwrap();
-        assert_eq!(result, 48); // 6!! = 6 * 4 * 2 = 48
-    }
-
-    #[test]
-    fn test_fact_double_larger_odd() {
-        // =FACTDOUBLE(9) in US format
-        // =FACTDOUBLE(9) in German format
-        let result = codcel_fact_double(9).unwrap();
-        assert_eq!(result, 945); // 9!! = 9 * 7 * 5 * 3 * 1 = 945
-    }
-
-    #[test]
-    fn test_fact_double_larger_even() {
-        // =FACTDOUBLE(10) in US format
-        // =FACTDOUBLE(10) in German format
-        let result = codcel_fact_double(10).unwrap();
-        assert_eq!(result, 3840); // 10!! = 10 * 8 * 6 * 4 * 2 = 3840
+    fn others_are_errors() {
+        for value in [-2.0, -1.5, 301.0] {
+            assert!(codcel_fact_double(value)
+                .unwrap_err()
+                .to_string()
+                .starts_with("#NUM!"));
+        }
     }
 }
