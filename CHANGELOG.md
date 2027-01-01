@@ -26,6 +26,8 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 
 ### Fixed
 
+- `SUMIF` and `AVERAGEIF` pair the cells in order when one range is given as a single row with as many cells as the
+  other, as a list of cells without its shape is. That was an error.
 - `TEXT` gives the month and weekday names of Excel, where those of CLDR are others: `TEXT(A1,"mmm")` is `Sep` in the
   United Kingdom, not `Sept`, `Mrz` in Germany, not `März`, and `mmmm` is `wrzesień` in Poland, not `września`.
 - `TEXT` takes the language of the names from the format: `TEXT(A1,"[$-407]dddd")` is German. It was ignored.
@@ -94,6 +96,8 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 - The coupon functions, `PRICE`, `YIELD`, `DURATION`, `MDURATION` and `ACCRINT` count each coupon date back from the
   maturity, so a bond that matures at the end of a month has Excel's dates and days. `YIELD` in the last coupon period
   has Excel's days for bases 1 to 3.
+- `COUPDAYS` with basis 1 and `ACCRINT` count the days of each coupon period as Excel does, also where a coupon is
+  paid at the end of a month. `ACCRINT` uses a par of 1,000 when it is left out, and `calc_method` FALSE.
 - `MMULT`, `MDETERM`, `MINVERSE`, `LINEST`, `LOGEST`, `TREND` and `GROWTH` with a blank cell, text or a logical value
   among the numbers are `#VALUE!`, as in Excel.
 - Text such as `nan`, `inf` and `infinity` is text. It was read as a number.
@@ -261,6 +265,9 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 ### Added
 
 - `ENCODEURL`.
+- `Value::i64`, `option_i64`, `vec_i64` and `area_i64`: whole numbers past 2,147,483,647.
+- `codcel_information::codcel_place`: the row or column of an address in text, for an `INDIRECT` that is worked out when
+  the code runs.
 - `array_base::array_cells`: the cells of a worksheet that an array formula fills, for formulas that read some of them.
 - `LiveCells`, `Input::set_live`, `live_cell` and `written_cell`: a calculation that reads
   the cells a converted macro changes, as they are at that moment.

@@ -708,44 +708,6 @@ pub fn time_value(
     })
 }
 
-pub(crate) fn thirty_360_days(start_date: DateTime<Utc>, end_date: DateTime<Utc>) -> f64 {
-    let y1 = start_date.year();
-    let m1 = start_date.month() as i32;
-    let mut d1 = start_date.day() as i32;
-
-    let y2 = end_date.year();
-    let m2 = end_date.month() as i32;
-    let mut d2 = end_date.day() as i32;
-
-    // US 30/360 calculation
-    d1 = d1.min(30);
-    if d1 == 30 {
-        d2 = d2.min(30);
-    }
-
-    ((y2 - y1) * 360 + (m2 - m1) * 30 + (d2 - d1)) as f64
-}
-
-pub(crate) fn actual_actual_days(start_date: DateTime<Utc>, end_date: DateTime<Utc>) -> f64 {
-    (end_date - start_date).num_days() as f64
-}
-
-pub(crate) fn thirty_e_360_days(start_date: DateTime<Utc>, end_date: DateTime<Utc>) -> f64 {
-    let y1 = start_date.year();
-    let m1 = start_date.month() as i32;
-    let mut d1 = start_date.day() as i32;
-
-    let y2 = end_date.year();
-    let m2 = end_date.month() as i32;
-    let mut d2 = end_date.day() as i32;
-
-    // European 30/360 calculation
-    d1 = if d1 == 31 { 30 } else { d1 };
-    d2 = if d2 == 31 { 30 } else { d2 };
-
-    ((y2 - y1) * 360 + (m2 - m1) * 30 + (d2 - d1)) as f64
-}
-
 pub(crate) fn calculate_360_days(start: DateTime<Utc>, end: DateTime<Utc>) -> i32 {
     let start_year = start.year();
     let start_month = start.month() as i32;

@@ -4,28 +4,156 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
-use crate::compensated_sum::CompensatedSum;
-use crate::date_and_time::add_months::add_months;
-use crate::date_time_base::{actual_actual_days, thirty_360_days, thirty_e_360_days};
-use chrono::{DateTime, Utc};
+use crate::date_and_time::add_months::{end_of_month, is_end_of_month};
+use chrono::{DateTime, Datelike, Months, NaiveDate, Utc};
 use std::error::Error;
 
-/// Calculate the numerator days (Ai) for the accrual based on the day-count basis
-fn accrual_days(start: DateTime<Utc>, end: DateTime<Utc>, basis: i32) -> f64 {
-    match basis {
-        1..=3 => actual_actual_days(start, end),
-        4 => thirty_e_360_days(start, end),
-        _ => thirty_360_days(start, end), // basis 0
+type Days = Result<f64, Box<dyn Error + Send + Sync>>;
+type Date = Result<NaiveDate, Box<dyn Error + Send + Sync>>;
+
+const OUT_OF_RANGE: &str = "#NUM! ACCRINT: A coupon date is out of range";
+
+/// The coupon dates around the first interest date.
+struct Coupons {
+    period: Months,
+    /// First interest is on the last day of a month, and so is every coupon.
+    at_end_of_month: bool,
+}
+
+impl Coupons {
+    fn before(&self, date: NaiveDate) -> Date {
+        self.coupon(date.checked_sub_months(self.period))
     }
+
+    fn after(&self, date: NaiveDate) -> Date {
+        self.coupon(date.checked_add_months(self.period))
+    }
+
+    /// Each date is counted from the one next to it: after a February, a coupon on the 30th stays on the 28th.
+    fn coupon(&self, date: Option<NaiveDate>) -> Date {
+        let date = date
+            .filter(|date| date.year() >= 1900)
+            .ok_or(OUT_OF_RANGE)?;
+        Ok(if self.at_end_of_month {
+            end_of_month(date)
+        } else {
+            date
+        })
+    }
+}
+
+fn is_end_of_february(date: NaiveDate) -> bool {
+    date.month() == 2 && is_end_of_month(date)
+}
+
+/// The days from `start` to `end` in months of 30 days, from the day of the month each counts as.
+fn thirty_360(start: NaiveDate, start_day: u32, end: NaiveDate, end_day: u32) -> f64 {
+    let months = (end.year() - start.year()) * 12 + end.month() as i32 - start.month() as i32;
+    f64::from(months * 30 + end_day as i32 - start_day as i32)
+}
+
+/// The days of interest, negative where `end` is before `start`.
+fn accrual_days(start: NaiveDate, end: NaiveDate, basis: i32) -> f64 {
+    let (start_day, end_day) = (start.day(), end.day());
+    match basis {
+        1..=3 => (end - start).num_days() as f64,
+        4 => thirty_360(start, start_day.min(30), end, end_day.min(30)),
+        _ => {
+            let from_february = is_end_of_february(start);
+            let is_thirtieth =
+                (end_day == 31 && start_day >= 30) || (from_february && is_end_of_february(end));
+            let start_day = if from_february { 30 } else { start_day.min(30) };
+            thirty_360(
+                start,
+                start_day,
+                end,
+                if is_thirtieth { 30 } else { end_day },
+            )
+        }
+    }
+}
+
+/// The days of the coupon period that the issue date is in.
+fn days_of_first_period(start: NaiveDate, end: NaiveDate, frequency: i32, basis: i32) -> f64 {
+    let day = |date: NaiveDate| {
+        if is_end_of_february(date) {
+            30
+        } else {
+            date.day().min(30)
+        }
+    };
+    match basis {
+        1 | 4 => accrual_days(start, end, basis),
+        3 => 365.0 / f64::from(frequency),
+        _ => thirty_360(start, day(start), end, day(end)),
+    }
+}
+
+/// The coupon periods from the issue to the settlement: the part of a period after the issue, the whole periods,
+/// and the part before the settlement.
+///
+/// Excel's own results differ from its documentation in some ways, which are followed here:
+/// - A settlement on a coupon date ends a part of a period, whose days are counted: 92/90 for basis 2.
+/// - A settlement before the coupon date that first interest follows takes days off again.
+/// - With `calc_method` FALSE, the whole periods up to that date are left out.
+fn accrued_periods(
+    issue: NaiveDate,
+    first_interest: NaiveDate,
+    settlement: NaiveDate,
+    frequency: i32,
+    basis: i32,
+    calc_method: bool,
+) -> Days {
+    let coupons = Coupons {
+        period: Months::new(12 / frequency as u32),
+        at_end_of_month: is_end_of_month(first_interest),
+    };
+    let before_first_interest = coupons.before(first_interest)?;
+    let days_of_period = match basis {
+        1 => (first_interest - before_first_interest).num_days() as f64,
+        3 => 365.0 / f64::from(frequency),
+        _ => 360.0 / f64::from(frequency),
+    };
+
+    // The coupon date that the last part is counted from.
+    let mut last = before_first_interest;
+    if calc_method && settlement > first_interest {
+        last = first_interest;
+        loop {
+            let next = coupons.after(last)?;
+            if next >= settlement {
+                break;
+            }
+            last = next;
+        }
+    }
+    if last < issue {
+        return Ok(accrual_days(issue, settlement, basis) / days_of_period);
+    }
+
+    // The first coupon date from the issue on, and the one before it.
+    let mut first = last;
+    let mut whole_periods = 0;
+    let before = loop {
+        let previous = coupons.before(first)?;
+        if previous < issue {
+            break previous;
+        }
+        first = previous;
+        whole_periods += 1;
+    };
+    if !calc_method {
+        whole_periods = 0;
+    }
+    let first_part =
+        accrual_days(issue, first, basis) / days_of_first_period(before, first, frequency, basis);
+    let last_part = accrual_days(last, settlement, basis) / days_of_period;
+    Ok(first_part + f64::from(whole_periods) + last_part)
 }
 
 /// Calculates the accrued interest for a security that pays periodic interest.
 ///
-/// Uses Excel's per-period summation algorithm:
-/// ACCRINT = par * (rate / frequency) * SUM(Ai / NLi)
-///
-/// Full quasi-coupon periods contribute ratio 1.0.
-/// Partial periods use Ai/NLi where NLi depends on the basis.
+/// ACCRINT = par * (rate / frequency) * coupon periods from the issue to the settlement
 #[allow(clippy::too_many_arguments)]
 pub fn codcel_accr_int(
     issue_date: DateTime<Utc>,
@@ -38,151 +166,30 @@ pub fn codcel_accr_int(
     calc_method: Option<bool>,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
     let basis = basis.unwrap_or(0);
-    let calc_method = calc_method.unwrap_or(true);
 
-    // Input validation
     if ![1, 2, 4].contains(&frequency) {
         return Err("#NUM! ACCRINT: Frequency must be 1, 2, or 4".into());
     }
-    if settlement_date < issue_date {
+    if !(0..=4).contains(&basis) {
+        return Err("#NUM! ACCRINT: Basis must be between 0 and 4".into());
+    }
+    let (issue, settlement) = (issue_date.date_naive(), settlement_date.date_naive());
+    if settlement <= issue {
         return Err("#NUM! ACCRINT: Settlement date must be after issue date".into());
     }
-    if first_interest < issue_date {
-        return Err("ACCRINT: First interest date must be after issue date".into());
-    }
-    // Excel: rate <= 0 or par <= 0 is #NUM!.
     if rate <= 0.0 || par <= 0.0 {
         return Err("#NUM! ACCRINT: Rate and par value must be positive".into());
     }
 
-    // If settlement equals issue date, accrued interest is 0
-    if settlement_date == issue_date {
-        return Ok(0.0);
-    }
-
-    let months_per_period = 12 / frequency;
-
-    // Generate quasi-coupon dates by stepping back from first_interest
-    // until we pass the issue_date, then forward to cover settlement_date.
-    let mut quasi_dates: Vec<DateTime<Utc>> = Vec::new();
-
-    // Step backward from first_interest to find dates before/at issue_date
-    let mut date = first_interest;
-    quasi_dates.push(date);
-    let mut periods = 0;
-    while date > issue_date {
-        periods += 1;
-        date = add_months(first_interest, -months_per_period * periods)?;
-        quasi_dates.push(date);
-    }
-    quasi_dates.sort();
-
-    // Step forward from first_interest to cover settlement_date
-    date = first_interest;
-    periods = 0;
-    while date < settlement_date {
-        periods += 1;
-        date = add_months(first_interest, months_per_period * periods)?;
-        if quasi_dates.last().is_none_or(|last| date > *last) {
-            quasi_dates.push(date);
-        }
-    }
-
-    // For basis 1 (actual/actual), compute the reference period NL:
-    // actual days of the quasi-coupon period immediately preceding first_interest.
-    // This is used as NL for partial periods after the first odd period, per Excel.
-    // The first odd partial period (containing issue) uses its own quasi-coupon
-    // period length instead.
-    let reference_nl = if basis == 1 {
-        let prev = add_months(first_interest, -months_per_period)?;
-        actual_actual_days(prev, first_interest)
-    } else {
-        0.0
-    };
-
-    // Determine start_date based on calc_method
-    // TRUE (default): accrue from issue_date to settlement_date
-    // FALSE: skip the first quasi-coupon period containing the issue date,
-    //        start from the first quasi-coupon date >= issue_date
-    let start_date = if calc_method {
-        issue_date
-    } else {
-        // Find the first quasi-coupon date >= issue_date
-        let mut first_qc_after_issue = issue_date;
-        for &qd in &quasi_dates {
-            if qd >= issue_date {
-                first_qc_after_issue = qd;
-                break;
-            }
-        }
-        first_qc_after_issue
-    };
-
-    // If settlement is at or before start_date, return 0
-    if settlement_date <= start_date {
-        return Ok(0.0);
-    }
-
-    // Sum Ai/NLi across all quasi-coupon periods that overlap [start_date, settlement_date]
-    let mut sum = CompensatedSum::new();
-    for i in 0..quasi_dates.len() - 1 {
-        let period_start = quasi_dates[i];
-        let period_end = quasi_dates[i + 1];
-
-        // Skip periods entirely before start_date or entirely after settlement_date
-        if period_end <= start_date || period_start >= settlement_date {
-            continue;
-        }
-
-        // A period is 'full' when it lies entirely within [start_date, settlement_date].
-        // When the period's end date equals the settlement date exactly, this is a
-        // complete coupon period and contributes exactly 1.0, matching Excel's behavior.
-        let is_full = period_start >= start_date && period_end <= settlement_date;
-
-        if is_full {
-            // Full quasi-coupon periods contribute exactly 1.0.
-            sum.add(1.0);
-        } else {
-            // Partial period: clamp to [start_date, settlement_date]
-            let accrual_start = if period_start < start_date {
-                start_date
-            } else {
-                period_start
-            };
-            let accrual_end = if period_end > settlement_date {
-                settlement_date
-            } else {
-                period_end
-            };
-
-            let a = accrual_days(accrual_start, accrual_end, basis);
-
-            let nl = match basis {
-                // For basis 1 (actual/actual):
-                // - First odd partial period (issue falls within it, period_start < start_date):
-                //   use the actual days of that specific quasi-coupon period.
-                // - All other partial periods: use the reference NL (actual days of the
-                //   quasi-coupon period immediately before first_interest).
-                1 => {
-                    if period_start < start_date {
-                        actual_actual_days(period_start, period_end)
-                    } else {
-                        reference_nl
-                    }
-                }
-                3 => 365.0 / frequency as f64,
-                _ => 360.0 / frequency as f64, // basis 0, 2, 4
-            };
-
-            if nl > 0.0 {
-                sum.add(a / nl);
-            }
-        }
-    }
-
-    let result = par * (rate / frequency as f64) * sum.total();
-
-    Ok(result)
+    let periods = accrued_periods(
+        issue,
+        first_interest.date_naive(),
+        settlement,
+        frequency,
+        basis,
+        calc_method.unwrap_or(true),
+    )?;
+    Ok(par * (rate / f64::from(frequency)) * periods)
 }
 
 #[cfg(test)]
@@ -351,9 +358,8 @@ mod tests {
     #[test]
     fn test_basis_2_qtr_settlement_on_quasi() {
         // =ACCRINT(DATE(2024,1,1),DATE(2024,7,1),DATE(2024,10,1),0.08,1000,4,2)
-        // All three quarterly periods [Jan,Apr], [Apr,Jul], [Jul,Oct] are full
-        // since settlement falls exactly on the quasi-coupon boundary.
-        // result = 1000 * 0.02 * (1 + 1 + 1) = 60.0
+        // [Jan,Apr] and [Apr,Jul] are whole; [Jul,Oct] ends at the settlement: 92/90.
+        // result = 1000 * 0.02 * (1 + 1 + 92/90)
         let result = codcel_accr_int(
             dt(2024, 1, 1),
             dt(2024, 7, 1),
@@ -365,14 +371,17 @@ mod tests {
             None,
         )
         .unwrap();
-        assert!((result - 60.0).abs() < 0.000001, "got {result}");
+        assert!(
+            (result - 60.44444444444444).abs() < 0.000001,
+            "got {result}"
+        );
     }
 
     #[test]
     fn test_basis_2_qtr_high_par_settlement_on_quasi() {
         // =ACCRINT(DATE(2024,1,1),DATE(2024,7,1),DATE(2024,10,1),0.12,5000,4,2)
         // Same structure as above, par=5000, rate=0.12.
-        // result = 5000 * 0.03 * (1 + 1 + 1) = 450.0
+        // result = 5000 * 0.03 * (1 + 1 + 92/90)
         let result = codcel_accr_int(
             dt(2024, 1, 1),
             dt(2024, 7, 1),
@@ -384,7 +393,10 @@ mod tests {
             None,
         )
         .unwrap();
-        assert!((result - 450.0).abs() < 0.000001, "got {result}");
+        assert!(
+            (result - 453.3333333333333).abs() < 0.000001,
+            "got {result}"
+        );
     }
 
     #[test]
@@ -522,25 +534,10 @@ mod tests {
     // -------------------------------------------------------------------------
 
     #[test]
-    fn test_calc_method_false_skips_first_partial() {
-        // calc_method=FALSE: start accruing from the first quasi-coupon date >= issue,
-        // not from issue itself. With issue=Jan1 on a quarterly coupon date, the
-        // first quasi-coupon >= issue IS Jan1, so calc_method makes no difference here.
-        // But settlement is Oct1 (on coupon boundary), so:
-        // [Jan,Apr] full, [Apr,Jul] full, [Jul,Oct] partial-at-boundary.
-        // result = 1000 * 0.02 * (1 + 1 + 92/90) — same as calc_method=TRUE in this layout.
-        let result_true = codcel_accr_int(
-            dt(2024, 1, 1),
-            dt(2024, 7, 1),
-            dt(2024, 10, 1),
-            0.08,
-            1000.0,
-            4,
-            Some(2),
-            Some(true),
-        )
-        .unwrap();
-        let result_false = codcel_accr_int(
+    fn test_calc_method_false_leaves_out_whole_periods() {
+        // =ACCRINT(DATE(2024,1,1),DATE(2024,7,1),DATE(2024,10,1),0.08,1000,4,2,FALSE)
+        // The issue is on a coupon date. [Jan,Apr] is left out; from Apr1, before first interest: 183/90.
+        let result = codcel_accr_int(
             dt(2024, 1, 1),
             dt(2024, 7, 1),
             dt(2024, 10, 1),
@@ -551,15 +548,13 @@ mod tests {
             Some(false),
         )
         .unwrap();
-        assert!((result_true - result_false).abs() < 0.000001);
+        assert!((result - 40.666666666666664).abs() < 1e-9, "got {result}");
     }
 
     #[test]
     fn test_calc_method_false_issue_not_on_quasi() {
-        // With issue=Feb1 (NOT on quarterly coupon dates Apr1/Jul1/Oct1/Jan1),
-        // calc_method=FALSE starts from Apr1 (first quasi-coupon >= issue).
-        // Settlement=Jul1: single full period [Apr1,Jul1] ends exactly at settlement → full.
-        // result = 1000 * 0.02 * 1.0 = 20.0
+        // =ACCRINT(DATE(2024,2,1),DATE(2024,7,1),DATE(2024,7,1),0.08,1000,4,2,FALSE)
+        // [Feb1,Apr1] is 60/90 and [Apr1,Jul1], up to the settlement, 91/90.
         let result = codcel_accr_int(
             dt(2024, 2, 1),
             dt(2024, 7, 1),
@@ -571,15 +566,18 @@ mod tests {
             Some(false),
         )
         .unwrap();
-        assert!((result - 20.0).abs() < 0.000001, "got {result}");
+        assert!(
+            (result - 33.55555555555555).abs() < 0.000001,
+            "got {result}"
+        );
     }
 
     // -------------------------------------------------------------------------
-    // Settlement equals issue — always zero
+    // Settlement equals issue — #NUM!
     // -------------------------------------------------------------------------
 
     #[test]
-    fn test_settlement_equals_issue_returns_zero() {
+    fn test_settlement_equals_issue_is_an_error() {
         let result = codcel_accr_int(
             dt(2024, 1, 1),
             dt(2024, 7, 1),
@@ -589,9 +587,8 @@ mod tests {
             2,
             Some(0),
             None,
-        )
-        .unwrap();
-        assert_eq!(result, 0.0);
+        );
+        assert!(result.is_err());
     }
 
     // -------------------------------------------------------------------------
@@ -659,8 +656,8 @@ mod tests {
     }
 
     #[test]
-    fn test_error_first_interest_before_issue() {
-        let err = codcel_accr_int(
+    fn test_first_interest_before_issue() {
+        let result = codcel_accr_int(
             dt(2024, 6, 1),
             dt(2024, 1, 1),
             dt(2024, 12, 1),
@@ -669,8 +666,9 @@ mod tests {
             2,
             Some(0),
             None,
-        );
-        assert!(err.is_err());
+        )
+        .unwrap();
+        assert!((result - 40.0).abs() < 1e-9, "got {result}");
     }
 
     #[test]

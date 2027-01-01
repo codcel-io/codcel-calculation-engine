@@ -17,6 +17,16 @@ pub(crate) fn days_in_month(year: i32, month: u32) -> u32 {
     }
 }
 
+/// The last day of the month of `date`.
+pub(crate) fn end_of_month(date: NaiveDate) -> NaiveDate {
+    date.with_day(days_in_month(date.year(), date.month()))
+        .unwrap_or(date)
+}
+
+pub(crate) fn is_end_of_month(date: NaiveDate) -> bool {
+    date.day() == days_in_month(date.year(), date.month())
+}
+
 /// Shifts `date` by `months`, preserving Excel's coupon-schedule conventions: the day is
 /// clamped to the target month's length, and a date that was the last day of its own month
 /// lands on the last day of the target month.

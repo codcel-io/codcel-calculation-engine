@@ -4,6 +4,7 @@
 // This file is part of Codcel (https://codcel.io).
 // See LICENSE-MIT and LICENSE-APACHE in the project root.
 
+use crate::date_and_time::add_months::{end_of_month, is_end_of_month};
 use chrono::{DateTime, Months, NaiveDate, Utc};
 use std::error::Error;
 
@@ -57,19 +58,33 @@ pub fn codcel_coup_days(
     }
 }
 
-/// The days between the coupon dates around the settlement, each counted back from the one after it:
-/// after a February, a coupon on the 30th stays on the 28th. Excel does so here alone, and not for every
-/// settlement date: a maturity on the 29th to 31st can differ from it by a day or two.
+/// The days of the coupon period that the settlement is in, as Excel counts them for actual/actual.
+///
+/// The coupon date after the settlement is found by going back from the maturity, each date from the one after it:
+/// after a February, a coupon on the 30th stays on the 28th. The one before it is then counted back from that date,
+/// where the last day of a month goes to the last day of a month.
 fn days_of_period(
     settlement: NaiveDate,
     maturity: NaiveDate,
     frequency: i32,
 ) -> Result<f64, Box<dyn Error + Send + Sync>> {
+    let period = Months::new(12 / frequency as u32);
+    let out_of_range = "#NUM! COUPDAYS: The date is out of range";
     let mut next = maturity;
     loop {
-        let previous = next
-            .checked_sub_months(Months::new(12 / frequency as u32))
-            .ok_or("#NUM! COUPDAYS: The date is out of range")?;
+        let previous = next.checked_sub_months(period).ok_or(out_of_range)?;
+        if previous <= settlement {
+            break;
+        }
+        next = previous;
+    }
+    loop {
+        let previous = next.checked_sub_months(period).ok_or(out_of_range)?;
+        let previous = if is_end_of_month(next) {
+            end_of_month(previous)
+        } else {
+            previous
+        };
         if previous <= settlement {
             return Ok((next - previous).num_days() as f64);
         }

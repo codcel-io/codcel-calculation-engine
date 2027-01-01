@@ -221,7 +221,13 @@ pub fn average_if(
     let average_area = average_range_area.as_ref().unwrap_or(&values_area);
 
     // Ensure the dimensions of the values_area and average_area match
-    if average_area.len() != values_area.len()
+    let is_in_order = is_same_cells_in_one_row(
+        (values_area.len(), values_area.iter().map(Vec::len).sum()),
+        (average_area.len(), average_area.iter().map(Vec::len).sum()),
+    );
+    if is_in_order {
+        // Paired cell by cell below.
+    } else if average_area.len() != values_area.len()
         || average_area
             .iter()
             .zip(values_area.iter())
@@ -258,6 +264,12 @@ pub fn average_if(
         // Excel: no number to average is #DIV/0!.
         Err(err_to_box(ExcelError::Div0))
     }
+}
+
+/// Whether two ranges, each as its (rows, cells), have as many cells and one of them is a single
+/// row: a range can be given as the list of its cells, without its shape.
+fn is_same_cells_in_one_row(values: (usize, usize), results: (usize, usize)) -> bool {
+    values.1 == results.1 && (values.0 == 1 || results.0 == 1)
 }
 
 pub fn sum_ifs(
@@ -620,7 +632,16 @@ pub fn sum_if_ref(
     let sum_area = sum_range_area.as_ref().unwrap_or(&values_area);
 
     // Ensure the dimensions of the values_area and sum_area match
-    if sum_area.len() != values_area.len()
+    let is_in_order = is_same_cells_in_one_row(
+        (
+            values_area.len(),
+            values_area.rows().map(|row| row.len()).sum(),
+        ),
+        (sum_area.len(), sum_area.rows().map(|row| row.len()).sum()),
+    );
+    if is_in_order {
+        // Paired cell by cell below.
+    } else if sum_area.len() != values_area.len()
         || sum_area
             .rows()
             .zip(values_area.rows())
@@ -636,8 +657,8 @@ pub fn sum_if_ref(
     let mut sum = CompensatedSum::new();
     let cells = values_area
         .rows()
-        .zip(sum_area.rows())
-        .flat_map(|(values_row, sum_row)| values_row.iter().zip(sum_row.iter()));
+        .flat_map(|row| row.iter())
+        .zip(sum_area.rows().flat_map(|row| row.iter()));
     for (position, (value_cell, sum_cell)) in cells.enumerate() {
         if criterion.matches(value_cell, value_format) {
             if let Some(n) = ref_cell(sum_cell, &policy, argument, position + 1, value_format)? {
@@ -670,6 +691,19 @@ mod tests {
     /// A column of `count` cells each holding 1, as a range.
     fn ones_column(count: usize) -> Value {
         value_area_f64((0..count).map(|_| vec![1.0]).collect())
+    }
+
+    #[test]
+    fn a_range_without_its_shape_is_paired_in_order() {
+        let format = create_value_format();
+        let list = || value_area_f64(vec![vec![1.0, 2.0, 3.0]]);
+        let column = || value_area_f64(vec![vec![10.0], vec![20.0], vec![30.0]]);
+        let total = sum_if_ref(&list(), value_str(">1"), &column(), false, &format);
+        assert_eq!(total.unwrap().f64(&format).unwrap(), 50.0);
+        let average = average_if(list(), value_str(">1"), column(), false, &format);
+        assert_eq!(average.unwrap().f64(&format).unwrap(), 25.0);
+        let shorter = value_area_f64(vec![vec![10.0], vec![20.0]]);
+        assert!(sum_if_ref(&list(), value_str(">1"), &shorter, false, &format).is_err());
     }
 
     #[test]

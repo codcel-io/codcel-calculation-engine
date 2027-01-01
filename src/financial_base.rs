@@ -102,6 +102,12 @@ pub fn accr_int(
     calc_method: Value,
     value_format: &ValueFormat,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    // Excel's par is 1000 when it is left out
+    let par = if par.is_none() {
+        Value::F64(1000.0)
+    } else {
+        par
+    };
     process_area_datetime_datetime_datetime_float_float_int_opt_int_opt_bool_to_float(
         issue_date,
         first_interest,

@@ -1750,6 +1750,73 @@ impl Value {
         }
     }
 
+    /// A whole number, as `i32` reads it, that can be past 2,147,483,647 (to 9,223,372,036,854,775,807).
+    pub fn i64(&self, value_format: &ValueFormat) -> Result<i64, Box<dyn Error + Send + Sync>> {
+        self.i32(value_format).map(i64::from).or_else(|error| {
+            let large = self.f64(value_format).ok().filter(|n| is_large(*n));
+            large.and_then(whole_i64).ok_or(error)
+        })
+    }
+
+    /// `option_i32` with the numbers of `i64`.
+    pub fn option_i64(
+        &self,
+        value_format: &ValueFormat,
+    ) -> Result<Option<i64>, Box<dyn Error + Send + Sync>> {
+        match self.option_i32(value_format) {
+            Ok(value) => Ok(value.map(i64::from)),
+            Err(error) => {
+                let large = self.option_f64(value_format).ok().flatten();
+                let large = large.filter(|n| is_large(*n)).and_then(whole_i64);
+                large.map(Some).ok_or(error)
+            }
+        }
+    }
+
+    /// `vec_i32` with the numbers of `i64`.
+    pub fn vec_i64(
+        &self,
+        value_format: &ValueFormat,
+    ) -> Result<Vec<i64>, Box<dyn Error + Send + Sync>> {
+        match self.vec_i32(value_format) {
+            Ok(values) => Ok(values.into_iter().map(i64::from).collect()),
+            Err(error) => {
+                let values = self.vec_f64(value_format).unwrap_or_default();
+                if !values.iter().any(|n| is_large(*n)) {
+                    return Err(error);
+                }
+                values
+                    .into_iter()
+                    .map(whole_i64)
+                    .collect::<Option<_>>()
+                    .ok_or(error)
+            }
+        }
+    }
+
+    /// `area_i32` with the numbers of `i64`.
+    pub fn area_i64(
+        &self,
+        value_format: &ValueFormat,
+    ) -> Result<Vec<Vec<i64>>, Box<dyn Error + Send + Sync>> {
+        match self.area_i32(value_format) {
+            Ok(rows) => Ok(rows
+                .into_iter()
+                .map(|row| row.into_iter().map(i64::from).collect())
+                .collect()),
+            Err(error) => {
+                let rows = self.area_f64(value_format).unwrap_or_default();
+                if !rows.iter().flatten().any(|n| is_large(*n)) {
+                    return Err(error);
+                }
+                rows.into_iter()
+                    .map(|row| row.into_iter().map(whole_i64).collect())
+                    .collect::<Option<_>>()
+                    .ok_or(error)
+            }
+        }
+    }
+
     pub fn area_of_i32(
         &self,
         value_format: &ValueFormat,
@@ -3421,6 +3488,17 @@ pub(crate) fn whole(value: f64) -> Value {
     }
 }
 
+/// Whether a number has no place in an `i32`.
+fn is_large(number: f64) -> bool {
+    number < f64::from(i32::MIN) || number > f64::from(i32::MAX)
+}
+
+/// The whole part of a number that an `i64` can have.
+fn whole_i64(number: f64) -> Option<i64> {
+    const LIMIT: f64 = 9_223_372_036_854_775_808.0;
+    (-LIMIT..LIMIT).contains(&number).then_some(number as i64)
+}
+
 pub fn i32(value: i32) -> Value {
     Value::I32(value)
 }
@@ -3699,6 +3777,50 @@ mod tests {
         ValueFormat {
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn a_whole_number_can_be_past_an_i32() {
+        let format = default_value_format();
+        let large = 3_000_000_000_i64;
+        for value in [
+            Value::F64(large as f64),
+            Value::String(large.to_string()),
+            Value::OptionF64(Some(3e9)),
+        ] {
+            assert_eq!(value.i64(&format).unwrap(), large);
+            assert_eq!(value.option_i64(&format).unwrap(), Some(large));
+        }
+        assert_eq!(Value::F64(-7.9).i64(&format).unwrap(), -7);
+        assert_eq!(Value::Bool(true).i64(&format).unwrap(), 1);
+        assert_eq!(Value::None.option_i64(&format).unwrap(), None);
+        let row = vec![Value::F64(large as f64), Value::I32(2)];
+        assert_eq!(
+            Value::VecValue(row.clone()).vec_i64(&format).unwrap(),
+            vec![large, 2]
+        );
+        assert_eq!(
+            Value::AreaValue(vec![row]).area_i64(&format).unwrap(),
+            vec![vec![large, 2]]
+        );
+
+        // What `i32` refuses for another reason stays refused, and its error is kept.
+        for value in [
+            Value::String("x".into()),
+            Value::F64(1e19),
+            Value::F64(f64::INFINITY),
+        ] {
+            assert!(value.i64(&format).is_err(), "{value:?}");
+            assert!(value.option_i64(&format).is_err(), "{value:?}");
+            assert!(Value::VecValue(vec![value.clone()])
+                .vec_i64(&format)
+                .is_err());
+            assert!(Value::AreaValue(vec![vec![value]])
+                .area_i64(&format)
+                .is_err());
+        }
+        let error = Value::Error(ExcelError::Na).i64(&format).unwrap_err();
+        assert_eq!(ExcelError::from_err(error.as_ref()), ExcelError::Na);
     }
 
     #[test]
